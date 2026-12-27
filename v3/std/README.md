@@ -48,8 +48,9 @@ and two of its helpers are `List.map` at an accessor (`k/inductive.shard` `all_n
 bootstrap. And a name's text is the library's own: the symbol file (`v3/kernel/sym.shard`) and
 the helper file import the text module's view (`string/`) — K makes a name of a literal's bytes
 by `String.fromUTF8`, reads a name of the export by `String.fromUTF8?`, joins the names it composes
-by `String.append`, `String.ofNat` and `String.ofInt`, compares two by `String.beq` and reads a name's
-bytes by `String.toUTF8` (`docs/LAW.md` §4). So
+by `String.append`, `String.ofNat` and `String.ofInt` — and by the same three writes what it prints:
+a name, a level, a term, a verdict's line, the counts —, compares two names by `String.beq`, orders
+two by `String.compare` and reads a name's bytes by `String.toUTF8` (`docs/LAW.md` §4). So
 `list.shard` and the text module are in the closure of every toolchain program: a build reads
 them as programs alone, as it reads K (`LANGUAGE.md`, `--unchecked`), with the module's
 directory among its roots (`v3/build.sh`), the Rust bootstrap reads them by the table of

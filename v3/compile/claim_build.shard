@@ -130,14 +130,14 @@
   (match bs
     (nil nil)
     ((cons b r) (if (= n 0) (utf8 " …") (cons b (cb_take r (- n 1)))))))
-(fn cb_tx ((st Proof) (t Expr)) (List Int)
+(fn cb_tx ((st Proof) (t Expr)) String
   (match (term_source st (resolved st t))
     ((Done tree)
      (match (source_text tree)
        ((some tx) tx)
-       (none (utf8 "<a tree with no text>"))))
+       (none "<a tree with no text>")))
     ((Refused x _)
-     (append (utf8 "<") (append (chars_of_sym x) (append (utf8 "> ") (show_expr (resolved st t))))))))
+     (String.append "<" (String.append (sym_str x) (String.append "> " (show_expr (resolved st t))))))))
 (fn cb_syms ((xs (List Symbol))) String
   (match xs
     (nil "")
@@ -153,14 +153,15 @@
     ((cons h r)
      (match (type_of st h)
        ((Prod.mk st1 (some ty))
-        (cb_hyps st r (write_line (append (utf8 "      : ") (cb_take (cb_tx st1 ty) 420)) w)))
+        (cb_hyps st r (write_line (append (utf8 "      : ") (cb_take (utf8 (cb_tx st1 ty)) 420)) w)))
        ((Prod.mk _ none) (cb_hyps st r w))))))
 ;; a goal's target, and what the search's first moves make of it
 (fn cb_goal ((st Proof) (g Goal) (cx TwCx) (w World)) World
   (match (goal_open st g)
     ((Prod.mk st1 (Prod.mk hyps t))
      (cb_lines (tie_explain st g cx)
-       (cb_hyps st1 (rev hyps) (write_line (append (utf8 "    |- ") (cb_take (cb_tx st1 t) 700)) w))))))
+       (cb_hyps st1 (rev hyps)
+         (write_line (append (utf8 "    |- ") (cb_take (utf8 (cb_tx st1 t)) 700)) w))))))
 ;; why no rule of a form closed: each rule, refused or with the premise that stayed open
 (fn cb_whys ((ys (List TwWhy)) (cx TwCx) (w World)) World
   (match ys
@@ -197,7 +198,7 @@
          (match (goal_open st g)
            ((Prod.mk st1 (Prod.mk _ t))
             (cb_whys (if (= i -1) (tie_explain_form st g cx r) nil) cx
-              (write_line (append (utf8 "    |- ") (cb_take (cb_tx st1 t) 700)) w1))))
+              (write_line (append (utf8 "    |- ") (cb_take (utf8 (cb_tx st1 t)) 700)) w1))))
          (cb_goal st g cx w1))))))
 (fn cb_opens ((st Proof) (cx TwCx) (os (List TwOpen)) (w World)) World
   (match os
@@ -390,8 +391,8 @@
 (fn cb_names ((ns (List Name))) String
   (match ns
     (nil "")
-    ((cons n nil) (sym_str (name_sym n)))
-    ((cons n r) (String.append (sym_str (name_sym n)) (String.append "," (cb_names r))))))
+    ((cons n nil) (show_name n))
+    ((cons n r) (String.append (show_name n) (String.append "," (cb_names r))))))
 ;; K's record of each theorem of the module `mine`, and every record that is not an accept
 (fn cb_recs ((mine Name) (rs (List Rec)) (w World)) World
   (match rs
@@ -401,7 +402,7 @@
        (if (name_eq md mine)
          (print_line
            (String.append "K: ACCEPT "
-             (String.append (sym_str (name_sym k))
+             (String.append (show_name k)
                (String.append " axioms="
                  (String.append (cb_names ax) (String.append " params=" (cb_names ps))))))
            w)
@@ -409,14 +410,12 @@
     ((cons (RRefuse k why) r)
      (cb_recs mine r
        (print_line
-         (String.append "K: REFUSE "
-           (String.append (sym_str (name_sym k)) (String.append " " (sym_str why))))
+         (String.append "K: REFUSE " (String.append (show_name k) (String.append " " (sym_str why))))
          w)))
     ((cons (RPending k why) r)
      (cb_recs mine r
        (print_line
-         (String.append "PENDING "
-           (String.append (sym_str (name_sym k)) (String.append " " (sym_str why))))
+         (String.append "PENDING " (String.append (show_name k) (String.append " " (sym_str why))))
          w)))
     ((cons (RReadErr _ e msg) r)
      (cb_recs mine r
@@ -612,11 +611,11 @@
   (match rs
     (nil nil)
     ((cons (RProved k en _ key steps) r)
-     (match (String.dropPrefix? (sym_str (name_sym k)) (String.append mine "."))
+     (match (String.dropPrefix? (show_name k) (String.append mine "."))
        ((some _) (cons (Auto en key steps) (cb_kept_of mine r)))
        (none (cb_kept_of mine r))))
     ((cons (RImplRec (RProved k en _ key steps)) r)
-     (match (String.dropPrefix? (sym_str (name_sym k)) (String.append mine "."))
+     (match (String.dropPrefix? (show_name k) (String.append mine "."))
        ((some _) (cons (Auto en key steps) (cb_kept_of mine r)))
        (none (cb_kept_of mine r))))
     ((cons _ r) (cb_kept_of mine r))))
@@ -645,7 +644,7 @@
          (append (utf8 "KEPT PROOFS NOT WRITTEN: ") (append (chars_of_sym x) (cons 32 why)))
          w)))
     ((Done text0)
-     (match (write_file path (cb_kept_head text0) w)
+     (match (write_file path (cb_kept_head (utf8 text0)) w)
        ((Prod.mk ok w1)
         (if ok
           (Prod.mk true
@@ -656,7 +655,8 @@
                     (String.append ": "
                       (String.append (String.ofNat (List.length (cb_kept_of mine rs)))
                         (String.append " proofs, "
-                          (String.append (String.ofNat (List.length (cb_kept_head text0))) " bytes")))))))
+                          (String.append (String.ofNat (List.length (cb_kept_head (utf8 text0))))
+                            " bytes")))))))
               w1))
           (Prod.mk false (write_line (append (utf8 "KEPT PROOFS NOT WRITTEN: ") path) w1)))))))))
 
@@ -694,7 +694,7 @@
      (cb_left s m p (cb_step (proving_hints p))
        (write_line
          (append (utf8 "question ")
-           (append (show_int n)
+           (append (utf8 (String.ofInt n))
              (append (utf8 (cb_left_says (cb_step (proving_hints p))))
                (append (utf8 " — no search: ") msg))))
          w)))
@@ -826,7 +826,7 @@
                (theorem_pending s m p (sym "kept_refused")
                  (write_line
                    (append (utf8 "question ")
-                     (append (show_int n)
+                     (append (utf8 (String.ofInt n))
                        (append (utf8 ": ITS KEPT PROOF IS REFUSED — ")
                          (append (chars_of_sym x) (cons 32 (cb_take why 400))))))
                    w1)))))))
@@ -939,7 +939,7 @@
        (write_line
          (append (utf8 "fact: ")
            (match (source_text f)
-             ((some tx) (cb_take tx 600))
+             ((some tx) (cb_take (utf8 tx) 600))
              (none (utf8 "<a tree with no text>"))))
          w)))))
 (fn cb_said ((ns (List String)) (w World)) World
@@ -1114,13 +1114,13 @@
 (fn cb_val ((v Val)) CbEv
   (match v
     ((VCtor n (cons l nil))
-     (if (= (sym_str (name_sym n)) "Option.some")
+     (if (= (show_name n) "Option.some")
        (match (cb_val_list l 268435456 nil)
          (none (CbEvNot (utf8 "its value is no list of bytes")))
          ((some bs) (CbEvBytes bs)))
        (CbEvNot (utf8 "its value is no option of bytes"))))
     ((VCtor n nil)
-     (if (= (sym_str (name_sym n)) "Option.none") CbEvNone
+     (if (= (show_name n) "Option.none") CbEvNone
      (CbEvNot (utf8 "its value is no option of bytes"))))
     (_ (CbEvNot (utf8 "its value is no option of bytes")))))
 (fn cb_ev ((s Session) (f Name)) CbEv
@@ -1131,12 +1131,12 @@
      (CbEvNot
        (utf8
          (String.append "a resource was exhausted: "
-           (String.append (sym_str why) (String.append " " (sym_str (name_sym g))))))))
+           (String.append (sym_str why) (String.append " " (show_name g)))))))
     ((Done (EvStuck why g))
      (CbEvNot
        (utf8
          (String.append "the run was stuck: "
-           (String.append (sym_str why) (String.append " " (sym_str (name_sym g))))))))
+           (String.append (sym_str why) (String.append " " (show_name g)))))))
     ((Refused why text)
      (CbEvNot (append (utf8 "nothing ran: ") (append (chars_of_sym why) (cons 32 text)))))))
 ;; the forms of the module made in memory: the claim imported, the file function's term as a
@@ -1171,7 +1171,7 @@
 (fn cb_file_line ((k Name) (bs (List Int)) (w World)) World
   (print_line
     (String.append "file of "
-      (String.append (sym_str (name_sym k))
+      (String.append (show_name k)
         (String.append ": " (String.append (String.ofNat (List.length bs)) " bytes"))))
     w))
 ;; whose word the bytes are, and the file written or not: `kb` the bytes K read and accepted,
@@ -1348,7 +1348,7 @@
             (Prod.mk none
               (print_line
                 (String.append "no file written: "
-                  (String.append (sym_str (name_sym k))
+                  (String.append (show_name k)
                     (String.append " rests on a parameter, a library's law ("
                       (String.append (cb_names (cb_rests k rs))
                         "): a file is written where the link leaves none"))))

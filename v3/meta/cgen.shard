@@ -67,7 +67,7 @@
   (match d
     ((CgS s) (append s tail))
     ((CgCat a b) (cg_flat a (cg_flat b tail)))))
-(fn cg_num ((n Int)) CgDoc (CgS (show_int n)))
+(fn cg_num ((n Int)) CgDoc (CgS (utf8 (String.ofInt n))))
 (fn cg_ind ((n Int)) CgDoc
   (measure (Int.natAbs n))
   (if (< n 1) (CgS nil) (CgCat (CgS (utf8 "  ")) (cg_ind (- n 1)))))
@@ -177,7 +177,7 @@
   (if (bool_and (= (lw_role c) 8) (= i 1))
     (cons
       (String.append "the constructor "
-        (String.append (sym_str (name_sym c))
+        (String.append (show_name c)
           " is the World's cell and must not be the second constructor of its type"))
       errs)
     errs))
@@ -187,7 +187,7 @@
   (if (<= nf (cg_max_fields)) errs
   (cons
     (String.append "the constructor "
-      (String.append (sym_str (name_sym c))
+      (String.append (show_name c)
         (String.append " has "
           (String.append (String.ofInt nf)
             (String.append " fields: a cell of the runtime holds at most "
@@ -330,7 +330,7 @@
     (none (let ((role (lw_role c))) (if (< 0 role) (some (cg_role_tag role)) none)))))
 ;; rt_no_match("NAME")
 (fn cg_trap ((cx CgCx)) CgDoc
-  (cg_cat3 (CgS (utf8 "rt_no_match(\"")) (CgS (cg_cstr (show_name (cg_cx_self cx))))
+  (cg_cat3 (CgS (utf8 "rt_no_match(\"")) (CgS (cg_cstr (utf8 (show_name (cg_cx_self cx)))))
     (CgS (utf8 "\")"))))
 
 ;; ---- the runtime's operations -----------------------------------------------------------------
@@ -432,7 +432,7 @@
 ;; (cg_binds) and stored by that name
 (fn cg_ctor ((c Name) (as (List ETerm)) (env (List (List Int))) (cx CgCx)) CgR
   (match (cg_tag_of cx c)
-    (none (CgErr (String.append "an unknown constructor: " (sym_str (name_sym c)))))
+    (none (CgErr (String.append "an unknown constructor: " (show_name c))))
     ((some tag)
      (match as
        (nil
@@ -491,13 +491,13 @@
        ((CgsOk ds) (CgOk (cg_apply (cg_fname f) ds)))))
     ((EPrim p as)
      (match (prim_find p)
-       (none (CgErr (String.append "an unknown primitive: " (sym_str (name_sym p)))))
+       (none (CgErr (String.append "an unknown primitive: " (show_name p))))
        ((some (Prim code _))
         (match (cg_prim_rt code)
           (none
             (CgErr
               (String.append "the primitive "
-                (String.append (sym_str (name_sym p))
+                (String.append (show_name p)
                   " has no operation in the runtime (not the restricted form)"))))
           ((some rt)
            (match (cg_atoms as env cx)
@@ -507,8 +507,7 @@
      (match (cg_ext_rt x)
        (none
          (CgErr
-           (String.append "the extern "
-             (String.append (sym_str (name_sym x)) " has no shim in the runtime"))))
+           (String.append "the extern " (String.append (show_name x) " has no shim in the runtime"))))
        ((some rt)
         (match (cg_atoms as env cx)
           ((CgsErr m) (CgErr m))
@@ -664,7 +663,7 @@
     ((PCtor c ps)
      (if (bool_not (cg_all_vars ps)) (CgErr "a nested pattern (not the restricted form)")
      (match (cg_tag_of cx c)
-       (none (CgErr (String.append "an unknown constructor in a pattern: " (sym_str (name_sym c)))))
+       (none (CgErr (String.append "an unknown constructor in a pattern: " (show_name c))))
        ((some tag)
         (match (cg_tail body (cg_field_env ps sn env 0) cx (+ ind 1))
           ((CgErr m) (CgErr m))
@@ -781,7 +780,7 @@
    (once Bool))
   CgR
   (match (cg_tail body (utf8_all (cg_param_env np)) (CgCx tags n np) 1)
-    ((CgErr m) (CgErr (String.append m (String.append " in " (sym_str (name_sym n))))))
+    ((CgErr m) (CgErr (String.append m (String.append " in " (show_name n)))))
     ((CgOk bd)
      (CgOk
        (cg_cat4
@@ -882,7 +881,8 @@
   (match ds
     (nil (CgS (utf8 "")))
     ((cons (EFn n _ _ _ _ _) r)
-     (cg_cat4 (CgS (utf8 "  \"")) (CgS (cg_cstr (show_name n))) (CgS (utf8 "\",\n")) (cg_fnnames r)))
+     (cg_cat4 (CgS (utf8 "  \"")) (CgS (cg_cstr (utf8 (show_name n)))) (CgS (utf8 "\",\n"))
+       (cg_fnnames r)))
     ((cons _ r) (cg_fnnames r))))
 (fulfills cg_fnnames.dec_1
   (by (intro ds n w1 w2 w3 w4 w5 r h) (rw h) (rw List.length_cons) (arith)))
@@ -902,12 +902,12 @@
 (fn cg_entry_err ((ds (List EDecl)) (n Name)) (Option String)
   (measure (List.length ds))
   (match ds
-    (nil (some (String.append "no fn " (String.append (sym_str (name_sym n)) " to start from"))))
+    (nil (some (String.append "no fn " (String.append (show_name n) " to start from"))))
     ((cons (EFn m _ ps _ _ _) r)
      (if (bool_not (name_eq m n)) (cg_entry_err r n)
      (if (= (List.length ps) 1) none
      (some
-       (String.append (sym_str (name_sym n))
+       (String.append (show_name n)
          (if (< (List.length ps) 1) " takes no parameter: a binary's main takes the World"
          (String.append " takes "
            (String.append (String.ofNat (List.length ps))

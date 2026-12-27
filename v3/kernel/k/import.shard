@@ -29,6 +29,7 @@
 (use kernel.name)
 (use kernel.sym)
 (use kernel.util)
+(use std.string)
 (use kernel.k.AxMemo)
 (use kernel.decl.ConstantInfo)
 (use kernel.decl.ConstantVal)
@@ -687,18 +688,18 @@
 
 (fn process_record ((r Run) (j Json)) (Prod Run Verdict)
   (match j
-    (JNull (Prod.mk r (VMalformed (utf8 "json"))))
+    (JNull (Prod.mk r (VMalformed "json")))
     (_
       (match (jkind_of_record j)
-        (none (Prod.mk r (VMalformed (utf8 "kind"))))
+        (none (Prod.mk r (VMalformed "kind")))
         ((some kind)
          (if (int_list_eq kind (utf8 "meta")) (Prod.mk r VSkip)
          (if (int_list_eq kind (utf8 "inductive"))
            (match (inductive_parts j)
-             (none (Prod.mk r (VMalformed (utf8 "inductive"))))
+             (none (Prod.mk r (VMalformed "inductive")))
              ((some (Prod.mk ts (Prod.mk cs rs)))
               (match (induct_decl_of (run_tabs r) ts cs)
-                (none (Prod.mk r (VMalformed (utf8 "inductive-decl"))))
+                (none (Prod.mk r (VMalformed "inductive-decl")))
                 ((some d)
                  (match (check_into r d)
                    ((Prod.mk r1 (VAccept n))
@@ -721,45 +722,41 @@
              (none
                (match (table_record (run_tabs r) (run_st r) kind j)
                  ((some (Prod.mk st1 t1)) (Prod.mk (run_with_tabs r t1 st1) VSkip))
-                 (none (Prod.mk (run_resume r) (VMalformed kind))))))))))))))
+                 (none (Prod.mk (run_resume r) (VMalformed (shown_bytes kind)))))))))))))))
 
-(fn show_reason ((r Reason)) (List Int)
+(fn show_reason ((r Reason)) String
   (match r
-    ((Malformed s) (List.append (utf8 "Malformed:") (chars_of_sym s)))
-    ((RuleViolation s) (List.append (utf8 "RuleViolation:") (chars_of_sym s)))
-    ((Unsupported s) (List.append (utf8 "Unsupported:") (chars_of_sym s)))
-    (ConversionNotEstablished (utf8 "ConversionNotEstablished"))))
+    ((Malformed s) (String.append "Malformed:" (sym_str s)))
+    ((RuleViolation s) (String.append "RuleViolation:" (sym_str s)))
+    ((Unsupported s) (String.append "Unsupported:" (sym_str s)))
+    (ConversionNotEstablished "ConversionNotEstablished")))
 
-(fn show_resource ((r Resource)) (List Int)
+(fn show_resource ((r Resource)) String
   (match r
-    (RHeartbeats (utf8 "heartbeats"))
-    (RRecDepth (utf8 "rec_depth"))
-    (RNatSize (utf8 "nat_size"))
-    (RNatCount (utf8 "nat_count"))))
+    (RHeartbeats "heartbeats")
+    (RRecDepth "rec_depth")
+    (RNatSize "nat_size")
+    (RNatCount "nat_count")))
 
-(fn show_verdict ((v Verdict)) (Option (List Int))
+(fn show_verdict ((v Verdict)) (Option String)
   (match v
-    ((VAccept n) (some (List.append (utf8 "ACCEPT ") (show_name n))))
+    ((VAccept n) (some (String.append "ACCEPT " (show_name n))))
     ((VReject reason n)
      (some
-       (List.append (utf8 "REJECT ")
-         (List.append (show_reason reason) (List.append (utf8 " ") (show_name n))))))
+       (String.append "REJECT "
+         (String.append (show_reason reason) (String.append " " (show_name n))))))
     ((VExhaust res site n)
      (some
-       (List.append (utf8 "EXHAUSTED ")
-         (List.append (show_resource res)
-           (List.append (utf8 "@")
-             (List.append (chars_of_sym site) (List.append (utf8 " ") (show_name n))))))))
+       (String.append "EXHAUSTED "
+         (String.append (show_resource res)
+           (String.append "@" (String.append (sym_str site) (String.append " " (show_name n))))))))
     ((VMismatch n s)
-     (some
-       (List.append (utf8 "MISMATCH ")
-         (List.append (chars_of_sym s) (List.append (utf8 " ") (show_name n))))))
+     (some (String.append "MISMATCH " (String.append (sym_str s) (String.append " " (show_name n))))))
     ((VUnsupported s n)
      (some
-       (List.append (utf8 "UNSUPPORTED ")
-         (List.append (chars_of_sym s) (List.append (utf8 " ") (show_name n))))))
+       (String.append "UNSUPPORTED " (String.append (sym_str s) (String.append " " (show_name n))))))
     (VSkip none)
-    ((VMalformed k) (some (List.append (utf8 "MALFORMED ") k)))))
+    ((VMalformed k) (some (String.append "MALFORMED " k)))))
 
 ;; -a: the axiom closure of every constant an accepted record admitted
 ;; (axioms.shard), one line each — `AX name: axiom axiom …`, the axioms in
@@ -795,11 +792,11 @@
           (cons n nil))))))
     (_ nil)))
 
-(fn show_names_sp ((ns (List Name))) (List Int)
+(fn show_names_sp ((ns (List Name))) String
   (measure (struct ns))
   (match ns
-    (nil (utf8 ""))
-    ((cons n r) (List.append (utf8 " ") (List.append (show_name n) (show_names_sp r))))))
+    (nil "")
+    ((cons n r) (String.append " " (String.append (show_name n) (show_names_sp r))))))
 
 (fn emit_axioms ((r Run) (ns (List Name)) (w World)) (Prod Run World)
   (measure (struct ns))
@@ -809,13 +806,13 @@
      (match (axioms_of (run_env r) (run_memo r) n)
        ((Prod.mk m1 (some axs))
         (emit_axioms (run_with_memo r m1) rest
-          (write_line
-            (List.append (utf8 "AX ")
-              (List.append (show_name n) (List.append (utf8 ":") (show_names_sp axs))))
+          (print_line
+            (String.append "AX "
+              (String.append (show_name n) (String.append ":" (show_names_sp axs))))
             w)))
        ((Prod.mk m1 none)
         (emit_axioms (run_with_memo r m1) rest
-          (write_line (List.append (utf8 "AX ") (List.append (show_name n) (utf8 ": ?depth"))) w)))))))
+          (print_line (String.append "AX " (String.append (show_name n) ": ?depth")) w)))))))
 
 ;; process every line of a chunk; verbose = print ACCEPT lines too
 (fn process_lines ((r Run) (bs0 (List Int)) (verbose Bool) (w World)) (Prod Run World)
@@ -825,7 +822,7 @@
       (nil (Prod.mk r w))
       (_
         (match (json_parse bs)
-          (JErr (Prod.mk r (write_line (utf8 "MALFORMED json (stream)") w)))
+          (JErr (Prod.mk r (print_line "MALFORMED json (stream)" w)))
           ((JRes j rest)
            (match (process_record r j)
              ((Prod.mk r1 v)
@@ -835,8 +832,8 @@
                      (none w)
                      ((some s)
                       (match v
-                        ((VAccept _) (if verbose (write_line s w) w))
-                        (_ (write_line s w)))))))
+                        ((VAccept _) (if verbose (print_line s w) w))
+                        (_ (print_line s w)))))))
                 (match
                   (if (run_ax_mode r1) (emit_axioms r1 (record_constants (run_tabs r1) j v) w1)
                   (Prod.mk r1 w1))
@@ -847,18 +844,18 @@
     (arith (json_parse_lt (skip_ws (proj PProd 0 (proj PProd 1 p))) j rest hj)
       (skip_ws_le (proj PProd 0 (proj PProd 1 p))))))
 
-(fn show_counts ((r Run)) (List Int)
+(fn show_counts ((r Run)) String
   (match (run_counts r)
     ((cons a (cons b (cons c (cons d (cons e nil)))))
-     (List.append (utf8 "accepted ")
-       (List.append (show_nat a)
-         (List.append (utf8 "  rejected ")
-           (List.append (show_nat b)
-             (List.append (utf8 "  exhausted ")
-               (List.append (show_nat c)
-                 (List.append (utf8 "  mismatched ")
-                   (List.append (show_nat d) (List.append (utf8 "  unsupported ") (show_nat e)))))))))))
-    (_ (utf8 ""))))
+     (String.append "accepted "
+       (String.append (String.ofInt a)
+         (String.append "  rejected "
+           (String.append (String.ofInt b)
+             (String.append "  exhausted "
+               (String.append (String.ofInt c)
+                 (String.append "  mismatched "
+                   (String.append (String.ofInt d) (String.append "  unsupported " (String.ofInt e)))))))))))
+    (_ "")))
 
 (fn empty_run ((ax_mode Bool)) Run
   (Run (Tabs IMEmpty IMEmpty IMEmpty) (CheckedEnv IMEmpty false nil 0) (st_init) 0 0 0 0 0 ax_mode

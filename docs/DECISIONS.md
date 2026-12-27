@@ -2706,6 +2706,41 @@ entries are explained under "Measured" at the end.
   and where bytes reach it a boundary is owed —; every one is checked by the load that
   type-checks the toolchain's sources. The agent's choices, reported with the build; the
   direction is the owner's (`LAW.md` §6, 43, 58 and 61).
+- K's printers and the source tree's writer give text. A name, a level and a term
+  (`kernel/name.shard` `show_name`, `level.shard` `show_level`, `expr.shard` `show_expr`), a
+  verdict's line and the counts (`k/import.shard` `show_verdict`, `show_counts`, both in
+  K's view) and a source tree (`ast/sexpr.shard` `show_sexpr`, `source_text`) are each a
+  `String`, joined by the library's `String.append` over literals, symbols' texts and
+  `String.ofNat` and `String.ofInt`; K's lines are written by `print_line`, and the
+  replay's command takes its arguments as texts (`t0: an argument is not UTF-8`, exit 2).
+  The owner's word: "yes, K's own files should use std types and methods freely to become
+  cleaner code" (`LAW.md` §6, 67). What went: the helper file's digits on bytes (`show_nat`,
+  `show_int`); a second walk of a name, on bytes — `show_name` is the text of `name_sym`,
+  ONE rendering of a name —; `chars_of_name_last`; the writer's test that what it wrote is
+  bytes; and the helper file's own decision of well-formed UTF-8 with its nine descents
+  (`utf8_valid`, a literal's guard, asks the library's through `text_of_utf8?`). A PRINTER
+  THAT SHOWS RAW BYTES — a string literal in a term, a string token in a tree, the kind of
+  a record of the export that did not read — cannot refuse, and writes the text they spell
+  where they are UTF-8 and each byte as `\xHH` where they are not (`util.shard`
+  `shown_bytes`). So a string token that is no UTF-8 is written with every byte an escape,
+  which reads back as the same bytes, where its bytes were written as they stood. That is
+  no boundary and no exception to "bytes become a text only where a function refuses":
+  nothing takes such a text for a name, a path or a symbol. Not a character made of a
+  byte's number — the library answers an option there (`Char.ofNat?`), and a printer has
+  nowhere to refuse. A level's normal form orders two parameters' names by the library's
+  order of two texts (`name.shard` `name_lt` on `text_lt`: `String.compare`, which the
+  view states over a text's bytes — the order the byte lists had; K runs it, and
+  `LAW.md` §4 names it). The generator of the reference rows (`k/refgen.shard`) prints
+  texts, its escape of a symbol's bytes still a walk of bytes. STILL BYTES in K's files:
+  the JSON reader and every key and kind the import compares with what it read (`(jget j
+  (utf8 "str"))`), raw input — a JSON string as a text, refused where it is none, is a
+  step of its own —; a term's string literal (`LitStr`); the import's input. The call
+  sites were found as before, by following values: a printed text that enters a message
+  which is still bytes is copied there (`(utf8 (show_expr e))`), and some eighty declared
+  places of the facilities became text because only texts now reach them — a refusal's
+  message in the definer, the matcher, the erasure and the derivation (`DfSkip`, `MtErr`,
+  `TrErr`, `DvCsErr`), the derivation's names, and the sidecar's text, a `(Tried String)`
+  in the facilities' view (`sidecar_text`). The agent's choices, reported with the build.
 - A symbol is written as an ordinary call, `(sym "x")`; not `(quote x)` kept as syntax — a
   form of the readers for one type is what rule 26 removes, and a call needs nothing of them.
   Assent: "(sym "x") sounds reasonable". `(quote x)` and the mark `'x` are refused with the

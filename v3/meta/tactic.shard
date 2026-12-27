@@ -659,9 +659,9 @@
 ;; a binder's name as a goal shows it: its last component, a generated one (a number) as `xN`
 ;; so it does not read as a literal
 (fn tc_binder ((n Name)) (List Int)
-  (let ((nm (chars_of_name_last n)))
-    (match nm
-      ((cons c _) (if (bool_and (<= 48 c) (<= c 57)) (cons 120 nm) nm))
+  (let ((nm (sym_str (name_last_sym n))))
+    (match (utf8 nm)
+      ((cons c _) (if (bool_and (<= 48 c) (<= c 57)) (utf8 (String.append "x" nm)) (utf8 nm)))
       (nil (utf8 "x")))))
 ;; a term in S, bound variables by their binder names, locals by `?f`, Eq and the
 ;; comparisons under their operator spellings, the binders as source writes them —
@@ -678,8 +678,8 @@
     ((MVar _ i) (utf8 (String.append "?" (String.ofInt i))))
     ((Sort _ u)
      (if (level_is_zero u) (utf8 "Prop")
-     (append (utf8 "(Sort ") (append (show_level u) (utf8 ")")))))
-    ((Const _ n _) (show_name n))
+     (utf8 (String.append "(Sort " (String.append (show_level u) ")")))))
+    ((Const _ n _) (utf8 (show_name n)))
     ((App _ _ _)
      (match (get_app_fn t)
        ((Const _ n _) (tc_show_app n (get_app_args t) names))
@@ -709,24 +709,24 @@
            (append (utf8 " ")
              (append (tc_show v names)
                (append (utf8 ")) ") (append (tc_show body (cons nm names)) (utf8 ")")))))))))
-    ((Lit _ (LitNat k)) (show_nat k))
+    ((Lit _ (LitNat k)) (utf8 (String.ofInt k)))
     ((Lit _ (LitStr s)) (append (utf8 "\"") (append s (utf8 "\""))))
     ((Proj _ _ i x)
      (append (utf8 "(proj ")
-       (append (show_nat i) (append (utf8 " ") (append (tc_show x names) (utf8 ")"))))))))
+       (append (utf8 (String.ofNat i)) (append (utf8 " ") (append (tc_show x names) (utf8 ")"))))))))
 ;; a constant applied: Eq and the comparisons under their operator spellings, an Int literal
 (fn tc_show_app ((n Name) (args (List Expr)) (names (List (List Int)))) (List Int)
   (measure (+ (* 2 (exprs_weight args)) 1))
   (if (name_eq n (nm_eq))
     (match args
       ((cons _ rest) (tc_show_args (utf8 "(=") rest names))
-      (_ (tc_show_args (utf8 (String.append "(" (sym_str (name_sym n)))) args names)))
+      (_ (tc_show_args (utf8 (String.append "(" (show_name n))) args names)))
     (match (tc_int_literal n args)
       ((some lit) (utf8 lit))
       (none
         (match (tc_op_spelling n)
           ((some sp) (tc_show_args (utf8 (String.append "(" sp)) args names))
-          (none (tc_show_args (utf8 (String.append "(" (sym_str (name_sym n)))) args names)))))))
+          (none (tc_show_args (utf8 (String.append "(" (show_name n))) args names)))))))
 ;; an Int literal as source writes it: Int.ofNat 48 is 48, Int.negSucc 0 is -1
 (fn tc_int_literal ((n Name) (args (List Expr))) (Option String)
   (match args
@@ -1188,7 +1188,7 @@
     ((cons i r)
      (match (mc_decl (el_mc e) i)
        ((some d)
-        (if (sym_eq (md_kind d) (sym "witness")) (some (sym_str (name_sym (md_name d))))
+        (if (sym_eq (md_kind d) (sym "witness")) (some (show_name (md_name d)))
         (witness_open_go e r)))
        (none (witness_open_go e r))))))
 ;; the children against the node's blocks
@@ -1198,9 +1198,9 @@
     (Prod.mk (sym_append who (sym "_goals"))
       (append (chars_of_sym who)
         (append (utf8 " opens ")
-          (append (show_nat (List.length gs))
+          (append (utf8 (String.ofNat (List.length gs)))
             (append (utf8 " goal(s) and the step gives ")
-              (append (show_nat nblocks) (append (utf8 " block(s): ") (goals_list gs)))))))))))
+              (append (utf8 (String.ofInt nblocks)) (append (utf8 " block(s): ") (goals_list gs)))))))))))
 ;; the sorried goals of a pending theorem, in its record: ` [GOAL] [GOAL]`
 (fn goals_bracketed ((gs (List Goal))) (List Int)
   (measure (struct gs))
@@ -1303,7 +1303,7 @@
         (match (env_find (el_env e1) n)
           ((some (InductInfo _ nparams nindices _ ctors _ _ _ _))
            (IndOf e1 n ls (get_app_args tw) nparams nindices ctors))
-          (_ (IndNone e1 (utf8 (String.append (sym_str (name_sym n)) " is not an inductive type"))))))
+          (_ (IndNone e1 (utf8 (String.append (show_name n) " is not an inductive type"))))))
        (_ (IndNone e1 (append (utf8 "not an inductive type: ") (tc_show tw nil))))))))
 (fulfills goal_sx_go.dec_1 (by (intro p hf w1 n w2 dom body h) (apply natAbs_pred (arith))))
 ;; a head-beta step: (fun x => b) a… to b[a]…
@@ -1351,7 +1351,7 @@
               (if (< 0 nindices)
                 (StepErr (sym "cases_indexed")
                   (utf8
-                    (String.append (sym_str (name_sym iname))
+                    (String.append (show_name iname)
                       " is an indexed family: cases and induction take a type without indices (there is no injection or subst step) — use Init's lemmas (T.CTOR.inj, Eq.subst) in a term")))
               (if
                 (bool_and ind
@@ -1366,7 +1366,7 @@
                     (none
                       (StepErr (sym "cases_type")
                         (utf8
-                          (String.append (sym_str (name_sym elim))
+                          (String.append (show_name elim)
                             " is not in the environment: cases and induction are built on a type's casesOn and rec"))))
                     ((some einfo)
                      (let
@@ -1396,8 +1396,7 @@
                                              (StepErr (sym "cases_type")
                                                (utf8
                                                  (String.append "K could not type "
-                                                   (String.append (sym_str (name_sym elim))
-                                                     " at this motive")))))
+                                                   (String.append (show_name elim) " at this motive")))))
                                             ((Prod.mk e6 (some hty))
                                              (match
                                                (cases_minors e6
@@ -1473,14 +1472,13 @@
         ((cons (NArm c _ _) _)
          (MinErr (sym_append who (sym "_rows"))
            (utf8
-             (String.append (sym_str (name_sym c))
-               " is not a constructor of the type, or is named twice"))))
+             (String.append (show_name c) " is not a constructor of the type, or is named twice"))))
         (_ (MinErr (sym "bad_step") (utf8 "an arm is (CTOR (NAME…) STEP…)")))))
     ((cons c cr)
      (match (take_arm c arms nil)
        (none
          (MinErr (sym_append who (sym "_rows"))
-           (utf8 (String.append "no arm for the constructor " (sym_str (name_sym c))))))
+           (utf8 (String.append "no arm for the constructor " (show_name c)))))
        ((some (Prod.mk (NArm _ names ablock) rest))
         (match (el_whnf e hty)
           ((Prod.mk e1 (Pi _ _ _ mty body))
@@ -1514,7 +1512,9 @@
   (match arms
     (nil none)
     ((cons (NArm n ns b) r)
-     (if (bool_or (name_eq n c) (int_list_eq (chars_of_name_last n) (chars_of_name_last c)))
+     (if
+       (bool_or (name_eq n c)
+         (if (= (sym_str (name_last_sym n)) (sym_str (name_last_sym c))) true false))
        (some (Prod.mk (NArm n ns b) (append (rev acc) r)))
        (take_arm c r (cons (NArm n ns b) acc))))
     ((cons o r) (take_arm c r (cons o acc)))))
@@ -1571,13 +1571,13 @@
          (_ 0))))
     (match (tac_fields_open e mty (case_names mty names 64) nil)
       ((Prod.mk _ (Opened e1 fields _))
-       (append (show_name c)
+       (append (utf8 (show_name c))
          (append (utf8 "'s arm names ")
-           (append (show_nat (List.length names))
+           (append (utf8 (String.ofNat (List.length names)))
              (append (utf8 " binder(s) and its case has ")
-               (append (show_nat total)
+               (append (utf8 (String.ofInt total))
                  (append (utf8 ": name the constructor's ")
-                   (append (show_nat nf)
+                   (append (utf8 (String.ofInt nf))
                      (append (utf8 " field(s)")
                        (append
                          (utf8
@@ -2079,7 +2079,7 @@
                           (if (bool_and (< 0 sel) (< (tc_count target pz) sel))
                             (StepErr (sym "rw_no_match")
                               (append (utf8 "the target has ")
-                                (append (show_nat (tc_count target pz))
+                                (append (utf8 (String.ofInt (tc_count target pz)))
                                   (append (utf8 " occurrence(s) of ") (tc_show_closed e4 ctx pz)))))
                             (let
                               ((heq
@@ -2413,13 +2413,14 @@
     ((cons (Prod.mk rv lem) r)
      (match (elab e lem none (budget_depth))
        ((EErr x m)
-        (RulesErr x (append (utf8 "rule ") (append (show_nat idx) (append (utf8 ": ") m)))))
+        (RulesErr x
+          (append (utf8 "rule ") (append (utf8 (String.ofInt idx)) (append (utf8 ": ") m)))))
        ((EOk e1 v ty)
         (match (eq_of_lemma e1 v ty)
           ((EqErr x m)
            (RulesErr x
              (append (utf8 "rule ")
-               (append (show_nat idx)
+               (append (utf8 (String.ofInt idx))
                  (append (utf8 ": ")
                    (append m
                      (utf8
@@ -2431,7 +2432,7 @@
                ((some ty)
                 (RulesErr (sym "reduce_rule_open")
                   (append (utf8 "rule ")
-                    (append (show_nat idx)
+                    (append (utf8 (String.ofInt idx))
                       (append (utf8 " has an argument its left side does not fix, of type ")
                         (append (tc_show_closed e2 ctx ty)
                           (utf8
@@ -2936,19 +2937,19 @@
                   ((some f)
                    (LoopErr (sym "reduce_keep_unused")
                      (utf8
-                       (String.append (sym_str (name_sym f))
+                       (String.append (show_name f)
                          (String.append " is kept and no call of it stood in the run, in "
                            (String.append (String.ofInt (- 2000 budget))
                              " rewrites: (keep NAME…) names the functions whose calls the run met and left as written"))))))))
               ((some (Rule i _ _ _ sh _ _))
                (LoopErr (sym "reduce_rule_unused")
                  (append (utf8 "rule ")
-                   (append (show_nat i)
+                   (append (utf8 (String.ofInt i))
                      (append
                        (utf8 " rewrote nothing: no subterm of the run matched its left side, ")
                        (append sh
                          (append (utf8 ", in ")
-                           (append (show_nat (- 2000 budget))
+                           (append (utf8 (String.ofInt (- 2000 budget)))
                              (append (utf8 " rewrites") (waits_note e1 ctx (side_of target side)))))))))))))
            ((Prod.mk hs1 (FoundOk e1 rd))
             (reduce_step e1 ctx cur start target legs hs1 rules fired side (- budget 1) unfolds rd)))))
@@ -3105,7 +3106,7 @@
        ((EOk e1 v _)
         (match (get_app_fn (el_zonk e1 v))
           ((Const _ c _) (resolve_consts e1 r (cons c acc)))
-          (_ (Prod.mk e1 (Prod.mk none (append (show_name n) (utf8 " is not a constant")))))))))))
+          (_ (Prod.mk e1 (Prod.mk none (append (utf8 (show_name n)) (utf8 " is not a constant")))))))))))
 
 ;; ---- arith and simp_only -------------------------------------------------------------------
 ;; the facts elaborated: each term and its type
@@ -3173,7 +3174,7 @@
     ((cons (Prod.mk q (Lin c ks)) r)
      (append (utf8 "[")
        (append (utf8 (if q "0 = " "0 <= "))
-         (append (show_int c)
+         (append (utf8 (String.ofInt c))
            (append (arith_show_terms e ctx atoms ks)
              (append (utf8 "] ") (arith_show_rows e ctx atoms r)))))))))
 (fn arith_show_terms ((e El) (ctx (List Expr)) (atoms (List Expr)) (ks (List Int))) (List Int)
@@ -3186,7 +3187,7 @@
        ((cons a ar)
         (if (= k 0) (arith_show_terms e ctx ar r)
         (append (utf8 " + ")
-          (append (show_int k)
+          (append (utf8 (String.ofInt k))
             (append (utf8 "*") (append (tc_show_closed e ctx a) (arith_show_terms e ctx ar r)))))))))))
 
 ;; (simp_only RULE…): until no rule applies, the first rule in list order with a match whose
@@ -3238,13 +3239,14 @@
     (nil (RaOk e target none))
     ((cons (Prod.mk rv lem) r)
      (match (elab e lem none (budget_depth))
-       ((EErr x m) (RaErr x (append (utf8 "rule ") (append (show_nat idx) (append (utf8 ": ") m)))))
+       ((EErr x m)
+        (RaErr x (append (utf8 "rule ") (append (utf8 (String.ofInt idx)) (append (utf8 ": ") m)))))
        ((EOk e1 v ty)
         (match (eq_of_lemma e1 v ty)
           ((EqErr x m)
            (RaErr x
              (append (utf8 "rule ")
-               (append (show_nat idx)
+               (append (utf8 (String.ofInt idx))
                  (append (utf8 ": ")
                    (append m
                      (utf8
@@ -3272,7 +3274,7 @@
                     (if (< 0 (tc_count rz pz))
                       (RaErr (sym "simp_self")
                         (append (utf8 "rule ")
-                          (append (show_nat idx)
+                          (append (utf8 (String.ofInt idx))
                             (append (utf8 " rewrites ")
                               (append (tc_show_closed e3 ctx pz)
                                 (append (utf8 " to a term that holds it, ")
@@ -3342,7 +3344,7 @@
   (if (el_quiet e) (TacErr x nil)
   (TacErr x
     (append (utf8 "step ")
-      (append (show_nat idx)
+      (append (utf8 (String.ofInt idx))
         (append (utf8 ": ") (append m (append (utf8 " — the goal: ") (goal_of g)))))))))
 ;; a block on one goal: each node a step, its children's blocks run, the continuation the rest
 (fn tac_block ((e El) (g Goal) (nodes (List Node)) (idx Int) (sorried (List Goal)) (fuel Int))

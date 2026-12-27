@@ -133,13 +133,16 @@ The detail, file by file, is in `KERNEL.md`.
 - K (`v3/kernel/k/`, about 5,800 lines, the data types it is written over, and the programs
   of the library's functions it calls: `v3/std/list.shard` — `List.append`, `List.reverse`,
   `List.length`, `List.take`, `List.drop`, `List.get?Internal`, and `List.map` at two
-  accessors —, and for a name's text, which is the library's own (`v3/std/string`), that
+  accessors —, and for text, which is the library's own (`v3/std/string`), that
   module's programs: a text made of the bytes a literal writes and a text's bytes read, its
   decision of well-formed UTF-8 where a name of the export is read, joining and a number's
-  digits for the names K composes itself, and its comparison where two names are compared.
-  That these are Lean's `String.fromUTF8?`, `String.append`, `Nat.repr`, `Int.repr` and
-  equality is proven in `v3/std/tie/string.shard`, which no program reads and CI checks; K's
-  run rests on the programs, not on that proof: rulings 43 and 61). It is reviewed
+  digits for the names K composes itself and for what it prints — a name, a level, a term,
+  a verdict's line, the counts, which no check reads —, its comparison where two names are
+  compared, and its order of two texts where a level's normal form orders two parameters
+  by their names. That these are Lean's `String.fromUTF8?`, `String.append`, `Nat.repr`,
+  `Int.repr` and equality is proven in `v3/std/tie/string.shard`, which no program reads
+  and CI checks — the order is the library's own, stated over a text's bytes, and has no
+  tie —; K's run rests on the programs, not on that proof: rulings 43, 61 and 67). It is reviewed
   source, not proven. The evidence is the replay of all of `Init` against Lean's own verdicts and a
   battery of hostile declarations that must be refused.
 - The engine that runs K: the Rust bootstrap (about 7,700 lines and the Rust compiler; 6,000
@@ -1004,9 +1007,10 @@ admitted that the logic does not derive.
     program, `v3/meta/dump.shard`), in the order the agent said with those points, then
     every place found by following values —, and so are a command's arguments and every
     path, bytes made text at a boundary that refuses and a path cut by the library's
-    functions (`DECISIONS.md`, Programs and the back end); K's own printers and messages,
-    the messages and record lines of the facilities that hold them, and whatever is raw
-    input are on bytes (`OPEN.md` §3). Said to the owner with
+    functions (`DECISIONS.md`, Programs and the back end); and K's own printers and the
+    source tree's writer give text (ruling 67); the messages and record lines of the
+    facilities that a printed term is copied into, and whatever is raw input, are on
+    bytes (`OPEN.md` §3). Said to the owner with
     the last answer and left as the trust it is: the check a build omits is run by the
     checker built from the same source (§4).
 
@@ -2060,8 +2064,14 @@ admitted that the logic does not derive.
     same words: nothing of it is ruled.) What it settles: K's sources call the library's
     types and functions wherever that makes K's code cleaner — ruling 43's, no longer held
     to a name's text —, and §4's list of the library's programs K runs grows with what K
-    calls, its wording the agent's and reported with each landing. Not built: K's printers
-    and messages are on bytes (`OPEN.md` §3); of a byte type nothing, the tree holding four
+    calls, its wording the agent's and reported with each landing. Built of it: K's
+    printers give text — a name, a level, a term, a verdict's line, the counts — and so
+    does the source tree's writer, with the replay's command on texts (`DECISIONS.md`,
+    Programs and the back end, "K's printers and the source tree's writer give text"). The
+    agent's, reported with the build: that a printer shows raw bytes which are no UTF-8
+    as escapes, where a boundary refuses them; that a level's normal form now orders two
+    names by the library's order of two texts, which K therefore runs (§4); and that the
+    import's JSON keys stay bytes. Not built: of a byte type nothing, the tree holding four
     forms of a byte — the toolchain's `Int`, the text module's `Nat`, Lean's `UInt8` and
     `ByteArray` in the programs that are no toolchain's (`v3/std/bytes.shard`,
     `v3/std/host.shard`), and the compile system's `Nat`.

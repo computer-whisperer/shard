@@ -60,9 +60,10 @@ what Init lacks, the programs Init's own functions run as, and the library's own
 first module behind a view, with the file that proves that text Lean's. A string literal is
 that text in every file; Lean's `String` is the type of no literal, and no program of the
 tree runs on it but the pins that hold the engines' rows for it. K's own sources call the library (`List.append`, `List.reverse`, `List.map`,
-`List.length`, `List.take`, `List.drop`, `List.get?Internal`; and for a name's text, which
-is the library's, the text module's functions: a text made of bytes and read as them,
-decided from bytes, joined, a number's digits, two compared): the helper file imports the
+`List.length`, `List.take`, `List.drop`, `List.get?Internal`; and for text, which
+is the library's — a name's, and what K prints of a name, a term and a verdict —, the text
+module's functions: a text made of bytes and read as them, decided from bytes, joined, a
+number's digits, two compared and ordered): the helper file imports the
 list file, and it and the symbol file the text module's view, which are so in every
 toolchain program's closure.
 
@@ -101,17 +102,17 @@ and strings are lists.
 
 **Two kinds of source.** The toolchain's own files (under `v3/kernel/`, `v3/ast/` and `v3/meta/`)
 are ordinary files on
-Init's types, and the checker reads them: of the 10,511 functions the loader's binary is made of
+Init's types, and the checker reads them: of the 10,521 functions the loader's binary is made of
 — its command, K, everything behind the toolchain's view, the search's library with it, and
 the library's text module —,
-10,393 are definitions in the logic — 4,792 of them the rows of one generated table, 5,601
+10,403 are definitions in the logic — 4,792 of them the rows of one generated table, 5,611
 written, all of K's among them —, and the other 118
 are type-checked and run as programs, all of the search's library and five calls of the
 view over it — the four that start a search and go on with one, and the one that gives a
 function's value over what it reaches —: six
 functions call themselves with no measure, 32 call each other with none, and the rest call
-those. What is proven about a toolchain function is that its recursion ends, for 825 of
-them (2,071 proofs
+those. What is proven about a toolchain function is that its recursion ends, for 822 of
+them (2,061 proofs
 beside them, over the facts of `kernel/descent.shard`, a term's derived size and a list's length), and of the JSON parser that a parsed value leaves less input than it was given and that its answer does not turn on the fuel it is defined by (`kernel/json.shard`); nothing else is stated. One check loads the
 toolchain's sources this way and checks those proofs (`toolchain_check.sh`); a build and every
 test read them as programs alone and pass the proofs over. The files elsewhere carry the theorems. This split is the largest irregularity in the

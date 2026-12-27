@@ -19,6 +19,7 @@
 (use kernel.descent)
 (use kernel.sym)
 (use kernel.util)
+(use std.string)
 
 (type SExpr
   (SNum Int)  ; a numeral, any sign
@@ -413,21 +414,28 @@
 (fulfills read_all_go.dec_1 (by (intro p hf x rest h) (apply natAbs_lt (arith) (arith))))
 
 ;; ---- printing ------------------------------------------------------------------------
-(fn show_sexpr ((s SExpr)) (List Int)
+(fn show_sexpr ((s SExpr)) String
   (measure (SExpr.size s))
   (match s
-    ((SNum k) (show_int k))
-    ((SSym x) (chars_of_sym x))
+    ((SNum k) (String.ofInt k))
+    ((SSym x) (sym_str x))
     ((SSymU x ls)
-     (append (chars_of_sym x) (append (utf8 ".{") (append (show_sexprs ls) (utf8 "}")))))
-    ((SStr bs) (append (utf8 "\"") (append (escape_str bs) (utf8 "\""))))
-    ((SList xs) (append (utf8 "(") (append (show_sexprs xs) (utf8 ")"))))))
-(fn show_sexprs ((xs (List SExpr))) (List Int)
+     (String.append (sym_str x) (String.append ".{" (String.append (show_sexprs ls) "}"))))
+    ((SStr bs) (String.append "\"" (String.append (shown_str bs) "\"")))
+    ((SList xs) (String.append "(" (String.append (show_sexprs xs) ")")))))
+(fn show_sexprs ((xs (List SExpr))) String
   (measure (List_SExpr.size xs))
   (match xs
-    (nil nil)
+    (nil "")
     ((cons x nil) (show_sexpr x))
-    ((cons x r) (append (show_sexpr x) (cons 32 (show_sexprs r))))))
+    ((cons x r) (String.append (show_sexpr x) (String.append " " (show_sexprs r))))))
+;; a string token's bytes between its quotes: the printable escapes back and the other bytes
+;; as they are, where that is a text; of a token that is no UTF-8 every byte as `\xHH`, which
+;; reads back as the same bytes (util.shard `hex_bytes`)
+(fn shown_str ((bs (List Int))) String
+  (match (text_of_utf8? (escape_str bs))
+    ((some s) s)
+    (none (hex_bytes bs))))
 ;; the printable escapes back; other bytes raw
 (fn escape_str ((bs (List Int))) (List Int)
   (measure (struct bs))
@@ -490,21 +498,15 @@
 ;; ---- writing a tree back ----------------------------------------------------------------
 ;; A tree as one line of text that reads back as that tree, or none where no text does: a
 ;; symbol that holds a space, a paren, a quote or a brace, that is empty, that ends in a dot
-;; or that the reader takes for a numeral; a string holding a number that is no byte. The
-;; line is the printer's (`show_sexpr`), which writes any tree without complaint; this is
-;; the printer with the check: what is handed on or kept as text goes through here.
-(fn source_text ((t SExpr)) (Option (List Int))
-  (let ((bs (show_sexpr t)))
-    (if (all_bytes bs)
-      (match (read_all bs)
-        ((RAOk (cons back nil)) (if (sexpr_eq t back) (some bs) none))
-        (_ none))
-      none)))
-(fn all_bytes ((bs (List Int))) Bool
-  (measure (struct bs))
-  (match bs
-    (nil true)
-    ((cons c r) (if (bool_and (<= 0 c) (< c 256)) (all_bytes r) false))))
+;; or that the reader takes for a numeral; a string holding a number that is no byte, which
+;; the printer writes as an escape no reader takes. The line is the printer's (`show_sexpr`),
+;; which writes any tree without complaint; this is the printer with the check: what is
+;; handed on or kept as text goes through here.
+(fn source_text ((t SExpr)) (Option String)
+  (let ((s (show_sexpr t)))
+    (match (read_all (utf8 s))
+      ((RAOk (cons back nil)) (if (sexpr_eq t back) (some s) none))
+      (_ none))))
 
 ;; the structural size (the measure for walks above this file)
 (fn size_sexpr ((s SExpr)) Int

@@ -111,19 +111,18 @@
        ((some n)
         (match (resolve (cx0 sc env nil nil) n)
           ((RName k _)
-           (if (bool_not (may_declare es k true))
-             (PreErr (sym "duplicate_name") (sym_str (name_sym k)))
-             (match rest
-               ((cons (SList bs) (cons _ _))
-                (PreOk (es_register es k (sc_tag sc) (EIFn (value_binders bs)))))
-               (_
-                 (match (env_find env k)
-                   ((some info)
-                    (match (tele_of (w0 env) es sc info)
-                      ((TeleOk _ es1 (Tele _ binds _ _))
-                       (PreOk (es_register es1 k (sc_tag sc) (EIFn (count_data_binds binds)))))
-                      ((TeleErr _ _) (PreOk es))))
-                   (none (PreOk es)))))))
+           (if (bool_not (may_declare es k true)) (PreErr (sym "duplicate_name") (show_name k))
+           (match rest
+             ((cons (SList bs) (cons _ _))
+              (PreOk (es_register es k (sc_tag sc) (EIFn (value_binders bs)))))
+             (_
+               (match (env_find env k)
+                 ((some info)
+                  (match (tele_of (w0 env) es sc info)
+                    ((TeleOk _ es1 (Tele _ binds _ _))
+                     (PreOk (es_register es1 k (sc_tag sc) (EIFn (count_data_binds binds)))))
+                    ((TeleErr _ _) (PreOk es))))
+                 (none (PreOk es)))))))
           (_ (PreOk es))))))
     (_ (PreOk es))))
 (fn count_data_binds ((binds (List TBind))) Int
@@ -142,7 +141,7 @@
        ((some short)
         (let ((id (qualify sc short)) (k (value_binders bs)))
           (if (bool_not (may_declare es id (sym_eq kind (sym "fn"))))
-            (PreErr (sym "duplicate_name") (sym_str (name_sym id)))
+            (PreErr (sym "duplicate_name") (show_name id))
             (PreOk
               (es_register es id (sc_tag sc)
                 (if (sym_eq kind (sym "fn")) (EIFn k)
@@ -179,16 +178,15 @@
      (match (type_head sc hd)
        ((Prod.mk none m) (PreErr (sym "bad_name") m))
        ((Prod.mk (some (Prod.mk n params)) _)
-        (if (bool_not (may_declare_type es n))
-          (PreErr (sym "duplicate_name") (sym_str (name_sym n)))
-          (match (ctor_shapes n ctors 0 nil)
-            (none (PreErr (sym "bad_constructor") "a constructor is (CTOR FIELD-TYPE…)"))
-            ((some shapes)
-             (PreOk
-               (es_register_all
-                 (es_register es n (sc_tag sc) (EIInd (List.length params) (shape_names shapes)))
-                 (sc_tag sc)
-                 shapes))))))))
+        (if (bool_not (may_declare_type es n)) (PreErr (sym "duplicate_name") (show_name n))
+        (match (ctor_shapes n ctors 0 nil)
+          (none (PreErr (sym "bad_constructor") "a constructor is (CTOR FIELD-TYPE…)"))
+          ((some shapes)
+           (PreOk
+             (es_register_all
+               (es_register es n (sc_tag sc) (EIInd (List.length params) (shape_names shapes)))
+               (sc_tag sc)
+               shapes))))))))
     (_ (PreOk es))))
 (fn ctor_shapes ((ind Name) (cs (List SExpr)) (i Int) (acc (List (Prod Name EInfo))))
   (Option (List (Prod Name EInfo)))
@@ -211,7 +209,7 @@
   (match (type_head sc hd)
     ((Prod.mk none m) (PreErr (sym "bad_name") m))
     ((Prod.mk (some (Prod.mk n params)) _)
-     (if (es_has es n) (PreErr (sym "duplicate_name") (sym_str (name_sym n)))
+     (if (es_has es n) (PreErr (sym "duplicate_name") (show_name n))
      (PreOk (es_register es n (sc_tag sc) (EISigType (List.length params))))))))
 
 ;; ---- E-types ---------------------------------------------------------
@@ -249,9 +247,9 @@
                ((WrErr e m)
                 (if (sym_eq e (sym "unwritten_argument"))
                   (TyErr e
-                    (String.append (sym_str (name_sym id))
+                    (String.append (show_name id)
                       ": a type argument that is implicit — the type it is at is not written here, and this reading fills nothing in; write the type with @ and every argument"))
-                  (TyErr e (String.append (sym_str (name_sym id)) m))))
+                  (TyErr e (String.append (show_name id) m))))
                ((WrOk targs)
                 (match (read_etys es sc env tps targs nil)
                   ((Prod.mk (TyErr e m) _) (TyErr e m))
@@ -327,7 +325,7 @@
   (match (resolve (cx_with_etype (cx0 sc env nil nil) true) n)
     ((RName k _) (TyOk (ETCon k nil) nil))
     ((RAmbiguous a b) (TyErr (sym "ambiguous_type") (ambiguous_msg n a b)))
-    ((RPend k) (TyErr (sym "pending_obligation") (sym_str (name_sym k))))
+    ((RPend k) (TyErr (sym "pending_obligation") (show_name k)))
     (RNone (type_ident_e es sc env n))))
 (fn type_ident_e ((es ESt) (sc Scope) (env CheckedEnv) (n Name)) TyRes
   (match (only_types (eresolve es sc n))
@@ -337,8 +335,8 @@
       (match (resolve (cx_with_etype (cx0 sc env nil nil) true) n)
         ((RName k _) (TyOk (ETCon k nil) nil))
         ((RAmbiguous a b) (TyErr (sym "ambiguous_type") (ambiguous_msg n a b)))
-        ((RPend k) (TyErr (sym "pending_obligation") (sym_str (name_sym k))))
-        (RNone (TyErr (sym "unknown_type") (sym_str (name_sym n))))))))
+        ((RPend k) (TyErr (sym "pending_obligation") (show_name k)))
+        (RNone (TyErr (sym "unknown_type") (show_name n)))))))
 
 ;; ---- terms ----------------------------------------------------------------------------
 ;; a bound name: a runtime variable with its static type as far as the declarations fix it,
@@ -429,7 +427,7 @@
 ;; its scrutinee's type and a head by K's signature
 (fn rd_type ((r Rd) (t ETerm)) (Option EType) (c_type (rd_es r) (rd_tys r) t))
 (fn erased_msg ((n Name)) String
-  (String.append (sym_str (name_sym n))
+  (String.append (show_name n)
     ": a proof or a type in a runtime position — both are erased from a program"))
 
 ;; is a binder's written type a proposition? Decided on its head, with no elaboration: a
@@ -533,10 +531,10 @@
 ;; a template cited bare in an E-first body: never a value — it is called at its full arity, and
 ;; its instance is taken where it is called (read_template_app)
 (fn template_e_first_msg ((id Name)) String
-  (String.append (sym_str (name_sym id))
+  (String.append (show_name id)
     " is a template (a fn with a function-typed binder): it is called at its full arity, and its instance is taken where it is called — never a value"))
 (fn fn_value_msg ((id Name) (k Int)) String
-  (String.append (sym_str (name_sym id))
+  (String.append (show_name id)
     (String.append " in argument position: a function is no value — call it with its "
       (String.append (String.ofInt k) " arguments"))))
 (fn read_esym ((r Rd) (x Symbol)) TRes
@@ -548,14 +546,14 @@
        ((RdGhost _) (TErr (sym "erased_in_runtime") (erased_msg n)))
        ((RdShape _ _ _ _)
         (TErr (sym "function_value")
-          (String.append (sym_str (name_sym n))
+          (String.append (show_name n)
             ": a static parameter in a runtime position — there are no function values; it is called at its arity or passed on to a template")))
        (RdNone
          (match (only_values (eresolve (rd_es r) (rd_sc r) n))
            ((cons (EHit id _ (EICtor _ _ k)) nil)
             (if (= k 0) (TOk (ECtor id nil))
             (TErr (sym "unsaturated")
-              (String.append (sym_str (name_sym id))
+              (String.append (show_name id)
                 (String.append " takes " (String.append (String.ofInt k) " arguments"))))))
            ((cons (EHit id _ (EIFn k)) nil)
             (if (= k 0) (TOk (ECall id nil)) (TErr (sym "function_value") (fn_value_msg id k))))
@@ -570,17 +568,16 @@
              (match (prim_of (scope_candidates (rd_sc r) n))
                ((some (Prod.mk id _))
                 (TErr (sym "function_value")
-                  (String.append (sym_str (name_sym id))
-                    " in argument position: a function is no value")))
+                  (String.append (show_name id) " in argument position: a function is no value")))
                (none
                  (if (init_const r n (nm_nat_zero)) (TOk (ELit (LNat 0)))
                  (if (nat_ctor r n)
                    (TErr (sym "nat_constructor")
-                     (String.append (sym_str (name_sym n))
+                     (String.append (show_name n)
                        ": Nat and Int are realized as the integer — write a numeral"))
-                   (TErr (sym "unbound_name") (sym_str (name_sym n))))))))
+                   (TErr (sym "unbound_name") (show_name n)))))))
            ((cons (EHit id _ _) nil)
-            (TErr (sym "unbound_name") (String.append (sym_str (name_sym id)) " is a type")))))))))
+            (TErr (sym "unbound_name") (String.append (show_name id) " is a type")))))))))
 
 ;; in S, a name that resolves to a constructor of Nat or Int (never E constructors)
 (fn nat_ctor ((r Rd) (n Name)) Bool
@@ -596,7 +593,7 @@
   (if (name_eq n (n1 (sym "hole")))
     (TErr (sym "hole_untyped")
       "a hole is read with its function's types: a load that reads programs alone (--unchecked), or a function whose signature the logic cannot read, has no place for one")
-    (TErr (sym "unknown_head") (sym_str (name_sym n)))))
+    (TErr (sym "unknown_head") (show_name n))))
 ;; (HEAD E…): a constructor, a function or sig fn, an extern, a primitive — saturated.
 ;; `@HEAD` names every binder of a constant of K; `%` is `mod`'s other spelling
 (fn read_eapp ((r Rd) (h0 Symbol) (args (List SExpr))) TRes
@@ -620,7 +617,7 @@
      (match (rd_find r n)
        ((RdVar _)
         (TErr (sym "bad_head")
-          (String.append (sym_str (name_sym n)) " is a variable: there are no function values")))
+          (String.append (show_name n) " is a variable: there are no function values")))
        ((RdGhost _) (TErr (sym "erased_in_runtime") (erased_msg n)))
        (RdNone
          (match (only_values (eresolve (rd_es r) (rd_sc r) n))
@@ -646,13 +643,13 @@
                        (none
                          (if (nat_ctor r n)
                            (TErr (sym "nat_constructor")
-                             (String.append (sym_str (name_sym n))
+                             (String.append (show_name n)
                                ": Nat and Int are realized as the integer — write a numeral, Nat.add, Nat.sub"))
                            (match (renamed_prim h)
                              ((some new) (TErr (sym "renamed_primitive") (renamed_msg h new)))
                              (none (unknown_head n)))))))))))
            ((cons (EHit id _ _) nil)
-            (TErr (sym "bad_head") (String.append (sym_str (name_sym id)) " is a type")))))
+            (TErr (sym "bad_head") (String.append (show_name id) " is a type")))))
        ;; a static parameter called, where an instance is read from its template's source
        ((RdShape g p k caps)
         (match (read_ets_list r args nil)
@@ -666,7 +663,7 @@
   (if (bool_not (= k (List.length ts)))
     (TErr (sym "function_value")
       (String.append "a static parameter (at "
-        (String.append (sym_str (name_sym g))
+        (String.append (show_name g)
           (String.append ") applied to "
             (String.append (String.ofNat (List.length ts))
               (String.append " arguments, its arity "
@@ -871,12 +868,12 @@
   (match (head_flags r id)
     ((some flags)
      (match (written_data flags ex (rd_checked r) args nil)
-       ((WrErr e m) (TErr e (String.append (sym_str (name_sym id)) m)))
+       ((WrErr e m) (TErr e (String.append (show_name id) m)))
        ((WrOk ss) (read_head_args r id (List.length ss) ss kind))))
     (none
       (if ex
         (TErr (sym "bad_head")
-          (String.append (sym_str (name_sym id))
+          (String.append (show_name id)
             ": @ names every binder of a constant of K, and this head's signature is not one K holds"))
         (read_head_args r id k args kind)))))
 ;; a primitive written by name: the table's entry; a decision of the registry is a value here —
@@ -936,23 +933,21 @@
 ;; a constant K holds that no table gives a program: a definition and nothing more, a theorem
 (fn no_program ((k Name)) TRes
   (TErr (sym "no_realization")
-    (String.append (sym_str (name_sym k))
+    (String.append (show_name k)
       ": no realization attached — realize it first, or import the file that does")))
 (fn read_row_ctor ((r Rd) (ex Bool) (k Name) (args (List SExpr))) TRes
   (measure (* 8 (List_SExpr.size args)))
   (match (k_flags r k)
     (none
       (TErr (sym "no_realization")
-        (String.append (sym_str (name_sym k))
-          ": the registry's row does not describe this structure")))
+        (String.append (show_name k) ": the registry's row does not describe this structure")))
     ((some flags)
      (match (written_data flags ex (rd_checked r) args nil)
-       ((WrErr e m) (TErr e (String.append (sym_str (name_sym k)) m)))
+       ((WrErr e m) (TErr e (String.append (show_name k) m)))
        ((WrOk (cons a nil)) (read_et r a))
        ((WrOk _)
         (TErr (sym "no_realization")
-          (String.append (sym_str (name_sym k))
-            ": a row's constructor has exactly one runtime field")))))))
+          (String.append (show_name k) ": a row's constructor has exactly one runtime field")))))))
 ;; a projection function — a constant whose value is λ params self. self.i: the structure, the
 ;; field and the number of its lambdas; which of them a call writes is its type's binder infos
 (fn proj_fn_of ((v Expr) (depth Int)) (Option (Prod (Prod Name Nat) Int))
@@ -976,15 +971,15 @@
   (measure (* 8 (List_SExpr.size args)))
   (if (< (if ex (List.length lams) (count_true lams)) (List.length args))
     (TErr (sym "function_value")
-      (String.append (sym_str (name_sym k))
+      (String.append (show_name k)
         ": a projection applied past its structure — a field that is a function is a package's, read off the package constant's value, which this reading does not unfold: call the function the field holds by its name, or pass the package to a template"))
   (if (bool_not (= (if ex (List.length lams) (count_true lams)) (List.length args)))
     (TErr (sym "unsaturated")
-      (String.append (sym_str (name_sym k)) ": a projection is applied to its structure"))
+      (String.append (show_name k) ": a projection is applied to its structure"))
     (match (last_of args)
       (none
         (TErr (sym "unsaturated")
-          (String.append (sym_str (name_sym k)) ": a projection is applied to its structure")))
+          (String.append (show_name k) ": a projection is applied to its structure")))
       ((some x) (read_proj r sn i x))))))
 (fn last_of ((T Type) (xs (List T))) (Option T)
   (measure (struct xs))
@@ -1028,16 +1023,15 @@
 (fn read_proj ((r Rd) (sn Name) (i Int) (x SExpr)) TRes
   (measure (+ (* 8 (SExpr.size x)) 1))
   (match (struct_ctor r sn)
-    (none
-      (TErr (sym "no_realization") (String.append (sym_str (name_sym sn)) " is not a structure")))
+    (none (TErr (sym "no_realization") (String.append (show_name sn) " is not a structure")))
     ((some c)
      (match (ctor_data_flags (w0 (rd_env r)) (rd_es r) (rd_sc r) c)
-       (none (TErr (sym "no_realization") (sym_str (name_sym c))))
+       (none (TErr (sym "no_realization") (show_name c)))
        ((some flags)
         (match (runtime_index flags i 0 0)
           (none
             (TErr (sym "erased_in_runtime")
-              (String.append (sym_str (name_sym sn)) ": a projection of an erased field")))
+              (String.append (show_name sn) ": a projection of an erased field")))
           ((some (Prod.mk j nrt))
            (match (read_et r x)
              ((TErr e m) (TErr e m))
@@ -1049,14 +1043,13 @@
                       ((some p) (EPrim p (list x1)))  ; kept by name while the body is typed
                       (none x1)))
                   (TErr (sym "no_realization")
-                    (String.append (sym_str (name_sym sn))
+                    (String.append (show_name sn)
                       ": the registry's row does not describe this structure (one constructor, one runtime field)")))
                 (match (es_info (rd_es r) c)
                   ((some (EICtor _ _ _))
                    (TOk (EMatch x1 (list (EArm (PCtor c (pvars nrt)) (EBVar (- (- nrt 1) j)))))))
                   (_
-                    (TErr (sym "no_realization")
-                      (String.append (sym_str (name_sym sn)) " is not an E type"))))))))))))))
+                    (TErr (sym "no_realization") (String.append (show_name sn) " is not an E type"))))))))))))))
 (fn struct_ctor ((r Rd) (sn Name)) (Option Name)
   (match (env_find (rd_env r) sn)
     ((some (InductInfo _ _ _ _ (cons c nil) _ _ _ _)) (some c))
@@ -1071,9 +1064,7 @@
        ((some n)
         (match (resolve (cx_with_etype (cx0 (rd_sc r) (rd_env r) nil nil) true) n)
           ((RName sn _) (read_proj r sn i x))
-          (_
-            (TErr (sym "unknown_head")
-              (String.append (sym_str (name_sym n)) " is not a structure of K")))))))
+          (_ (TErr (sym "unknown_head") (String.append (show_name n) " is not a structure of K")))))))
     (_ (TErr (sym "bad_shape") "(proj STRUCTURE INDEX E)"))))
 
 ;; ---- decisions: a value and a condition ------------------------------------------------------
@@ -1226,7 +1217,7 @@
   (measure (+ (* 8 (List_SExpr.size args)) 1))
   (if (bool_not (= k (List.length args)))
     (TErr (sym "unsaturated")
-      (String.append (sym_str (name_sym id))
+      (String.append (show_name id)
         (String.append " takes "
           (String.append (String.ofInt k)
             (String.append " arguments, given " (String.ofNat (List.length args)))))))
@@ -1257,7 +1248,7 @@
   (measure (+ (* 8 (List_SExpr.size args)) 1))
   (if (bool_not (= (List.length ebs) (List.length args)))
     (TErr (sym "unsaturated")
-      (String.append (sym_str (name_sym id))
+      (String.append (show_name id)
         (String.append " takes "
           (String.append (String.ofNat (List.length ebs))
             (String.append " arguments, given " (String.ofNat (List.length args)))))))
@@ -1294,7 +1285,7 @@
      (if (sym_eq h (sym "fun")) (read_elam r gargs) (read_static_head r tm h gargs)))
     (_
       (TErr (sym "function_value")
-        (String.append (sym_str (name_sym tm))
+        (String.append (show_name tm)
           ": a static argument is a name, or a name applied to its captured values")))))
 (fn read_static_head ((r Rd) (tm Name) (h Symbol) (gargs (List SExpr))) TRes
   (measure (+ (* 8 (List_SExpr.size gargs)) 2))
@@ -1304,7 +1295,7 @@
      (match (rd_find r n)
        ((RdVar _)
         (TErr (sym "function_value")
-          (String.append (sym_str (name_sym n))
+          (String.append (show_name n)
             ": a variable as a static argument — there are no function values; a static argument names a fn")))
        ((RdGhost _) (TErr (sym "erased_in_runtime") (erased_msg n)))
        (RdNone
@@ -1313,15 +1304,15 @@
            ((cons (EHit id _ (EISig k)) nil) (read_static_fn r id k gargs))
            ((cons (EHit id _ (EIExt _)) nil)
             (TErr (sym "function_value")
-              (String.append (sym_str (name_sym id))
+              (String.append (show_name id)
                 ": an extern as a static argument is not supported — it takes a World")))
            ((cons (EHit id _ (EITemplate _ _ _ _)) nil)
             (TErr (sym "function_value")
-              (String.append (sym_str (name_sym id))
+              (String.append (show_name id)
                 ": a template as a static argument — an instance is taken where the template is called")))
            ((cons (EHit id _ (EICtor _ _ _)) nil)
             (TErr (sym "function_value")
-              (String.append (sym_str (name_sym id))
+              (String.append (show_name id)
                 ": a constructor as a static argument — a static argument names a fn")))
            ((cons (EHit a _ _) (cons (EHit b _ _) _))
             (TErr (sym "ambiguous_head") (ambiguous_msg n a b)))
@@ -1332,11 +1323,11 @@
                  (match (prim_of (scope_candidates (rd_sc r) n))
                    ((some (Prod.mk id _))
                     (TErr (sym "function_value")
-                      (String.append (sym_str (name_sym id))
+                      (String.append (show_name id)
                         ": an operator as a static argument — a static argument names a function: the constant the operator is at its type (Int.add, Nat.mul), or a fn")))
-                   (none (TErr (sym "unbound_name") (sym_str (name_sym n))))))))
+                   (none (TErr (sym "unbound_name") (show_name n)))))))
            ((cons (EHit id _ _) nil)
-            (TErr (sym "unbound_name") (String.append (sym_str (name_sym id)) " is a type")))))
+            (TErr (sym "unbound_name") (String.append (show_name id) " is a type")))))
        ;; a static parameter passed on, where an instance is read from its template's source:
        ;; its shape's function applied to the instance's captured parameters of that shape —
        ;; the named partial application take_args reads a shape off
@@ -1346,17 +1337,17 @@
           (_
             (TErr (sym "function_value")
               (String.append "a static parameter (at "
-                (String.append (sym_str (name_sym g))
+                (String.append (show_name g)
                   ") applied as a static argument: a static parameter is passed on, never transformed"))))))))))
 (fn read_static_fn ((r Rd) (id Name) (k Int) (gargs (List SExpr))) TRes
   (measure (+ (* 8 (List_SExpr.size gargs)) 1))
   (if (bool_not (= (e_tparams (rd_es r) id) 0))
     (TErr (sym "function_value")
-      (String.append (sym_str (name_sym id))
+      (String.append (show_name id)
         ": a polymorphic fn as a static argument in a body with no L reading — its type arguments are not written here; give the body an L reading"))
   (if (<= k (List.length gargs))
     (TErr (sym "function_value")
-      (String.append (sym_str (name_sym id))
+      (String.append (show_name id)
         (String.append " applied to "
           (String.append (String.ofNat (List.length gargs))
             (String.append " arguments leaves none of its "
@@ -1384,7 +1375,7 @@
   (measure (+ (* 8 (List_SExpr.size gargs)) 1))
   (if (<= 2 (List.length gargs))
     (TErr (sym "function_value")
-      (String.append (sym_str (name_sym k))
+      (String.append (show_name k)
         (String.append " applied to "
           (String.append (String.ofNat (List.length gargs))
             " arguments leaves none of its 2 for the static parameter — a static argument is a function"))))
@@ -1416,7 +1407,7 @@
     ((some k) (TOk (ECall k nil)))
     (none
       (TErr (sym "function_value")
-        (String.append (sym_str (name_sym tm))
+        (String.append (show_name tm)
           ": a package argument names a package constant — a def whose value is the structure's constructor applied")))))
 ;; a lambda as a static argument: (fun ((x TYPE)…) RESULT E) — each binder states its type and
 ;; the lambda its result, closed E types, as a fn states them, and the body is read under the
@@ -1523,7 +1514,7 @@
         ;; the last row's name is its variable where it is one word (pat_var)
         (if (name_dotted n)
           (TErr (sym "pattern_name")
-            (String.append (sym_str (name_sym n))
+            (String.append (show_name n)
               ": a literal match's last row is `_` or a name of one word, which it binds"))
           (match (read_et (rd_bind r n (rd_type r x)) body)
             ((TErr e m) (TErr e m))
@@ -1617,16 +1608,16 @@
                   (nil (pat_var (rd_sc r) n))
                   ((cons (EHit id _ _) _)
                    (PErr (sym "pattern_name")
-                     (String.append (sym_str (name_sym id))
+                     (String.append (show_name id)
                        " is a function: a pattern variable may not shadow one (it would match anything)")))))))
           ((cons (EHit id _ (EICtor _ _ k)) nil)
            (if (= k 0) (POk (PCtor id nil) nil nil)
            (PErr (sym "pattern_arity")
-             (String.append (sym_str (name_sym id))
+             (String.append (show_name id)
                (String.append " has " (String.append (String.ofInt k) " fields"))))))
           ((cons (EHit a _ _) (cons (EHit b _ _) _))
            (PErr (sym "ambiguous_head") (ambiguous_msg n a b)))
-          (_ (PErr (sym "bad_pattern") (sym_str (name_sym n))))))))
+          (_ (PErr (sym "bad_pattern") (show_name n)))))))
     ((SList (cons (SSym h) subs))
      (if (sym_eq h (sym "quote"))
        (PErr (sym "no_quote") "a symbol is written (sym \"x\"): there is no quote form")
@@ -1642,11 +1633,11 @@
                     ((some k) (read_row_pat r k subs))
                     (none
                       (PErr (sym "unknown_head")
-                        (String.append (sym_str (name_sym n)) " is not a constructor")))))))
+                        (String.append (show_name n) " is not a constructor")))))))
             ((cons (EHit id _ (EICtor _ _ _)) nil) (read_ctor_pat r st id subs))
             ((cons (EHit a _ _) (cons (EHit b _ _) _))
              (PErr (sym "ambiguous_head") (ambiguous_msg n a b)))
-            (_ (PErr (sym "bad_pattern") (sym_str (name_sym n)))))))))
+            (_ (PErr (sym "bad_pattern") (show_name n))))))))
     (_ (PErr (sym "bad_pattern") "a pattern is _, NAME, NUMERAL or (CTOR PAT…)"))))
 ;; a row's constructor: its pattern is its one runtime field's pattern, on the scrutinee itself
 ;; (erasure.shard mt_epat); the erased fields' names are proofs
@@ -1660,11 +1651,11 @@
 (fn read_row_pat ((r Rd) (k Name) (subs (List SExpr))) PRes
   (measure (+ (* 2 (List_SExpr.size subs)) 1))
   (match (ctor_data_flags (w0 (rd_env r)) (rd_es r) (rd_sc r) k)
-    (none (PErr (sym "bad_pattern") (sym_str (name_sym k))))
+    (none (PErr (sym "bad_pattern") (show_name k)))
     ((some flags)
      (if (bool_not (= (List.length flags) (List.length subs)))
        (PErr (sym "pattern_arity")
-         (String.append (sym_str (name_sym k))
+         (String.append (show_name k)
            (String.append " has "
              (String.append (String.ofNat (List.length flags))
                (String.append " fields, the pattern " (String.ofNat (List.length subs)))))))
@@ -1673,8 +1664,7 @@
          ((Prod.mk none (Prod.mk (cons p nil) (Prod.mk names ghosts))) (POk p names ghosts))
          ((Prod.mk none _)
           (PErr (sym "bad_pattern")
-            (String.append (sym_str (name_sym k))
-              ": a row's constructor has exactly one runtime field"))))))))
+            (String.append (show_name k) ": a row's constructor has exactly one runtime field"))))))))
 ;; the constructor a name is under the scrutinee's inductive, with its written fields' number
 (fn ctor_at ((r Rd) (st (Option EType)) (n Name)) (Option (Prod Name Int))
   (match st
@@ -1699,7 +1689,7 @@
   (let ((flags (pat_fields r id)))
     (if (bool_not (= (List.length flags) (List.length subs)))
       (PErr (sym "pattern_arity")
-        (String.append (sym_str (name_sym id))
+        (String.append (show_name id)
           (String.append " has "
             (String.append (String.ofNat (List.length flags))
               (String.append " fields, the pattern " (String.ofNat (List.length subs)))))))
@@ -2131,7 +2121,7 @@
         ((IbOk tps pnames ptypes bds)
          (if (bool_not (= (List.length tps) (List.length tye)))
            (CErr (sym "function_value")
-             (String.append (sym_str (name_sym c))
+             (String.append (show_name c)
                ": the instance's type arguments do not match the template's type parameters"))
            (match (read_ety es sc env tps ret)
              ((TyErr e m) (CErr e m))
@@ -2155,7 +2145,7 @@
                         ((TkOk t tk1)
                          (if (other_instance (tk_demands tk1) c name)
                            (CErr (sym "realize_descent")
-                             (String.append (sym_str (name_sym c))
+                             (String.append (show_name c)
                                ": a recursive call at other static arguments or type arguments — a template calls itself at its own shapes"))
                            (match (read_rec r (append cnames pnames) meas)
                              ((RcErr e m) (CErr e m))
@@ -2255,7 +2245,7 @@
                      (cons t ptypes)))))))))))))
     (_ (IbErr (sym "bad_binder") "a binder is (x TYPE)"))))
 (fn shapes_msg ((c Name)) String
-  (String.append (sym_str (name_sym c))
+  (String.append (show_name c)
     ": the instance's shapes do not match the template's static parameters — a function-typed binder takes a function at its arity (a package, a structure of functions, is read on the typed route alone)"))
 ;; a demand of the template itself under another name: the recursion at other shapes
 (fn other_instance ((ds (List EDemand)) (c Name) (name Name)) Bool
@@ -2352,9 +2342,7 @@
          ((some n)
           (match (index_of n pnames 0)
             ((some i) (RcOk (RecStruct i)))
-            (none
-              (RcErr (sym "bad_measure")
-                (String.append (sym_str (name_sym n)) " is not a parameter"))))))
+            (none (RcErr (sym "bad_measure") (String.append (show_name n) " is not a parameter"))))))
        (read_measure r (SList (cons (SSym s) (cons (SSym x) nil))))))
     ((some m) (read_measure r m))))
 ;; a measure term over the parameters. One that cites a function with no program — a
@@ -2553,7 +2541,7 @@
                (some
                  (Prod.mk (sym "unknown_type")
                    (String.append "in "
-                     (String.append (sym_str (name_sym (name_append ind short)))
+                     (String.append (show_name (name_append ind short))
                        ": a field names a type this file cannot see"))))
                nil)
              (read_ectors es sc env params ind r (cons (ECtorDef (name_append ind short) fts) acc))))))))
@@ -3000,45 +2988,44 @@
   (if (bool_not (c_exh es t))
     (some
       (Prod.mk (sym "nonexhaustive")
-        (String.append (sym_str (name_sym id))
-          ": a match does not cover its scrutinee's constructors")))
+        (String.append (show_name id) ": a match does not cover its scrutinee's constructors")))
     (match (c_leak es tys t)
       ((some (Leak st))
        (some
          (Prod.mk (sym "private_match")
-           (String.append (sym_str (name_sym id))
+           (String.append (show_name id)
              (String.append " matches a value of the sig type "
-               (String.append (sym_str (name_sym st))
+               (String.append (show_name st)
                  " against a constructor: a sig type has no constructor outside its implementation"))))))
       ((some (Mismatch st c))
        (some
          (Prod.mk (sym "pattern_type")
-           (String.append (sym_str (name_sym id))
+           (String.append (show_name id)
              (String.append " matches a value of type "
-               (String.append (sym_str (name_sym st))
-                 (String.append " against the constructor " (sym_str (name_sym c)))))))))
+               (String.append (show_name st)
+                 (String.append " against the constructor " (show_name c))))))))
       ((some (IfPrivate st))
        (some
          (Prod.mk (sym "private_if")
-           (String.append (sym_str (name_sym id))
+           (String.append (show_name id)
              (String.append " branches on a value of the sig type "
-               (String.append (sym_str (name_sym st))
+               (String.append (show_name st)
                  ": an if would read the implementation's constructor order through the view"))))))
       ((some (PrimType st op))
        (some
          (Prod.mk (sym "prim_type")
-           (String.append (sym_str (name_sym id))
+           (String.append (show_name id)
              (String.append " compares a value of type "
-               (String.append (sym_str (name_sym st))
+               (String.append (show_name st)
                  (String.append " with "
-                   (String.append (sym_str (name_sym op))
+                   (String.append (show_name op)
                      ": the comparison primitives are the integers', and `=` reads at a type only where exactly one derived equality at it is visible — a (derive TYPE eq) before this form, or the decision called by name, (T.decEq a b)"))))))))
       ((some (IfType st k))
        (some
          (Prod.mk (sym "if_type")
-           (String.append (sym_str (name_sym id))
+           (String.append (show_name id)
              (String.append " branches on a value of type "
-               (String.append (sym_str (name_sym st))
+               (String.append (show_name st)
                  (if (= k 0)
                    ", which is not an inductive type: an if takes a type of two constructors"
                    (String.append ", which has "
@@ -3089,8 +3076,7 @@
   (match ss
     (nil nil)
     ((cons (EShape g _ ctys) r)
-     (cons
-       (String.append (sym_str (name_sym g)) (String.append "/" (String.ofNat (List.length ctys))))
+     (cons (String.append (show_name g) (String.append "/" (String.ofNat (List.length ctys))))
        (eshape_records r)))))
 ;; what taking accumulates: the fn being read, the lambdas lifted so far — their count numbers
 ;; the next, lam_N under the fn's name — with their programs, and the instances demanded
@@ -3428,7 +3414,7 @@
      (let ((tye (params_from sub nt 0)))
        (if (< 0 (tvar_count_all tye))
          (TkErr (sym "function_value")
-           (String.append (sym_str (name_sym c))
+           (String.append (show_name c)
              ": an instance at an open type — a type argument the arguments do not determine, or a type parameter of this body; an instance is at closed types"))
          (let ((name (instance_name_of sc c tye (eshape_keys shapes))))
            (TkOk (ECall name (append caps data)) (tk_demand acc (EDemand name c tye shapes)))))))))
@@ -3583,13 +3569,13 @@
               (match (shape_signature es ls g)
                 (none
                   (TaE (sym "function_value")
-                    (String.append (sym_str (name_sym g))
+                    (String.append (show_name g)
                       ": a static argument with no program of the E table")))
                 ((some (Prod.mk ps _))
                  (let ((n (List.length cs)))
                    (if (bool_not (= (List.length (List.drop n ps)) (List.length doms)))
                      (TaE (sym "function_value")
-                       (String.append (sym_str (name_sym g))
+                       (String.append (show_name g)
                          (String.append " leaves "
                            (String.append (String.ofNat (List.length (List.drop n ps)))
                              (String.append " parameters where the static parameter's arity is "
@@ -3600,15 +3586,14 @@
                        data))))))
              (_
                (TaE (sym "function_value")
-                 (String.append (sym_str (name_sym c))
+                 (String.append (show_name c)
                    ": a static argument is a lambda, a name or a named partial application")))))
           (EBPackage
             (match a
               ((ECall g nil) (take_args es ls c br ar (cons (EShape g 0 nil) shapes) caps data))
               (_
                 (TaE (sym "function_value")
-                  (String.append (sym_str (name_sym c))
-                    ": a package argument names a package constant")))))))))))
+                  (String.append (show_name c) ": a package argument names a package constant")))))))))))
 ;; a static argument's parameter types and result: a fn's or a sig fn's of the table, a lambda
 ;; this body lifted, a constant of the realization registry (the erasure's shape_kind reads a
 ;; program of the table before the registry)
@@ -3652,7 +3637,7 @@
                    (match (shape_signature es nil g)
                      ((some (Prod.mk ps _))
                       (match (captured_ok es tys cs (List.take (List.length cs) ps))
-                        ((some m) (some (String.append (sym_str (name_sym g)) m)))
+                        ((some m) (some (String.append (show_name g) m)))
                         (none none)))
                      (none none)))
                   (_ none)))

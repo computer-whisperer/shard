@@ -170,7 +170,7 @@
 (fn tr_add_obl ((t Tr) (d Declaration)) Tr (with Tr t (obls (cons d (Tr.obls t)))))
 (fn tr_obls ((t Tr)) (List Declaration) (rev (Tr.obls t)))
 (fn tr_env ((t Tr)) CheckedEnv (w_env (Tr.w t)))
-(type TrRes (TrOk Tr Expr) (TrErr Symbol (List Int)))
+(type TrRes (TrOk Tr Expr) (TrErr Symbol String))
 
 ;; ---- K's procedures over the state ----------------------------------------------------------
 ;; K through the state
@@ -408,15 +408,15 @@
           (nil (ErOk t (ECall c nil)))
           (_
             (ErErr (sym "function_value")
-              (String.append (sym_str (name_sym c)) " unapplied: a function is no value")))))
+              (String.append (show_name c) " unapplied: a function is no value")))))
        ((some (Prod.mk (EKShape sh _) _))
         (ErErr (sym "function_value")
           (String.append "a static parameter (at "
-            (String.append (sym_str (name_sym (shape_id sh)))
+            (String.append (show_name (shape_id sh))
               ") unapplied: it is called at its arity, or passed on as a static argument"))))
        ((some (Prod.mk (EKTemplate c) _))
         (ErErr (sym "function_value")
-          (String.append (sym_str (name_sym c)) " unapplied: a template is called at its full arity")))
+          (String.append (show_name c) " unapplied: a template is called at its full arity")))
        ((some (Prod.mk _ _))
         (ErErr (sym "erased_in_runtime")
           "a type or a proof in a runtime position: both are erased from a program"))
@@ -487,34 +487,32 @@
        (match (row_field t1 sn)
          ((Prod.mk t2 none)
           (ErErr (sym "no_realization")
-            (String.append (sym_str (name_sym sn))
+            (String.append (show_name sn)
               ": the registry's row does not describe this structure (one constructor, one runtime field)")))
          ((Prod.mk t2 (some (Prod.mk _ roles)))
           (match (runtime_index roles i 0 0)
             (none
               (ErErr (sym "erased_in_runtime")
-                (String.append (sym_str (name_sym sn)) ": a projection of an erased field")))
+                (String.append (show_name sn) ": a projection of an erased field")))
             ((some _) (ErOk t2 x1)))))
        (match (ind_eligible (Tr.w t1) (Tr.es t1) (Tr.sc t1) sn nil (budget_depth))
          ((Prod.mk (Prod.mk w2 es2) false)
-          (ErErr (sym "no_realization") (String.append (sym_str (name_sym sn)) " is not an E type")))
+          (ErErr (sym "no_realization") (String.append (show_name sn) " is not an E type")))
          ((Prod.mk (Prod.mk w2 es2) true)
           (let ((t2 (tr_set_es (tr_set_w t1 w2) es2)))
             (match (ind_ctor_names t2 sn)
               ((cons c nil)
                (match (field_roles t2 c)
-                 ((Prod.mk t3 none) (ErErr (sym "no_realization") (sym_str (name_sym c))))
+                 ((Prod.mk t3 none) (ErErr (sym "no_realization") (show_name c)))
                  ((Prod.mk t3 (some roles))
                   (match (runtime_index roles i 0 0)
                     (none
                       (ErErr (sym "erased_in_runtime")
-                        (String.append (sym_str (name_sym sn)) ": a projection of an erased field")))
+                        (String.append (show_name sn) ": a projection of an erased field")))
                     ((some (Prod.mk j nrt))
                      (ErOk t3
                        (EMatch x1 (list (EArm (PCtor c (pvars nrt)) (EBVar (- (- nrt 1) j)))))))))))
-              (_
-                (ErErr (sym "no_realization")
-                  (String.append (sym_str (name_sym sn)) " is not a structure")))))))))))
+              (_ (ErErr (sym "no_realization") (String.append (show_name sn) " is not a structure")))))))))))
 ;; a row's constructor and its fields' roles, when the structure is what the row says: one
 ;; constructor, exactly one runtime field
 (fn row_field ((t Tr) (ind Name)) (Prod Tr (Option (Prod Name (List Bool))))
@@ -628,21 +626,20 @@
        ((some fi) (erase t1 env (mk_app_n fi args) fuel))
        (none
          (ErErr (sym "no_realization")
-           (String.append (sym_str (name_sym sn)) ": a projection past the constructor's fields")))))
+           (String.append (show_name sn) ": a projection past the constructor's fields")))))
     ((Prod.mk t1 (PkPlaceholder pn))
      (match (tr_package t1 sn)
        ((Prod.mk t2 none)
-        (ErErr (sym "no_realization")
-          (String.append (sym_str (name_sym sn)) " is not a package type")))
+        (ErErr (sym "no_realization") (String.append (show_name sn) " is not a package type")))
        ((Prod.mk t2 (some (Prod.mk _ roles)))
         (match (List.get?Internal roles i)
           ((some BErased)
            (ErErr (sym "erased_in_runtime")
-             (String.append (sym_str (name_sym sn)) ": a package's law in a runtime position")))
+             (String.append (show_name sn) ": a package's law in a runtime position")))
           ((some (BStatic k))
            (if (bool_not (= (List.length args) k))
              (ErErr (sym "function_value")
-               (String.append (sym_str (name_sym sn))
+               (String.append (show_name sn)
                  (String.append ": a package's function field applied to "
                    (String.append (String.ofNat (List.length args))
                      (String.append " arguments, its arity "
@@ -655,11 +652,11 @@
              (nil (ErOk t2 (ECall (package_field_name pn i) nil)))
              (_
                (ErErr (sym "function_value")
-                 (String.append (sym_str (name_sym sn))
+                 (String.append (show_name sn)
                    ": a package's value field applied: it is a value, not a function")))))
           (_
             (ErErr (sym "no_realization")
-              (String.append (sym_str (name_sym sn)) ": a projection past the constructor's fields")))))))))
+              (String.append (show_name sn) ": a projection past the constructor's fields")))))))))
 (fn package_field_name ((pn Name) (i Int)) Name
   (name_append pn (n1 (sym_append (sym "field_") (sym_nat i)))))
 ;; the field roles of a constructor: True for a runtime field, False for an erased one
@@ -688,7 +685,7 @@
        ((some (Prod.mk (EKCall c roles) _))
         (if (bool_not (= (List.length args) (List.length roles)))
           (ErErr (sym "function_value")
-            (String.append (sym_str (name_sym c)) " partially applied: a function is no value"))
+            (String.append (show_name c) " partially applied: a function is no value"))
           (match (erase_roles t env roles args fuel nil)
             ((Prod.mk (some (Prod.mk e m)) _) (ErErr e m))
             ((Prod.mk none (Prod.mk t1 as)) (ErOk t1 (ECall c as))))))
@@ -825,7 +822,7 @@
           (erase_bool_op t env c args fuel)
           (if (rec_generated (tr_env t) c)
             (ErErr (sym "recursion_structure")
-              (String.append (sym_str (name_sym c))
+              (String.append (show_name c)
                 ": a recursive definition's executable structure is not readable off the kernel term — supply the body"))
           (if
             (bool_or (name_eq k (n2 (sym "Classical") (sym "choice")))
@@ -833,9 +830,9 @@
                 (bool_or (name_eq k (nm_quot_lift))
                   (bool_or (name_eq k (nm_quot_mk)) (name_eq k (nm_quot_ind))))))
             (ErErr (sym "noncomputable")
-              (String.append (sym_str (name_sym c)) " in a runtime position: it has no program"))
+              (String.append (show_name c) " in a runtime position: it has no program"))
             (match (env_find (tr_env t) c)
-              (none (ErErr (sym "unknown_constant") (sym_str (name_sym c))))
+              (none (ErErr (sym "unknown_constant") (show_name c)))
               ((some info)
                (match info
                  ((CtorInfo _ ind _ nparams _ _) (erase_ctor t env c ind nparams args fuel))
@@ -871,7 +868,7 @@
                                    (ErOk t1 (ELet (list a) body)))
                                   ((Prod.mk none _)
                                    (ErErr (sym "function_value")
-                                     (String.append (sym_str (name_sym c))
+                                     (String.append (show_name c)
                                        " partially applied: a function is no value")))))
                                (none
                                  (match (prim_l_identity k)
@@ -892,7 +889,7 @@
                                                (erase_package_proj t1 env sn i x rest fuel))
                                               ((Prod.mk t1 none)
                                                (ErErr (sym "function_value")
-                                                 (String.append (sym_str (name_sym c))
+                                                 (String.append (show_name c)
                                                    ": a projection applied past its structure — a function is no value")))))
                                            (none (erase_unfold_matcher t env c info args fuel)))))))))))))))))))))))))))))))))
 ;; a definition without a realization: Lean's own matcher (`NAME.match_N`, no descriptor of this
@@ -908,11 +905,11 @@
        (match (beta_head (w_st (Tr.w t)) v args)
          ((Prod.mk st r) (erase (tr_set_w t (w_set_st (Tr.w t) st)) env r fuel)))
        (ErErr (sym "no_realization")
-         (String.append (sym_str (name_sym c))
+         (String.append (show_name c)
            ": no realization attached — realize it first, or import the file that does"))))
     (_
       (ErErr (sym "no_realization")
-        (String.append (sym_str (name_sym c))
+        (String.append (show_name c)
           ": no realization attached — realize it first, or import the file that does")))))
 (fn is_match_name ((c Name)) Bool
   (match c
@@ -1002,14 +999,14 @@
     ((Prod.mk none (Prod.mk t1 (cons a (cons tt (cons ff nil)))))
      (if (name_eq c (n2 (sym "Bool") (sym "not"))) (ErOk t1 (EIf a ff tt))
      (ErErr (sym "function_value")
-       (String.append (sym_str (name_sym c)) " partially applied: a function is no value"))))
+       (String.append (show_name c) " partially applied: a function is no value"))))
     ((Prod.mk none (Prod.mk t1 (cons a (cons b (cons tt (cons ff nil))))))
      (if (name_eq c (n2 (sym "Bool") (sym "and"))) (ErOk t1 (EIf a b ff))
      (if (name_eq c (n2 (sym "Bool") (sym "or"))) (ErOk t1 (EIf a tt b))
-     (ErErr (sym "function_value") (String.append (sym_str (name_sym c)) " over-applied")))))
+     (ErErr (sym "function_value") (String.append (show_name c) " over-applied")))))
     ((Prod.mk none _)
      (ErErr (sym "function_value")
-       (String.append (sym_str (name_sym c)) " partially applied: a function is no value")))))
+       (String.append (show_name c) " partially applied: a function is no value")))))
 ;; ---- a matcher application ------------------------------------------------
 ;; OWNER.match_N params motive scrutinee alternatives: the E match of the rows read back off
 ;; the matcher's own type (mt_is_matcher has regenerated and compared it), each alternative's
@@ -1022,12 +1019,12 @@
     ((MtDesc np nd rows)
      (if (bool_not (= nd 1))
        (ErErr (sym "no_realization")
-         (String.append (sym_str (name_sym c)) ": a match on several scrutinees has no E form"))
+         (String.append (show_name c) ": a match on several scrutinees has no E form"))
      (if (< (List.length args) (+ np (+ 2 (List.length rows))))
        (ErErr (sym "function_value")
-         (String.append (sym_str (name_sym c)) " partially applied: a function is no value"))
+         (String.append (show_name c) " partially applied: a function is no value"))
        (match (List.get?Internal args (+ np 1))
-         (none (ErErr (sym "function_value") (sym_str (name_sym c))))
+         (none (ErErr (sym "function_value") (show_name c)))
          ((some scrut)
           (match (erase t env scrut fuel)
             ((ErErr e m) (ErErr e m))
@@ -1225,7 +1222,7 @@
         (match (tele_of w es sc info)
           ((TeleErr _ m)
            (HoleEsErr (sym "hole_signature")
-             (String.append (sym_str (name_sym n))
+             (String.append (show_name n)
                (String.append ": a name the hole is handed, or its type, has no program — " m))))
           ((TeleOk w1 es1 (Tele _ binds rt _))
            (let ((d (EExtern n (count_types binds) (bind_ptypes binds) rt)))
@@ -1351,27 +1348,27 @@
     (match (row_field t ind)
       ((Prod.mk t1 none)
        (ErErr (sym "no_realization")
-         (String.append (sym_str (name_sym ind))
+         (String.append (show_name ind)
            ": the registry's row does not describe this structure (one constructor, one runtime field)")))
       ((Prod.mk t1 (some (Prod.mk _ roles)))
        (if (bool_not (= (+ nparams (List.length roles)) (List.length args)))
          (ErErr (sym "function_value")
-           (String.append (sym_str (name_sym c)) " partially applied: a function is no value"))
+           (String.append (show_name c) " partially applied: a function is no value"))
          (match (erase_roles t1 env roles (List.drop nparams args) fuel nil)
            ((Prod.mk (some (Prod.mk e m)) _) (ErErr e m))
            ((Prod.mk none (Prod.mk t2 (cons a nil))) (ErOk t2 a))
-           ((Prod.mk none _) (ErErr (sym "no_realization") (sym_str (name_sym c))))))))
+           ((Prod.mk none _) (ErErr (sym "no_realization") (show_name c)))))))
     (match (ind_eligible (Tr.w t) (Tr.es t) (Tr.sc t) ind nil (budget_depth))
       ((Prod.mk (Prod.mk w1 es1) false)
-       (ErErr (sym "no_realization") (String.append (sym_str (name_sym ind)) " is not an E type")))
+       (ErErr (sym "no_realization") (String.append (show_name ind) " is not an E type")))
       ((Prod.mk (Prod.mk w1 es1) true)
        (let ((t1 (tr_set_es (tr_set_w t w1) es1)))
          (match (field_roles t1 c)
-           ((Prod.mk t2 none) (ErErr (sym "no_realization") (sym_str (name_sym c))))
+           ((Prod.mk t2 none) (ErErr (sym "no_realization") (show_name c)))
            ((Prod.mk t2 (some roles))
             (if (bool_not (= (+ nparams (List.length roles)) (List.length args)))
               (ErErr (sym "function_value")
-                (String.append (sym_str (name_sym c)) " partially applied: a function is no value"))
+                (String.append (show_name c) " partially applied: a function is no value"))
               (match (erase_roles t2 env roles (List.drop nparams args) fuel nil)
                 ((Prod.mk (some (Prod.mk e m)) _) (ErErr e m))
                 ((Prod.mk none (Prod.mk t3 as)) (ErOk t3 (ECtor c as))))))))))))
@@ -1403,12 +1400,12 @@
   ErRes
   (measure (Int.natAbs (+ fuel 1)) 2 0)
   (match (tr_tele t info)
-    ((Prod.mk t1 none) (ErErr (sym "no_realization") (sym_str (name_sym c))))
+    ((Prod.mk t1 none) (ErErr (sym "no_realization") (show_name c)))
     ((Prod.mk t1 (some (Tele _ binds _ _)))
      (let ((roles (data_flags binds)))
        (if (bool_not (= (List.length args) (List.length roles)))
          (ErErr (sym "function_value")
-           (String.append (sym_str (name_sym c)) " partially applied: a function is no value"))
+           (String.append (show_name c) " partially applied: a function is no value"))
          (match (erase_roles t1 env roles args fuel nil)
            ((Prod.mk (some (Prod.mk e m)) _) (ErErr e m))
            ((Prod.mk none (Prod.mk t2 as)) (ErOk t2 (if ext (EExt c as) (ECall c as))))))))))
@@ -1448,15 +1445,13 @@
             fuel)
           (match (ind_eligible (Tr.w t) (Tr.es t) (Tr.sc t) ind nil (budget_depth))
             ((Prod.mk (Prod.mk w1 es1) false)
-             (ErErr (sym "no_realization")
-               (String.append (sym_str (name_sym ind)) " is not an E type")))
+             (ErErr (sym "no_realization") (String.append (show_name ind) " is not an E type")))
             ((Prod.mk (Prod.mk w1 es1) true)
              (let ((t1 (tr_set_es (tr_set_w t w1) es1)))
                (if (bool_not (= (+ nparams (+ 2 (List.length ctors))) (List.length args)))
-                 (ErErr (sym "function_value")
-                   (String.append (sym_str (name_sym c)) " partially applied"))
+                 (ErErr (sym "function_value") (String.append (show_name c) " partially applied"))
                  (match (List.get?Internal args (+ nparams 1))
-                   (none (ErErr (sym "function_value") (sym_str (name_sym c))))
+                   (none (ErErr (sym "function_value") (show_name c)))
                    ((some major)
                     (match (if_branches t1 ctors (List.drop (+ nparams 2) args))
                       ((some (Prod.mk else_b then_b))
@@ -1472,8 +1467,8 @@
                                nil)
                              ((Prod.mk (some (Prod.mk e m)) _) (ErErr e m))
                              ((Prod.mk none (Prod.mk t3 arms)) (ErOk t3 (EMatch major1 arms))))))))))))))))
-       (_ (ErErr (sym "no_realization") (sym_str (name_sym c))))))
-    (_ (ErErr (sym "no_realization") (sym_str (name_sym c))))))
+       (_ (ErErr (sym "no_realization") (show_name c)))))
+    (_ (ErErr (sym "no_realization") (show_name c)))))
 ;; a case analysis of a row of the registry's types: its one alternative with the runtime
 ;; field bound to the scrutinee, a let
 (fn erase_row_cases
@@ -1490,11 +1485,11 @@
   (match (Prod.mk major minor)
     ((Prod.mk (some mj) (some mn))
      (if (bool_not saturated)
-       (ErErr (sym "function_value") (String.append (sym_str (name_sym c)) " partially applied"))
+       (ErErr (sym "function_value") (String.append (show_name c) " partially applied"))
        (match (row_field t ind)
          ((Prod.mk t1 none)
           (ErErr (sym "no_realization")
-            (String.append (sym_str (name_sym ind))
+            (String.append (show_name ind)
               ": the registry's row does not describe this structure (one constructor, one runtime field)")))
          ((Prod.mk t1 (some (Prod.mk _ roles)))
           (match (erase t1 env mj fuel)
@@ -1503,7 +1498,7 @@
              (match (erase_minor t2 env mn roles 0 fuel)
                ((Prod.mk (some (Prod.mk e m)) _) (ErErr e m))
                ((Prod.mk none (Prod.mk t3 body)) (ErOk t3 (ELet (list mj1) body))))))))))
-    (_ (ErErr (sym "function_value") (String.append (sym_str (name_sym c)) " partially applied")))))
+    (_ (ErErr (sym "function_value") (String.append (show_name c) " partially applied")))))
 ;; a case analysis over a two-constructor inductive whose alternatives ignore their fields is
 ;; the `if` it was written as (the second constructor takes the then-branch;
 ;; elab.shard's elab_if_cases): the two bodies, first constructor's first
@@ -1556,7 +1551,7 @@
     ((Str ind _)
      (if (bool_not (= nmotives 1))
        (ErErr (sym "recursion_structure")
-         (String.append (sym_str (name_sym c)) ": a nested inductive's recursor"))
+         (String.append (show_name c) ": a nested inductive's recursor"))
        (match (env_find (tr_env t) ind)
          ((some (InductInfo _ _ _ _ ctors _ _ _ _))
           (if (rep_row ind)
@@ -1566,15 +1561,13 @@
               fuel)
             (match (ind_eligible (Tr.w t) (Tr.es t) (Tr.sc t) ind nil (budget_depth))
               ((Prod.mk (Prod.mk w1 es1) false)
-               (ErErr (sym "no_realization")
-                 (String.append (sym_str (name_sym ind)) " is not an E type")))
+               (ErErr (sym "no_realization") (String.append (show_name ind) " is not an E type")))
               ((Prod.mk (Prod.mk w1 es1) true)
                (let ((t1 (tr_set_es (tr_set_w t w1) es1)))
                  (if (bool_not (= (+ nparams (+ 2 nminors)) (List.length args)))
-                   (ErErr (sym "function_value")
-                     (String.append (sym_str (name_sym c)) " partially applied"))
+                   (ErErr (sym "function_value") (String.append (show_name c) " partially applied"))
                    (match (List.get?Internal args (+ nparams (+ 1 nminors)))
-                     (none (ErErr (sym "function_value") (sym_str (name_sym c))))
+                     (none (ErErr (sym "function_value") (show_name c)))
                      ((some major)
                       (match (erase t1 env major fuel)
                         ((ErErr e m) (ErErr e m))
@@ -1587,8 +1580,8 @@
                              nil)
                            ((Prod.mk (some (Prod.mk e m)) _) (ErErr e m))
                            ((Prod.mk none (Prod.mk t3 arms)) (ErOk t3 (EMatch major1 arms))))))))))))))
-         (_ (ErErr (sym "no_realization") (sym_str (name_sym c)))))))
-    (_ (ErErr (sym "no_realization") (sym_str (name_sym c))))))
+         (_ (ErErr (sym "no_realization") (show_name c))))))
+    (_ (ErErr (sym "no_realization") (show_name c)))))
 ;; the minors in constructor order: each a lambda over the fields (and, for a recursor, the hypotheses)
 (fn erase_minors
   ((t Tr)
@@ -1611,7 +1604,7 @@
        ((cons m mr)
         (match (field_roles t c)
           ((Prod.mk t1 none)
-           (Prod.mk (some (Prod.mk (sym "no_realization") (sym_str (name_sym c)))) (Prod.mk t1 nil)))
+           (Prod.mk (some (Prod.mk (sym "no_realization") (show_name c))) (Prod.mk t1 nil)))
           ((Prod.mk t1 (some roles))
            (match (erase_minor t1 env m roles (if with_ihs (ih_count t1 c) 0) fuel)
              ((Prod.mk (some (Prod.mk e msg)) _) (Prod.mk (some (Prod.mk e msg)) (Prod.mk t1 nil)))
@@ -1716,12 +1709,12 @@
     ((some binds) (erase_template_at t env c binds args fuel))
     (none
       (match (env_find (tr_env t) c)
-        (none (ErErr (sym "unknown_constant") (sym_str (name_sym c))))
+        (none (ErErr (sym "unknown_constant") (show_name c)))
         ((some info)
          (match (tr_tele t info)
            ((Prod.mk t1 none)
             (ErErr (sym "no_realization")
-              (String.append (sym_str (name_sym c)) ": a template whose telescope K could not read")))
+              (String.append (show_name c) ": a template whose telescope K could not read")))
            ((Prod.mk t1 (some (Tele _ binds _ _))) (erase_template_at t1 env c binds args fuel))))))))
 (fn erase_template_at
   ((t Tr) (env (List ErEnt)) (c Name) (binds (List TBind)) (args (List Expr)) (fuel Int))
@@ -1729,7 +1722,7 @@
   (measure (Int.natAbs (+ fuel 1)) 5 0)
   (if (bool_not (= (List.length args) (List.length binds)))
     (ErErr (sym "function_value")
-      (String.append (sym_str (name_sym c))
+      (String.append (show_name c)
         (String.append " applied to "
           (String.append (String.ofNat (List.length args))
             (String.append " arguments: a template is called at its full arity of "
@@ -1740,7 +1733,7 @@
        (let ((name (instance_name (Tr.sc t2) c tye shapes)))
          (if (other_shape (Tr.owner t2) c name)
            (ErErr (sym "realize_descent")
-             (String.append (sym_str (name_sym c))
+             (String.append (show_name c)
                ": a recursive call at other static arguments or type arguments — a template calls itself at its own shapes"))
            (ErOk (tr_demand t2 (Demand name c tyl tye shapes)) (ECall name (append caps data)))))))))
 (fn other_shape ((owner (Option (Prod Name Name))) (c Name) (name Name)) Bool
@@ -1771,7 +1764,7 @@
        (nil
          (Prod.mk t
            (TaErr (sym "function_value")
-             (String.append (sym_str (name_sym c)) " partially applied: a function is no value"))))
+             (String.append (show_name c) " partially applied: a function is no value"))))
        ((cons a ar)
         (match role
           (BType
@@ -1787,16 +1780,16 @@
               (Prod.mk t
                 (if (in_template t)
                   (TaErr (sym "realize_descent")
-                    (String.append (sym_str (name_sym c))
+                    (String.append (show_name c)
                       ": a recursive call at a type built from a type parameter — a template calls itself at its own types, or the shape set grows"))
                   (TaErr (sym "function_value")
-                    (String.append (sym_str (name_sym c))
+                    (String.append (show_name c)
                       ": a template taken at an open type — a type parameter of the caller; an instance is at closed types"))))
               (match (l_to_etype (Tr.w t) (Tr.es t) (Tr.sc t) a (Tr.tps t) nil (budget_depth))
                 ((Prod.mk (Prod.mk w1 es1) none)
                  (Prod.mk (tr_set_es (tr_set_w t w1) es1)
                    (TaErr (sym "no_realization")
-                     (String.append (sym_str (name_sym c)) ": a type argument that is no E type"))))
+                     (String.append (show_name c) ": a type argument that is no E type"))))
                 ((Prod.mk (Prod.mk w1 es1) (some ety))
                  (template_args (tr_set_es (tr_set_w t w1) es1) env c br ar fuel (cons a tyl)
                    (cons ety tye)
@@ -1821,7 +1814,7 @@
   (if (bool_not (= (shape_arity sh) (List.length args)))
     (ErErr (sym "function_value")
       (String.append "a static parameter (at "
-        (String.append (sym_str (name_sym (shape_id sh)))
+        (String.append (show_name (shape_id sh))
           (String.append ") applied to "
             (String.append (String.ofNat (List.length args))
               (String.append " arguments, its arity "
@@ -1877,7 +1870,7 @@
             (Prod.mk t
               (SsErr (sym "function_value")
                 (String.append "a static parameter (at "
-                  (String.append (sym_str (name_sym (shape_id sh)))
+                  (String.append (show_name (shape_id sh))
                     ") applied as a static argument: a static parameter is passed on, never transformed")))))
            (_ (Prod.mk t (SsErr (sym "function_value") (static_pointer))))))
         ((Proj _ sn i x) (package_field_shape t env sn i x (get_app_args a) k (- fuel 1)))
@@ -1892,16 +1885,15 @@
   (if (has_fvar (mk_app_n head gargs))
     (Prod.mk t
       (SsErr (sym "function_value")
-        (String.append (sym_str (name_sym g))
+        (String.append (show_name g)
           ": a package constant applied to a local of the caller — a package is closed")))
     (match (package_fields_of t (mk_app_n head gargs))
       ((Prod.mk t1 (PkFields _ _)) (Prod.mk t1 (SsOk (Shape head none 0 (somes_of gargs) nil) nil)))
-      ((Prod.mk t1 (PkPlaceholder _))
-       (Prod.mk t1 (SsErr (sym "no_realization") (sym_str (name_sym g)))))
+      ((Prod.mk t1 (PkPlaceholder _)) (Prod.mk t1 (SsErr (sym "no_realization") (show_name g))))
       ((Prod.mk t1 (PkErr _ _))
        (Prod.mk t1
          (SsErr (sym "no_realization")
-           (String.append (sym_str (name_sym g))
+           (String.append (show_name g)
              ": a static argument of a package type names a package constant — a def whose value is the structure's constructor applied")))))))
 (fn somes_of ((es (List Expr))) (List (Option Expr))
   (measure (struct es))
@@ -1932,7 +1924,7 @@
        (none
          (Prod.mk t1
            (SsErr (sym "no_realization")
-             (String.append (sym_str (name_sym sn)) ": a projection past the constructor's fields"))))))
+             (String.append (show_name sn) ": a projection past the constructor's fields"))))))
     ((Prod.mk t1 (PkPlaceholder pn))
      (Prod.mk t1 (SsOk (Shape (mk_const (package_field_name pn i) nil) none k nil nil) nil)))))
 (fn passed_shape ((t Tr) (env (List ErEnt)) (id Int) (k Int)) (Prod Tr SsRes)
@@ -1942,19 +1934,19 @@
      (Prod.mk t
        (SsErr (sym "function_value")
          (String.append "a static parameter (at "
-           (String.append (sym_str (name_sym (shape_id sh)))
+           (String.append (show_name (shape_id sh))
              (String.append ") of arity "
                (String.append (String.ofInt (shape_arity sh))
                  (String.append " passed where the arity is " (String.ofInt k))))))))))
     ((some (Prod.mk (EKCall g _) _))
      (Prod.mk t
        (SsErr (sym "no_l_meaning")
-         (String.append (sym_str (name_sym g))
+         (String.append (show_name g)
            ": a function with a program and no K constant, or the enclosing function itself, as a static argument — its instance would have no L reading"))))
     ((some (Prod.mk (EKTemplate g) _))
      (Prod.mk t
        (SsErr (sym "function_value")
-         (String.append (sym_str (name_sym g))
+         (String.append (show_name g)
            ": a template as a static argument — an instance is taken where the template is called"))))
     (_ (Prod.mk t (SsErr (sym "function_value") (static_pointer))))))
 (fn named_shape
@@ -1964,24 +1956,23 @@
   (if (is_template (Tr.es t) g)
     (Prod.mk t
       (SsErr (sym "function_value")
-        (String.append (sym_str (name_sym g))
+        (String.append (show_name g)
           ": a template as a static argument — an instance is taken where the template is called")))
     (match (shape_kind t g)
       (none
         (Prod.mk t
           (SsErr (sym "no_realization")
-            (String.append (sym_str (name_sym g))
+            (String.append (show_name g)
               ": no program — a static argument names a fn with a program, a realized constant or an instance"))))
       ((some prim)
        (match (env_find (tr_env t) g)
-         (none (Prod.mk t (SsErr (sym "unknown_constant") (sym_str (name_sym g)))))
+         (none (Prod.mk t (SsErr (sym "unknown_constant") (show_name g))))
          ((some info)
           (match (tr_tele t info)
             ((Prod.mk t1 none)
              (Prod.mk t1
                (SsErr (sym "no_realization")
-                 (String.append (sym_str (name_sym g))
-                   ": a static argument whose telescope K could not read"))))
+                 (String.append (show_name g) ": a static argument whose telescope K could not read"))))
             ((Prod.mk t1 (some (Tele _ binds _ _)))
              (shape_args t1 env head g binds gargs k fuel nil nil nil prim)))))))))
 ;; a static argument's identity has a program — a fn, a realized constant or an instance of the
@@ -2014,30 +2005,28 @@
         (Prod.mk t (SsOk (Shape head prim k (rev leading) (rev ctys)) (rev cvals)))
         (Prod.mk t
           (SsErr (sym "function_value")
-            (String.append (sym_str (name_sym g))
+            (String.append (show_name g)
               (String.append " applied to "
                 (String.append (String.ofNat (List.length leading))
                   (String.append " arguments does not leave "
                     (String.append (String.ofInt k) " runtime binders, the static parameter's arity")))))))))
     ((cons a ar)
      (match binds
-       (nil
-         (Prod.mk t
-           (SsErr (sym "function_value") (String.append (sym_str (name_sym g)) " over-applied"))))
+       (nil (Prod.mk t (SsErr (sym "function_value") (String.append (show_name g) " over-applied"))))
        ((cons (TBind _ role _) br)
         (match role
           (BType
             (if (has_fvar a)
               (Prod.mk t
                 (SsErr (sym "function_value")
-                  (String.append (sym_str (name_sym g))
+                  (String.append (show_name g)
                     ": a type argument of a static argument mentions a local of the caller — it must be closed")))
               (shape_args t env head g br ar k fuel (cons (some a) leading) ctys cvals prim)))
           (BErased
             (if (has_fvar a)
               (Prod.mk t
                 (SsErr (sym "function_value")
-                  (String.append (sym_str (name_sym g))
+                  (String.append (show_name g)
                     ": an erased argument of a static argument mentions a local of the caller — it must be closed")))
               (shape_args t env head g br ar k fuel (cons (some a) leading) ctys cvals prim)))
           ((BData _)
@@ -2045,12 +2034,12 @@
              ((Prod.mk t1 none)
               (Prod.mk t1
                 (SsErr (sym "function_value")
-                  (String.append (sym_str (name_sym g)) ": a captured value K could not type"))))
+                  (String.append (show_name g) ": a captured value K could not type"))))
              ((Prod.mk t1 (some ty))
               (if (has_fvar ty)
                 (Prod.mk t1
                   (SsErr (sym "function_value")
-                    (String.append (sym_str (name_sym g))
+                    (String.append (show_name g)
                       ": a captured value whose type mentions a local of the caller — its type must be closed")))
                 (match (erase t1 env a fuel)
                   ((ErErr e m) (Prod.mk t1 (SsErr e m)))
@@ -2061,7 +2050,7 @@
           ((BStatic _)
            (Prod.mk t
              (SsErr (sym "function_value")
-               (String.append (sym_str (name_sym g))
+               (String.append (show_name g)
                  ": a template as a static argument — an instance is taken where the template is called"))))))))))
 (fn trailing_data ((binds (List TBind)) (k Int)) Bool
   (measure (struct binds))
@@ -2148,16 +2137,16 @@
         (Left6 (sym "recursion_structure") "a lambda over an induction hypothesis"))
        ((some (Prod.mk (EKCall g _) _))
         (Left6 (sym "function_value")
-          (String.append (sym_str (name_sym g))
+          (String.append (show_name g)
             ": a lambda calling a function with a program and no K constant, or its enclosing function — the lifted fn would have no L definition")))
        ((some (Prod.mk (EKShape sh _) _))
         (Left6 (sym "function_value")
           (String.append "a lambda over a static parameter (at "
-            (String.append (sym_str (name_sym (shape_id sh)))
+            (String.append (show_name (shape_id sh))
               "): a static parameter is passed on, never transformed"))))
        ((some (Prod.mk (EKTemplate g) _))
         (Left6 (sym "function_value")
-          (String.append (sym_str (name_sym g)) ": a lambda calling the template it stands in")))
+          (String.append (show_name g) ": a lambda calling the template it stands in")))
        (none (Left6 (sym "erased_in_runtime") "a variable the erasure does not know"))))))
 ;; the free locals of a term, first occurrence first
 (fn fvars_of ((e Expr)) (List Expr) (rev (fvars_acc e nil)))
@@ -2702,5 +2691,5 @@
     (intro t env lam k fuel captured h1 t1 bfvs body h2 t2 ptys h3 t3 bty h4 w4 es4 rty h5)
     (apply Prod.Lex.right (apply Prod.Lex.left (arith)))))
 (fn shape_record ((s Shape)) String
-  (String.append (sym_str (name_sym (shape_id s)))
+  (String.append (show_name (shape_id s))
     (String.append "/" (String.ofNat (List.length (shape_captured s))))))

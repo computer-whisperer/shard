@@ -625,7 +625,7 @@ Every tree can be written back. Three uses need it: a message for a person (a go
 the term a run stopped at), an answer handed on as a value (found code, a step a prover returns),
 and something to be kept (a stored proof, a generated declaration).
 
-**Today** seven printers do this. Each returns bytes, and each loses something different.
+**Today** seven printers do this. `show_sexpr`, `show_expr` and `dump_prog` return a text (`String`), the others bytes, and each loses something different.
 
 | printer | from | to | what it loses, or cannot do |
 |---|---|---|---|
@@ -647,7 +647,7 @@ program that hands the result on takes the tree; a message takes the text.
 ```
 ;; text meets the trees here and nowhere else (v3/ast/sexpr.shard)
 (fn read_all    ((src (List Int))) RAll)                     ; built: every tree of a text
-(fn source_text ((t SExpr)) (Option (List Int)))             ; built: one line; `none` for a tree no text reads back to
+(fn source_text ((t SExpr)) (Option String))                 ; built: one line; `none` for a tree no text reads back to
 (fn write_file  ((forms (List SExpr))) (Option (List Int)))  ; laid out as a source file is
 
 ;; to be handed on or kept: reads back as the same thing, or says what it could not write
@@ -828,7 +828,7 @@ project is to keep the result, and only then.
 ```
 (sig fn sidecar_path ((s Session) (file String)) String)           ; of a file the session's records name
 (sig fn sidecar_read ((text (List Int))) (Tried Side))
-(sig fn sidecar_text ((side Side)) (Tried (List Int)))             ; `render_sidecar`, at the schema written today
+(sig fn sidecar_text ((side Side)) (Tried String))                 ; `render_sidecar`, at the schema written today
 ```
 
 Built. The program reads and writes the file itself. `prove` does: after its roots are read it

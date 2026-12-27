@@ -44,6 +44,7 @@
 (use kernel.test.case_kit)
 (use kernel.test.case_kit.Case)
 (use kernel.test.decls_kit)
+(use std.string)
 
 
 (fn rejected ((o (Outcome CheckedEnv)) (s Symbol)) Bool
@@ -186,31 +187,31 @@
           ((Prod.mk r1 _) (feed r1 rest))))
        (JErr r)))))
 ;; c1 : Prop → Prop := fun p => p
-(fn recs_c1 () (List (List Int))
-  (utf8_all
-    (list "{\"in\":1,\"str\":{\"pre\":0,\"str\":\"c1\"}}" "{\"ie\":1,\"sort\":0}"
-      "{\"ie\":2,\"forallE\":{\"binderInfo\":\"default\",\"body\":1,\"name\":0,\"type\":1}}"
-      "{\"ie\":3,\"bvar\":0}"
-      "{\"ie\":4,\"lam\":{\"binderInfo\":\"default\",\"body\":3,\"name\":0,\"type\":1}}"
-      "{\"def\":{\"all\":[1],\"hints\":{\"regular\":1},\"levelParams\":[],\"name\":1,\"safety\":\"safe\",\"type\":2,\"value\":4}}")))
+(fn recs_c1 () (List String)
+  (list "{\"in\":1,\"str\":{\"pre\":0,\"str\":\"c1\"}}" "{\"ie\":1,\"sort\":0}"
+    "{\"ie\":2,\"forallE\":{\"binderInfo\":\"default\",\"body\":1,\"name\":0,\"type\":1}}"
+    "{\"ie\":3,\"bvar\":0}"
+    "{\"ie\":4,\"lam\":{\"binderInfo\":\"default\",\"body\":3,\"name\":0,\"type\":1}}"
+    "{\"def\":{\"all\":[1],\"hints\":{\"regular\":1},\"levelParams\":[],\"name\":1,\"safety\":\"safe\",\"type\":2,\"value\":4}}"))
 ;; h : F → F := fun x => x, F = (p : Prop) → p
-(fn recs_h () (List (List Int))
-  (utf8_all
-    (list "{\"in\":2,\"str\":{\"pre\":0,\"str\":\"h\"}}" "{\"ie\":11,\"sort\":0}"
-      "{\"ie\":12,\"bvar\":0}"
-      "{\"ie\":13,\"forallE\":{\"binderInfo\":\"default\",\"body\":12,\"name\":0,\"type\":11}}"
-      "{\"ie\":14,\"forallE\":{\"binderInfo\":\"default\",\"body\":13,\"name\":0,\"type\":13}}"
-      "{\"ie\":15,\"lam\":{\"binderInfo\":\"default\",\"body\":12,\"name\":0,\"type\":13}}"
-      "{\"def\":{\"all\":[2],\"hints\":{\"regular\":1},\"levelParams\":[],\"name\":2,\"safety\":\"safe\",\"type\":14,\"value\":15}}")))
-(fn e_c1 () CheckedEnv (run_env (feed (empty_run false) (recs_c1))))
-(fn e_h () CheckedEnv (run_env (feed (empty_run false) (recs_h))))
+(fn recs_h () (List String)
+  (list "{\"in\":2,\"str\":{\"pre\":0,\"str\":\"h\"}}" "{\"ie\":11,\"sort\":0}"
+    "{\"ie\":12,\"bvar\":0}"
+    "{\"ie\":13,\"forallE\":{\"binderInfo\":\"default\",\"body\":12,\"name\":0,\"type\":11}}"
+    "{\"ie\":14,\"forallE\":{\"binderInfo\":\"default\",\"body\":13,\"name\":0,\"type\":13}}"
+    "{\"ie\":15,\"lam\":{\"binderInfo\":\"default\",\"body\":12,\"name\":0,\"type\":13}}"
+    "{\"def\":{\"all\":[2],\"hints\":{\"regular\":1},\"levelParams\":[],\"name\":2,\"safety\":\"safe\",\"type\":14,\"value\":15}}"))
+(fn e_c1 () CheckedEnv (run_env (feed (empty_run false) (utf8_all (recs_c1)))))
+(fn e_h () CheckedEnv (run_env (feed (empty_run false) (utf8_all (recs_h)))))
 ;; the turns a load takes: records; a raw inductive (K generates its constructors' and its
 ;; recursor's terms); a fresh run over what stands, more records; a raw inductive; a raw theorem
 (fn e_turns () CheckedEnv
   (env_after
     (check
       (env_after
-        (check (run_env (feed (run_on (env_after (check (e_c1) (st0) (nat_decl)) (e0))) (recs_h)))
+        (check
+          (run_env
+            (feed (run_on (env_after (check (e_c1) (st0) (nat_decl)) (e0))) (utf8_all (recs_h))))
           (st0)
           (eq_decl))
         (e0))
@@ -239,12 +240,11 @@
     (AxiomInfo (ConstantVal (n1 (sym "fb")) nil (dom_of (type_of (e_h) (n1 (sym "h"))))) false)))
 
 (fn cases () (List Case)
-  (list (Case (utf8 "Nat accepted") (accepted (check (e0) (st0) (nat_decl))))
-    (Case (utf8 "Eq accepted") (accepted (check (e_nat) (st0) (eq_decl))))
-    (Case (utf8 "Quot accepted after Eq") (accepted (check (e_eq) (st0) QuotDecl)))
-    (Case (utf8 "Quot refused without Eq")
-      (rejected (check (e_nat) (st0) QuotDecl) (sym "quot_eq_shape")))
-    (Case (utf8 "Quot constants present and typed")
+  (list (Case "Nat accepted" (accepted (check (e0) (st0) (nat_decl))))
+    (Case "Eq accepted" (accepted (check (e_nat) (st0) (eq_decl))))
+    (Case "Quot accepted after Eq" (accepted (check (e_eq) (st0) QuotDecl)))
+    (Case "Quot refused without Eq" (rejected (check (e_nat) (st0) QuotDecl) (sym "quot_eq_shape")))
+    (Case "Quot constants present and typed"
       (match (env_find (e_quot) (nm_quot_lift))
         ((some i)
          (match
@@ -256,7 +256,7 @@
            ((KOk _ s) (is_sort s))
            (_ false)))
         (none false)))
-    (Case (utf8 "Quot.ind type checks")
+    (Case "Quot.ind type checks"
       (match (env_find (e_quot) (nm_quot_ind))
         ((some i)
          (match
@@ -266,24 +266,23 @@
            ((KOk _ s) (is_sort s))
            (_ false)))
         (none false)))
-    (Case (utf8 "Quot.lift f h (Quot.mk r 3) ⇒ f 3")
+    (Case "Quot.lift f h (Quot.mk r 3) ⇒ f 3"
       (ok_is (whnf (quot_ctx) (st_for (e_quot)) 300 (quot_lift_app)) (mk_app (mk_fvar 1001) (lit 3))))
-    (Case (utf8 "Quot idempotent") (accepted (check (e_quot) (st0) QuotDecl)))
-    (Case (utf8 "definition accepted") (accepted (check (e_nat) (st0) (id_decl))))
-    (Case (utf8 "definition value/type mismatch: conversion not established")
+    (Case "Quot idempotent" (accepted (check (e_quot) (st0) QuotDecl)))
+    (Case "definition accepted" (accepted (check (e_nat) (st0) (id_decl))))
+    (Case "definition value/type mismatch: conversion not established"
       (rejected (check (e_nat) (st0) (bad_defn)) (sym "conversion")))
-    (Case (utf8 "theorem rfl0 accepted") (accepted (check (e_eq) (st0) (thm_decl))))
-    (Case (utf8 "theorem by computation: succ 1 = 2 by rfl")
-      (accepted (check (e_eq) (st0) (thm_comp))))
-    (Case (utf8 "theorem 1 = 2 by rfl refused")
+    (Case "theorem rfl0 accepted" (accepted (check (e_eq) (st0) (thm_decl))))
+    (Case "theorem by computation: succ 1 = 2 by rfl" (accepted (check (e_eq) (st0) (thm_comp))))
+    (Case "theorem 1 = 2 by rfl refused"
       (rejected (check (e_eq) (st0) (thm_wrong)) (sym "conversion")))
-    (Case (utf8 "theorem whose type is not a Prop refused")
+    (Case "theorem whose type is not a Prop refused"
       (rejected (check (e_eq) (st0) (thm_not_prop)) (sym "theorem_type_not_prop")))
-    (Case (utf8 "axiom accepted (tracked, not judged)") (accepted (check (e_eq) (st0) (ax_decl))))
-    (Case (utf8 "unsafe axiom unsupported")
+    (Case "axiom accepted (tracked, not judged)" (accepted (check (e_eq) (st0) (ax_decl))))
+    (Case "unsafe axiom unsupported"
       (rejected (check (e_nat) (st0) (ax_unsafe)) (sym "unsafe_declaration")))
-    (Case (utf8 "opaque accepted") (accepted (check (e_nat) (st0) (opaque_decl))))
-    (Case (utf8 "opaque never unfolds")
+    (Case "opaque accepted" (accepted (check (e_nat) (st0) (opaque_decl))))
+    (Case "opaque never unfolds"
       (ok_is
         (whnf
           (Ctx (env_after (check (e_nat) (st0) (opaque_decl)) (e0)) nil (some nil) Safe false
@@ -292,31 +291,28 @@
           300
           (mk_const (n1 (sym "op")) nil))
         (mk_const (n1 (sym "op")) nil)))
-    (Case (utf8 "undefined universe in a type refused")
+    (Case "undefined universe in a type refused"
       (rejected (check (e_nat) (st0) (univ_decl)) (sym "undefined_universe")))
-    (Case (utf8 "duplicate universe parameter refused")
+    (Case "duplicate universe parameter refused"
       (rejected (check (e_nat) (st0) (dup_univ)) (sym "duplicate_univ_param")))
-    (Case (utf8 "redeclaration refused")
+    (Case "redeclaration refused"
       (rejected (check (e_nat) (st0) (nat_decl)) (sym "already_declared")))
-    (Case (utf8 "mutual block unsupported")
+    (Case "mutual block unsupported"
       (rejected (check (e_nat) (st0) (MutualDefnDecl nil)) (sym "mutual_unsafe_block")))
     (Case
-      (utf8
-        "one counter: records, a raw inductive, a fresh run's records, a raw inductive, a raw theorem — all held")
+      "one counter: records, a raw inductive, a fresh run's records, a raw inductive, a raw theorem — all held"
       (bool_and (has (e_turns) (n1 (sym "c1")))
         (bool_and (has (e_turns) (nat_n))
           (bool_and (has (e_turns) (n1 (sym "h")))
             (bool_and (has (e_turns) (eq_n)) (has (e_turns) (n1 (sym "rfl0"))))))))
-    (Case (utf8 "one counter: the census reads its identified nodes")
-      (< 8 (cen_nodes (census (e_turns)))))
-    (Case (utf8 "one counter: no id of it stands on two different nodes")
+    (Case "one counter: the census reads its identified nodes" (< 8 (cen_nodes (census (e_turns)))))
+    (Case "one counter: no id of it stands on two different nodes"
       (= (cen_two (census (e_turns))) 0))
-    (Case (utf8 "one counter: no id of it exceeds the watermark")
+    (Case "one counter: no id of it exceeds the watermark"
       (<= (cen_top (census (e_turns))) (env_watermark (e_turns))))
     (Case
-      (utf8
-        "one counter: the census's control — two runs' first nodes as one environment's — reads one id on two nodes")
+      "one counter: the census's control — two runs' first nodes as one environment's — reads one id on two nodes"
       (= (cen_two (census (e_forged))) 1))))
 
 
-(fn main ((w World)) World (run_cases (utf8 "add_test") (cases) 0 w))
+(fn main ((w World)) World (run_cases "add_test" (cases) 0 w))

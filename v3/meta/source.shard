@@ -196,7 +196,7 @@
 ;; written, its levels in the explicit spelling
 (fn src_head ((e El) (short Bool) (names (List Symbol)) (n Name) (ls (List Level)) (at Bool)) SExpr
   (match (src_cite e short names n)
-    (none (src_gap (sym "no_spelling") (show_name n)))
+    (none (src_gap (sym "no_spelling") (utf8 (show_name n))))
     ((some s)
      (let ((x (if at (sym_append (sym "@") s) s)))
        (if short (SSym x)
@@ -614,7 +614,7 @@
        (list (SSym (sym "proj"))
          (match (src_cite e short names sn)
            ((some s) (SSym s))
-           (none (src_gap (sym "no_spelling") (show_name sn))))
+           (none (src_gap (sym "no_spelling") (utf8 (show_name sn)))))
          (SNum i)
          (src_term e short names x))))))
 ;; a constant applied
@@ -741,18 +741,19 @@
     ((some (Prod.mk kind what)) (Refused kind (src_gap_msg kind what)))
     (none
       (match (source_text sx)
-        (none (Refused (sym "no_text") (append (utf8 "no text reads back as ") (show_sexpr sx))))
+        (none
+          (Refused (sym "no_text") (utf8 (String.append "no text reads back as " (show_sexpr sx)))))
         ((some _)
          (match (elab e sx (some ty) (budget_depth))
            ((EErr r m)
             (Refused (sym "not_read")
-              (append (show_sexpr sx)
+              (append (utf8 (show_sexpr sx))
                 (append (utf8 " is refused where it is read back — ")
                   (append (chars_of_sym r) (append (utf8 ": ") m))))))
            ((EOk e1 v _)
             (if (expr_eq (el_zonk e1 v) z) (Done sx)
             (Refused (sym "reads_differently")
-              (append (show_sexpr sx) (utf8 " reads back as another term")))))))))))
+              (utf8 (String.append (show_sexpr sx) " reads back as another term")))))))))))
 ;; a term's source and which spelling it is — true: the short one. Refused with the gap's
 ;; kind where the term cannot be written (`unsolved_unknown`, `hidden_local`,
 ;; `unnamed_local`, `no_spelling`, `loose_variable`), `untyped` where K gives it no type, and
@@ -850,12 +851,9 @@
   (let ((hyps (src_hyp_names (src_hyp_bases (el_zonk e stmt) k))))
     (src_shown (src_goal e (el_zonk e stmt) hyps nil nil) (src_hidden hyps nil))))
 ;; a hypothesis's name as the state binds it: the binder's whole name
-(fn src_hyp_base ((n Name)) (List Int)
-  (match (show_name n)
-    (nil (utf8 "_"))
-    (bs bs)))
+(fn src_hyp_base ((n Name)) String (let ((s (show_name n))) (if (= s "") "_" s)))
 ;; the names of the first k binders
-(fn src_hyp_bases ((t Expr) (k Int)) (List (List Int))
+(fn src_hyp_bases ((t Expr) (k Int)) (List String)
   (measure (Int.natAbs k))
   (if (< k 1) nil
   (match t
@@ -863,19 +861,19 @@
     (_ nil))))
 (fulfills src_hyp_bases.dec_1 (by (intro p hf w1 n w2 w3 body h) (apply natAbs_pred (arith))))
 ;; each name with one `✝` a later hypothesis of that name
-(fn src_hyp_names ((bases (List (List Int)))) (List Symbol)
+(fn src_hyp_names ((bases (List String))) (List Symbol)
   (measure (struct bases))
   (match bases
     (nil nil)
-    ((cons b r) (cons (sym_of_chars (src_daggered b (src_later b r))) (src_hyp_names r)))))
-(fn src_later ((b (List Int)) (r (List (List Int)))) Int
+    ((cons b r) (cons (sym (src_daggered b (src_later b r))) (src_hyp_names r)))))
+(fn src_later ((b String) (r (List String))) Int
   (measure (struct r))
   (match r
     (nil 0)
-    ((cons c rest) (if (int_list_eq b c) (+ 1 (src_later b rest)) (src_later b rest)))))
-(fn src_daggered ((b (List Int)) (k Int)) (List Int)
+    ((cons c rest) (if (= b c) (+ 1 (src_later b rest)) (src_later b rest)))))
+(fn src_daggered ((b String) (k Int)) String
   (measure (Int.natAbs k))
-  (if (< k 1) b (src_daggered (append b (utf8 (src_dagger))) (- k 1))))
+  (if (< k 1) b (src_daggered (String.append b (src_dagger)) (- k 1))))
 (fulfills src_daggered.dec_1 (by (intro p h) (apply natAbs_pred (arith))))
 ;; the hidden ones as gaps, the last first
 (fn src_hidden ((hyps (List Symbol)) (acc (List Gap))) (List Gap)
@@ -953,15 +951,15 @@
   (match t
     ((SrcTally met short explicit open refused why)
      (append (utf8 "met=")
-       (append (show_int met)
+       (append (utf8 (String.ofInt met))
          (append (utf8 " short=")
-           (append (show_int short)
+           (append (utf8 (String.ofInt short))
              (append (utf8 " explicit=")
-               (append (show_int explicit)
+               (append (utf8 (String.ofInt explicit))
                  (append (utf8 " open=")
-                   (append (show_int open)
+                   (append (utf8 (String.ofInt open))
                      (append (utf8 " refused=")
-                       (append (show_int refused)
+                       (append (utf8 (String.ofInt refused))
                          (match why
                            (nil nil)
                            (_ (append (utf8 ": ") why))))))))))))))))

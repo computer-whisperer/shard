@@ -129,7 +129,7 @@
 (fn ask_named
   ((goal Name) (tells (List Name)) (ints (List Int)) (first Int) (size Int) (budget Int))
   Ask
-  (let ((k (ask_for (sym_str (name_sym goal)) false)) (b (if (< budget 1) (Ask.budget k) budget)))
+  (let ((k (ask_for (show_name goal) false)) (b (if (< budget 1) (Ask.budget k) budget)))
     (with Ask k (tells (names_text tells))
       (ints
         (match ints
@@ -144,7 +144,7 @@
   (measure (struct ns))
   (match ns
     (nil nil)
-    ((cons n r) (cons (sym_str (name_sym n)) (names_text r)))))
+    ((cons n r) (cons (show_name n) (names_text r)))))
 ;; the last bound tried: `size`, or by default 12 units for a goal and 28 rounds for a property
 (fn size_of ((a Ask)) Int (if (= (Ask.size a) 0) (if (Ask.spec a) 28 12) (Ask.size a)))
 
@@ -344,7 +344,7 @@
                ((some (EExtern _ k ps rt))
                 (if (bool_not (= k 0))
                   (Placed.PlacedNo
-                    (String.append (sym_str (name_sym n))
+                    (String.append (show_name n)
                       ": its function has type parameters — a search fills a hole of plain types"))
                   (match (site_of lk n id)
                     ((Site.Site oid oar matched smaller)
@@ -685,15 +685,15 @@
   (match (es_module (Load.etab l) decl)
     (none
       (Refused (sym "no_place")
-        (utf8 (String.append (sym_str (name_sym decl)) ": the program's table has no module for it"))))
+        (utf8 (String.append (show_name decl) ": the program's table has no module for it"))))
     ((some md)
      (match (ld_find_mod (Load.mods l) md)
        (none
          (Refused (sym "no_place")
            (utf8
-             (String.append (sym_str (name_sym decl))
+             (String.append (show_name decl)
                (String.append ": its module, "
-                 (String.append (sym_str (name_sym md))
+                 (String.append (show_name md)
                    ", is not among the load's — a module made in memory is one once it is closed"))))))
        ((some lm) (Done (loaded_scope l lm)))))))
 ;; a hole's filling as the expression for its place: over the names the hole is handed, each
@@ -810,23 +810,23 @@
     (nil nil)
     ((cons an r)
      (cons (append (utf8 "FOUND") bound)
-       (append (arg_lines (Answer.args an) 0)
+       (append (utf8_all (arg_lines (Answer.args an) 0))
          (append (item_lines (Answer.items an))
            (append (utf8_all (measure_lines (Answer.measures an))) (answers_lines r bound))))))))
-(fn arg_lines ((xs (List (Prod EType (Option Val)))) (i Int)) (List (List Int))
+(fn arg_lines ((xs (List (Prod EType (Option Val)))) (i Int)) (List String)
   (measure (struct xs))
   (match xs
     (nil nil)
     ((cons (Prod.mk ty v) r)
      (cons
-       (append (utf8 "  ARG ")
-         (append (show_nat i)
-           (append (utf8 " ")
-             (append (utf8 (show_etype ty))
-               (append (utf8 " = ")
+       (String.append "  ARG "
+         (String.append (String.ofInt i)
+           (String.append " "
+             (String.append (show_etype ty)
+               (String.append " = "
                  (match v
                    ((some x) (show_sexpr (value_source x)))
-                   (none (utf8 "?"))))))))
+                   (none "?")))))))
        (arg_lines r (+ i 1))))))
 (fn item_lines ((xs (List Got))) (List (List Int))
   (measure (struct xs))
@@ -835,17 +835,17 @@
     ((cons (GotHole n _ code) r)
      (cons
        (append (utf8 "  HOLE ")
-         (append (show_name n)
+         (append (utf8 (show_name n))
            (match code
-             ((Done s) (append (utf8 " = ") (show_sexpr s)))
+             ((Done s) (utf8 (String.append " = " (show_sexpr s))))
              ((Refused e why) (no_source_text e why)))))
        (item_lines r)))
     ((cons (GotFn n code) r)
      (cons
        (append (utf8 "  FN ")
          (match code
-           ((Done s) (show_sexpr s))
-           ((Refused e why) (append (show_name n) (no_source_text e why)))))
+           ((Done s) (utf8 (show_sexpr s)))
+           ((Refused e why) (append (utf8 (show_name n)) (no_source_text e why)))))
        (item_lines r)))))
 (fn no_source_text ((e Symbol) (why (List Int))) (List Int)
   (append (utf8 " has no source: ") (append (chars_of_sym e) (append (utf8 ": ") why))))
@@ -856,12 +856,12 @@
     ((cons (Prod.mk o nm) r)
      (cons
        (String.append "  MEASURE "
-         (String.append (sym_str (name_sym o))
+         (String.append (show_name o)
            (String.append " (struct " (String.append (sym_str (code_last nm)) ")"))))
        (measure_lines r)))))
 (fn asked_line ((a Ask) (pb Problem)) String
   (String.append "FIND goal="
-    (String.append (sym_str (name_sym (Problem.goal pb)))
+    (String.append (show_name (Problem.goal pb))
       (String.append " holes="
         (String.append (String.ofNat (List.length (Problem.holes pb)))
           (String.append " use="
@@ -946,7 +946,8 @@
         (match acc
           ((Wrote lines ok) (write_owners l an r (Wrote (cons line lines) (bool_and ok ok1)) w1))))))))
 (fn not_written ((o Name) (why (List Int))) (Prod (List Int) Bool)
-  (Prod.mk (append (utf8 "NOT-WRITTEN ") (append (show_name o) (append (utf8 ": ") why))) false))
+  (Prod.mk (append (utf8 "NOT-WRITTEN ") (append (utf8 (show_name o)) (append (utf8 ": ") why)))
+    false))
 (fn write_owner ((l Load) (an Answer) (o Name) (w World)) (Prod (Prod (List Int) Bool) World)
   (match o
     ((Str md short)
@@ -1051,7 +1052,7 @@
         (match (render_sidecar schema recon (side_with_fill side fl))
           ((Refused _ why) (Prod.mk (not_written o (append path (append (utf8 ": ") why))) w1))
           ((Done text)
-           (match (write_file path text w1)
+           (match (write_file path (utf8 text) w1)
              ((Prod.mk true w2)
               (Prod.mk
                 (Prod.mk

@@ -21,4 +21,8 @@ sed '0,/"isRec":false/s//"isRec":true/' "$FIX" > "$TAMPER"
 bad=$("$EVAL" direct v3/kernel/t0.shard "$TAMPER" 2>&1); rc=$?
 [ "$rc" -ne 0 ] && echo "$bad" | grep -q '^MISMATCH isRec ' && echo "$bad" | grep -q 'mismatched 1  unsupported 0' || { echo "t0_fixture_test: an inductive record altered in the export is not a MISMATCH (exit $rc)"; echo "$bad" | grep -v '^ACCEPT' | tail -3; exit 1; }
 echo "t0_fixture_test: an inductive record altered in the export is $(echo "$bad" | grep '^MISMATCH ' | head -1), exit $rc"
+# the command's arguments are texts: one that is no UTF-8 is a usage error
+u=$("$EVAL" direct v3/kernel/t0.shard "$(printf 'a\377b')" 2>&1); rc=$?
+[ "$rc" -eq 2 ] && [ "$u" = "t0: an argument is not UTF-8" ] || { echo "t0_fixture_test: an argument that is no UTF-8 is not refused (exit $rc): $u"; exit 1; }
+echo "t0_fixture_test: an argument that is no UTF-8 is a usage error, exit $rc"
 v3/t0_axioms_cmp.sh "$log" "$DIR/init.axioms"

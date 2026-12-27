@@ -34,21 +34,21 @@
 (use kernel.intmap.IntMap)
 (use kernel.level.Level)
 (use kernel.name.Name)
+(use std.string)
 
 ;; ---- text ---------------------------------------------------------------------------
-(fn wr ((s (List Int)) (w World)) World (write s w))
-(fn nat_s ((k Int)) (List Int) (show_nat k))
+(fn nat_s ((k Int)) String (String.ofInt k))
 
 ;; a byte list as `(list b …)` or `nil`
-(fn ints_s ((bs (List Int))) (List Int)
+(fn ints_s ((bs (List Int))) String
   (match bs
-    (nil (utf8 "nil"))
-    (_ (List.append (utf8 "(list") (List.append (ints_go bs) (utf8 ")"))))))
-(fn ints_go ((bs (List Int))) (List Int)
+    (nil "nil")
+    (_ (String.append "(list" (String.append (ints_go bs) ")")))))
+(fn ints_go ((bs (List Int))) String
   (measure (struct bs))
   (match bs
-    (nil nil)
-    ((cons b r) (List.append (utf8 " ") (List.append (nat_s b) (ints_go r))))))
+    (nil "")
+    ((cons b r) (String.append " " (String.append (nat_s b) (ints_go r))))))
 
 ;; a symbol: `(sym "…")`, its text between the quotes — `"` and `\` escaped, a byte below 32
 ;; and 127 as `\xHH`, every other byte as it stands (a name's text is UTF-8: import.shard)
@@ -63,49 +63,49 @@
        (cons 92 (cons 120 (cons (hex_digit (/ b 16)) (cons (hex_digit (mod b 16)) (esc r)))))
        (cons b (esc r)))))))
 (fn wr_sym ((s Symbol) (w World)) World
-  (wr (List.append (utf8 "(sym \"") (List.append (esc (chars_of_sym s)) (utf8 "\")"))) w))
+  (write (List.append (utf8 "(sym \"") (List.append (esc (chars_of_sym s)) (utf8 "\")"))) w))
 
 ;; a name by reference: `(rn_H)` with H = hash_name; Anon literally
 (fn wr_nref ((n Name) (w World)) World
   (match n
-    (Anon (wr (utf8 "Anon") w))
-    (_ (wr (List.append (utf8 "(rn_") (List.append (nat_s (hash_name n)) (utf8 ")"))) w))))
+    (Anon (print "Anon" w))
+    (_ (print (String.append "(rn_" (String.append (nat_s (hash_name n)) ")")) w))))
 (fn wr_names ((ns (List Name)) (w World)) World
   (match ns
-    (nil (wr (utf8 "nil") w))
-    (_ (wr (utf8 ")") (wr_names_go ns (wr (utf8 "(list") w))))))
+    (nil (print "nil" w))
+    (_ (print ")" (wr_names_go ns (print "(list" w))))))
 (fn wr_names_go ((ns (List Name)) (w World)) World
   (measure (struct ns))
   (match ns
     (nil w)
-    ((cons n r) (wr_names_go r (wr_nref n (wr (utf8 " ") w))))))
+    ((cons n r) (wr_names_go r (wr_nref n (print " " w))))))
 
 (fn wr_level ((l Level) (w World)) World
   (measure (struct l))
   (match l
-    (LZero (wr (utf8 "LZero") w))
-    ((LSucc x) (wr (utf8 ")") (wr_level x (wr (utf8 "(LSucc ") w))))
-    ((LMax a b) (wr (utf8 ")") (wr_level b (wr (utf8 " ") (wr_level a (wr (utf8 "(LMax ") w))))))
-    ((LIMax a b) (wr (utf8 ")") (wr_level b (wr (utf8 " ") (wr_level a (wr (utf8 "(LIMax ") w))))))
-    ((LParam n) (wr (utf8 ")") (wr_nref n (wr (utf8 "(LParam ") w))))
-    ((LMVar i) (wr (List.append (utf8 "(LMVar ") (List.append (nat_s i) (utf8 ")"))) w))))
+    (LZero (print "LZero" w))
+    ((LSucc x) (print ")" (wr_level x (print "(LSucc " w))))
+    ((LMax a b) (print ")" (wr_level b (print " " (wr_level a (print "(LMax " w))))))
+    ((LIMax a b) (print ")" (wr_level b (print " " (wr_level a (print "(LIMax " w))))))
+    ((LParam n) (print ")" (wr_nref n (print "(LParam " w))))
+    ((LMVar i) (print (String.append "(LMVar " (String.append (nat_s i) ")")) w))))
 (fn wr_levels ((ls (List Level)) (w World)) World
   (match ls
-    (nil (wr (utf8 "nil") w))
-    (_ (wr (utf8 ")") (wr_levels_go ls (wr (utf8 "(list") w))))))
+    (nil (print "nil" w))
+    (_ (print ")" (wr_levels_go ls (print "(list" w))))))
 (fn wr_levels_go ((ls (List Level)) (w World)) World
   (measure (struct ls))
   (match ls
     (nil w)
-    ((cons l r) (wr_levels_go r (wr_level l (wr (utf8 " ") w))))))
+    ((cons l r) (wr_levels_go r (wr_level l (print " " w))))))
 
 (fn wr_bi ((b BinderInfo) (w World)) World
-  (wr
+  (print
     (match b
-      (BDefault (utf8 "BDefault"))
-      (BImplicit (utf8 "BImplicit"))
-      (BStrictImplicit (utf8 "BStrictImplicit"))
-      (BInstImplicit (utf8 "BInstImplicit")))
+      (BDefault "BDefault")
+      (BImplicit "BImplicit")
+      (BStrictImplicit "BStrictImplicit")
+      (BInstImplicit "BInstImplicit"))
     w))
 
 ;; ---- terms: one `(fn re_K () Expr …)` per distinct node -----------------------------
@@ -145,46 +145,39 @@
 
 (fn wr_eref ((st RefSt) (e Expr) (w World)) World
   (match (ref_lookup st e)
-    ((some k) (wr (List.append (utf8 "(re_") (List.append (nat_s k) (utf8 ")"))) w))
-    (none (write_line (utf8 "REF-ERROR unnumbered node") w))))
+    ((some k) (print (String.append "(re_" (String.append (nat_s k) ")")) w))
+    (none (print_line "REF-ERROR unnumbered node" w))))
 
 ;; one node with the anonymous constructor and its children by reference
 (fn wr_node ((st RefSt) (e Expr) (w World)) World
   (match e
-    ((BVar _ i) (wr (List.append (utf8 "(mk_bvar ") (List.append (nat_s i) (utf8 ")"))) w))
-    ((FVar _ i) (wr (List.append (utf8 "(mk_fvar ") (List.append (nat_s i) (utf8 ")"))) w))
-    ((Sort _ u) (wr (utf8 ")") (wr_level u (wr (utf8 "(mk_sort ") w))))
-    ((Const _ n ls)
-     (wr (utf8 ")") (wr_levels ls (wr (utf8 " ") (wr_nref n (wr (utf8 "(mk_const ") w))))))
-    ((App _ f a)
-     (wr (utf8 ")") (wr_eref st a (wr (utf8 " ") (wr_eref st f (wr (utf8 "(mk_app ") w))))))
+    ((BVar _ i) (print (String.append "(mk_bvar " (String.append (nat_s i) ")")) w))
+    ((FVar _ i) (print (String.append "(mk_fvar " (String.append (nat_s i) ")")) w))
+    ((Sort _ u) (print ")" (wr_level u (print "(mk_sort " w))))
+    ((Const _ n ls) (print ")" (wr_levels ls (print " " (wr_nref n (print "(mk_const " w))))))
+    ((App _ f a) (print ")" (wr_eref st a (print " " (wr_eref st f (print "(mk_app " w))))))
     ((Lam _ n bi d b)
-     (wr (utf8 ")")
+     (print ")"
        (wr_eref st b
-         (wr (utf8 " ")
-           (wr_eref st d
-             (wr (utf8 " ") (wr_bi bi (wr (utf8 " ") (wr_nref n (wr (utf8 "(mk_lam ") w))))))))))
+         (print " "
+           (wr_eref st d (print " " (wr_bi bi (print " " (wr_nref n (print "(mk_lam " w))))))))))
     ((Pi _ n bi d b)
-     (wr (utf8 ")")
+     (print ")"
        (wr_eref st b
-         (wr (utf8 " ")
-           (wr_eref st d
-             (wr (utf8 " ") (wr_bi bi (wr (utf8 " ") (wr_nref n (wr (utf8 "(mk_pi ") w))))))))))
+         (print " "
+           (wr_eref st d (print " " (wr_bi bi (print " " (wr_nref n (print "(mk_pi " w))))))))))
     ((Let _ n t v b)
-     (wr (utf8 ")")
+     (print ")"
        (wr_eref st b
-         (wr (utf8 " ")
-           (wr_eref st v
-             (wr (utf8 " ") (wr_eref st t (wr (utf8 " ") (wr_nref n (wr (utf8 "(mk_let ") w))))))))))
-    ((Lit _ (LitNat k))
-     (wr (List.append (utf8 "(mk_lit (LitNat ") (List.append (nat_s k) (utf8 "))"))) w))
+         (print " "
+           (wr_eref st v (print " " (wr_eref st t (print " " (wr_nref n (print "(mk_let " w))))))))))
+    ((Lit _ (LitNat k)) (print (String.append "(mk_lit (LitNat " (String.append (nat_s k) "))")) w))
     ((Lit _ (LitStr bs))
-     (wr (List.append (utf8 "(mk_lit (LitStr ") (List.append (ints_s bs) (utf8 "))"))) w))
-    ((MVar _ i) (wr (List.append (utf8 "(mk_mvar ") (List.append (nat_s i) (utf8 ")"))) w))
+     (print (String.append "(mk_lit (LitStr " (String.append (ints_s bs) "))")) w))
+    ((MVar _ i) (print (String.append "(mk_mvar " (String.append (nat_s i) ")")) w))
     ((Proj _ s i x)
-     (wr (utf8 ")")
-       (wr_eref st x
-         (wr (utf8 " ") (wr (nat_s i) (wr (utf8 " ") (wr_nref s (wr (utf8 "(mk_proj ") w))))))))))
+     (print ")"
+       (wr_eref st x (print " " (print (nat_s i) (print " " (wr_nref s (print "(mk_proj " w))))))))))
 
 ;; the node definitions of a term, children first, each distinct node once
 (fn wr_expr_defs ((e Expr) (st RefSt) (w World)) (Prod RefSt World)
@@ -197,10 +190,9 @@
          (match (ref_number st1 e)
            ((Prod.mk st2 k)
             (Prod.mk st2
-              (write_line (utf8 ")")
+              (print_line ")"
                 (wr_node st2 e
-                  (wr (List.append (utf8 "REF (fn re_") (List.append (nat_s k) (utf8 " () Expr ")))
-                    w1)))))))))))
+                  (print (String.append "REF (fn re_" (String.append (nat_s k) " () Expr ")) w1)))))))))))
 (fn wr_expr_children ((e Expr) (st RefSt) (w World)) (Prod RefSt World)
   (measure (* 2 (Expr.size e)))
   (match e
@@ -286,22 +278,21 @@
           ((Prod.mk s1 w1) (wr_rows_exprs env r s1 w1))))))))
 
 (fn wr_cval ((st RefSt) (cv ConstantVal) (w World)) World
-  (wr (utf8 ")")
+  (print ")"
     (wr_eref st (cv_type cv)
-      (wr (utf8 " ")
-        (wr_names (cv_lparams cv)
-          (wr (utf8 " ") (wr_nref (cv_name cv) (wr (utf8 "(ConstantVal ") w))))))))
+      (print " "
+        (wr_names (cv_lparams cv) (print " " (wr_nref (cv_name cv) (print "(ConstantVal " w))))))))
 (fn wr_hints ((h ReducibilityHints) (w World)) World
   (match h
-    (HOpaque (wr (utf8 "HOpaque") w))
-    (HAbbrev (wr (utf8 "HAbbrev") w))
-    ((HRegular k) (wr (List.append (utf8 "(HRegular ") (List.append (nat_s k) (utf8 ")"))) w))))
+    (HOpaque (print "HOpaque" w))
+    (HAbbrev (print "HAbbrev" w))
+    ((HRegular k) (print (String.append "(HRegular " (String.append (nat_s k) ")")) w))))
 
 ;; the constructors of one inductive type, by name from the checked environment
 (fn wr_ctors ((env CheckedEnv) (st RefSt) (cs (List Name)) (w World)) World
   (match cs
-    (nil (wr (utf8 "nil") w))
-    (_ (wr (utf8 ")") (wr_ctors_go env st cs (wr (utf8 "(list") w))))))
+    (nil (print "nil" w))
+    (_ (print ")" (wr_ctors_go env st cs (print "(list" w))))))
 (fn wr_ctors_go ((env CheckedEnv) (st RefSt) (cs (List Name)) (w World)) World
   (measure (struct cs))
   (match cs
@@ -310,9 +301,8 @@
      (wr_ctors_go env st r
        (match (env_find env c)
          ((some info)
-          (wr (utf8 ")")
-            (wr_eref st (ci_type info) (wr (utf8 " ") (wr_nref c (wr (utf8 " (Constructor ") w))))))
-         (none (write_line (utf8 "REF-ERROR constructor missing from the environment") w)))))))
+          (print ")" (wr_eref st (ci_type info) (print " " (wr_nref c (print " (Constructor " w))))))
+         (none (print_line "REF-ERROR constructor missing from the environment" w)))))))
 (fn wr_induct_types ((env CheckedEnv) (st RefSt) (all (List Name)) (w World)) World
   (measure (struct all))
   (match all
@@ -321,41 +311,36 @@
      (wr_induct_types env st r
        (match (env_find env t)
          ((some (InductInfo cv _ _ _ ctors _ _ _ _))
-          (wr (utf8 ")")
+          (print ")"
             (wr_ctors env st ctors
-              (wr (utf8 " ")
-                (wr_eref st (cv_type cv)
-                  (wr (utf8 " ") (wr_nref t (wr (utf8 " (InductiveType ") w))))))))
-         (_ (write_line (utf8 "REF-ERROR inductive block member missing") w)))))))
+              (print " "
+                (wr_eref st (cv_type cv) (print " " (wr_nref t (print " (InductiveType " w))))))))
+         (_ (print_line "REF-ERROR inductive block member missing" w)))))))
 
 ;; one reference row: `(fn rd_H () Declaration …)`
 (fn wr_decl ((env CheckedEnv) (st RefSt) (c Name) (info ConstantInfo) (w World)) World
   (let
     ((w1
-       (wr
-         (List.append (utf8 "REF (fn rd_")
-           (List.append (nat_s (hash_name c)) (utf8 " () Declaration ")))
+       (print (String.append "REF (fn rd_" (String.append (nat_s (hash_name c)) " () Declaration "))
          w)))
     (match info
       ((DefnInfo cv v h _ all)
-       (write_line (utf8 "))")
+       (print_line "))"
          (wr_names all
-           (wr (utf8 " Safe ")
+           (print " Safe "
              (wr_hints h
-               (wr (utf8 " ")
-                 (wr_eref st v (wr (utf8 " ") (wr_cval st cv (wr (utf8 "(DefnDecl ") w1))))))))))
+               (print " " (wr_eref st v (print " " (wr_cval st cv (print "(DefnDecl " w1))))))))))
       ((OpaqueInfo cv v _ all)
-       (write_line (utf8 "))")
+       (print_line "))"
          (wr_names all
-           (wr (utf8 " false ")
-             (wr_eref st v (wr (utf8 " ") (wr_cval st cv (wr (utf8 "(OpaqueDecl ") w1))))))))
-      ((AxiomInfo cv _) (write_line (utf8 " false))") (wr_cval st cv (wr (utf8 "(AxiomDecl ") w1))))
+           (print " false " (wr_eref st v (print " " (wr_cval st cv (print "(OpaqueDecl " w1))))))))
+      ((AxiomInfo cv _) (print_line " false))" (wr_cval st cv (print "(AxiomDecl " w1))))
       ((InductInfo cv np _ all _ _ _ _ _)
-       (write_line (utf8 ") false))")
+       (print_line ") false))"
          (wr_induct_types env st all
-           (wr (utf8 " (list")
-             (wr (nat_s np) (wr (utf8 " ") (wr_names (cv_lparams cv) (wr (utf8 "(InductDecl ") w1))))))))
-      (_ (write_line (utf8 "REF-ERROR not a reference kind") w1)))))
+           (print " (list"
+             (print (nat_s np) (print " " (wr_names (cv_lparams cv) (print "(InductDecl " w1))))))))
+      (_ (print_line "REF-ERROR not a reference kind" w1)))))
 
 ;; ---- the names table ----------------------------------------------------------------
 ;; every name the rows cite, keyed by hash_name (a bucket of two = a collision,
@@ -450,22 +435,20 @@
   (match n
     (Anon w)
     ((Str p s)
-     (write_line (utf8 "))")
+     (print_line "))"
        (wr_sym s
-         (wr (utf8 " ")
+         (print " "
            (wr_nref p
-             (wr
-               (List.append (utf8 "REF (fn rn_")
-                 (List.append (nat_s (hash_name n)) (utf8 " () Name (Str ")))
+             (print
+               (String.append "REF (fn rn_" (String.append (nat_s (hash_name n)) " () Name (Str "))
                w))))))
     ((Num p k)
-     (write_line (utf8 "))")
-       (wr (nat_s k)
-         (wr (utf8 " ")
+     (print_line "))"
+       (print (nat_s k)
+         (print " "
            (wr_nref p
-             (wr
-               (List.append (utf8 "REF (fn rn_")
-                 (List.append (nat_s (hash_name n)) (utf8 " () Name (Num ")))
+             (print
+               (String.append "REF (fn rn_" (String.append (nat_s (hash_name n)) " () Name (Num "))
                w))))))))
 (fn name_depth ((n Name)) Int
   (measure (struct n))
@@ -510,7 +493,7 @@
 (fn wr_name_bucket ((b (List Name)) (d Int) (w World)) World
   (match b
     ((cons n nil) (if (= (name_depth n) d) (wr_name_def n w) w))
-    (_ (if (= d 1) (write_line (utf8 "REF-ERROR name hash collision") w) w))))
+    (_ (if (= d 1) (print_line "REF-ERROR name hash collision" w) w))))
 (fulfills wr_name_defs.dec_1 (by (intro p h) (apply natAbs_lt (arith) (arith))))
 
 ;; ---- the closure in dependency order ------------------------------------------------
@@ -574,40 +557,39 @@
          (none w))))))
 (fn close_parens ((k Int) (w World)) World
   (measure (Int.natAbs k))
-  (if (< k 1) w (close_parens (- k 1) (wr (utf8 ")") w))))
+  (if (< k 1) w (close_parens (- k 1) (print ")" w))))
 (fulfills close_parens.dec_1 (by (intro p h) (apply natAbs_pred (arith))))
 ;; the table, bucketed on the low four bits of hash_name: no generated `if`
 ;; chain deeper than a bucket (the s-expression reader has a depth limit; a
 ;; 206-row chain exceeds it), and a lookup costs a bucket, not the table. The
 ;; buckets stand before the function that reads them
 (fn wr_ref_table ((ns (List Name)) (w World)) World
-  (write_line (utf8 "")
+  (print_line ""
     (close_parens 18
-      (wr (utf8 "REF   none")
+      (print "REF   none"
         (wr_ref_top 0
-          (write_line
-            (utf8
-              "REF (fn accel_ref ((n Name)) (Option Declaration) (let ((b (band (hash_name n) 15)))")
+          (print_line
+            "REF (fn accel_ref ((n Name)) (Option Declaration) (let ((b (band (hash_name n) 15)))"
             (wr_ref_buckets ns 0 w)))))))
 (fn wr_ref_top ((k Int) (w World)) World
   (measure (Int.natAbs (- 16 k)))
   (if (< 15 k) w
   (wr_ref_top (+ k 1)
-    (write_line (List.append (nat_s k) (utf8 " n)"))
-      (wr (List.append (utf8 "REF   (if (= b ") (List.append (nat_s k) (utf8 ") (accel_ref_b"))) w)))))
+    (print_line (String.append (nat_s k) " n)")
+      (print (String.append "REF   (if (= b " (String.append (nat_s k) ") (accel_ref_b")) w)))))
 (fulfills wr_ref_top.dec_1 (by (intro p h) (apply natAbs_lt (arith) (arith))))
 (fn wr_ref_buckets ((ns (List Name)) (k Int) (w World)) World
   (measure (Int.natAbs (- 16 k)))
   (if (< 15 k) w
   (let ((b (bucket_of ns k)))
     (wr_ref_buckets ns (+ k 1)
-      (write_line (utf8 "")
+      (print_line ""
         (close_parens (+ (List.length b) 1)
-          (wr (utf8 "REF   none")
+          (print "REF   none"
             (wr_ref_rows b
-              (write_line
-                (List.append (utf8 "REF (fn accel_ref_b")
-                  (List.append (nat_s k) (utf8 " ((n Name)) (Option Declaration)")))
+              (print_line
+                (String.append "REF (fn accel_ref_b"
+                  (String.append (nat_s k) " ((n Name)) (Option Declaration)"))
                 w)))))))))
 (fn bucket_of ((ns (List Name)) (k Int)) (List Name)
   (measure (struct ns))
@@ -621,15 +603,14 @@
     ((cons n r)
      (let ((h (nat_s (hash_name n))))
        (wr_ref_rows r
-         (write_line (utf8 "))")
-           (wr h (wr (utf8 ")) (some (rd_") (wr h (wr (utf8 "REF   (if (name_eq n (rn_") w))))))))))
+         (print_line "))"
+           (print h (print ")) (some (rd_" (print h (print "REF   (if (name_eq n (rn_" w))))))))))
 (fulfills wr_ref_buckets.dec_1 (by (intro p h) (apply natAbs_lt (arith) (arith))))
 (fn wr_closure_table ((env CheckedEnv) (cs (List Name)) (w World)) World
-  (write_line (utf8 "")
+  (print_line ""
     (close_parens (+ (List.length cs) 1)
-      (wr (utf8 "REF   nil")
-        (wr_closure_rows env cs
-          (write_line (utf8 "REF (fn accel_ref_closure ((n Name)) (List Name)") w))))))
+      (print "REF   nil"
+        (wr_closure_rows env cs (print_line "REF (fn accel_ref_closure ((n Name)) (List Name)" w))))))
 (fn wr_closure_rows ((env CheckedEnv) (cs (List Name)) (w World)) World
   (measure (struct cs))
   (match cs
@@ -639,11 +620,11 @@
        (match (env_find env c)
          (none w)
          ((some _)
-          (write_line (utf8 "")
+          (print_line ""
             (wr_names (candidate_closure env c)
-              (wr
-                (List.append (utf8 "REF   (if (name_eq n (rn_")
-                  (List.append (nat_s (hash_name c)) (utf8 ")) ")))
+              (print
+                (String.append "REF   (if (name_eq n (rn_"
+                  (String.append (nat_s (hash_name c)) ")) "))
                 w)))))))))
 
 ;; the entry point: the generated section of accel_pins.shard. What a row cites stands above
@@ -655,9 +636,8 @@
       (match
         (wr_rows_exprs env rows (ref_st0)
           (wr_name_defs names 1 (names_depth names)
-            (write_line
-              (List.append (utf8 "REF ;; ")
-                (List.append (nat_s (List.length rows)) (utf8 " reference rows")))
+            (print_line
+              (String.append "REF ;; " (String.append (nat_s (List.length rows)) " reference rows"))
               w)))
         ((Prod.mk st w1)
          (wr_closure_table env (present env cands) (wr_ref_table rows (wr_rows env st rows w1))))))))

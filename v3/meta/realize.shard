@@ -140,8 +140,7 @@
     ((EPrim _ as) (check_all es env id rec flags as))
     ((EExt f _)
      (some
-       (Prod.mk (sym "no_l_meaning")
-         (String.append (sym_str (name_sym f)) ": an extern has no L meaning"))))
+       (Prod.mk (sym "no_l_meaning") (String.append (show_name f) ": an extern has no L meaning"))))
     ((ECall f as)
      (match (check_all es env id rec flags as)
        ((some x) (some x))
@@ -151,25 +150,25 @@
              (RecNone
                (some
                  (Prod.mk (sym "realize_recursion")
-                   (String.append (sym_str (name_sym id)) " calls itself without a measure"))))
+                   (String.append (show_name id) " calls itself without a measure"))))
              ((RecStruct i)
               (match (List.get?Internal as i)
                 ((some (EBVar j))
                  (if (= (flag_at flags j) 1) none
                  (some
                    (Prod.mk (sym "realize_descent")
-                     (String.append (sym_str (name_sym id))
+                     (String.append (show_name id)
                        ": a recursive call does not pass a proper subterm of the structural parameter")))))
                 (_
                   (some
                     (Prod.mk (sym "realize_descent")
-                      (String.append (sym_str (name_sym id))
+                      (String.append (show_name id)
                         ": a recursive call does not pass a proper subterm of the structural parameter"))))))
              (_  ; a measure: the program's own term, or K's alone (RecLogical)
                (if (args_are_params as (List.length flags) 0)
                  (some
                    (Prod.mk (sym "realize_descent")
-                     (String.append (sym_str (name_sym id))
+                     (String.append (show_name id)
                        " calls itself on its own parameters — no measure decreases")))
                  none)))
            (match (es_find_decl es f)
@@ -177,17 +176,16 @@
               (match (env_find env f)
                 ((some _) none)
                 ;; a fn K holds no constant for: pending_as_runnable makes it no_l_meaning
-                (none (some (Prod.mk (sym "callee_pending") (sym_str (name_sym f)))))))
+                (none (some (Prod.mk (sym "callee_pending") (show_name f))))))
              ((some (ESig _ _ _ _)) none)
              ((some (EExtern _ _ _ _))
               (some
                 (Prod.mk (sym "no_l_meaning")
-                  (String.append (sym_str (name_sym f)) ": an extern has no L meaning"))))
+                  (String.append (show_name f) ": an extern has no L meaning"))))
              (_
                (some
                  (Prod.mk (sym "realize_order")
-                   (String.append (sym_str (name_sym f))
-                     ": cited before its realization is attached")))))))))
+                   (String.append (show_name f) ": cited before its realization is attached")))))))))
     ((EMatch s arms)
      (match (check_calls es env id rec flags s)
        ((some x) (some x))
@@ -333,9 +331,9 @@
 (type RtRes (RtOk Name ConstantInfo) (RtErr Symbol String))
 (fn realize_target ((sc Scope) (env CheckedEnv) (n Name)) RtRes
   (match (resolve (cx0 sc env nil nil) n)
-    (RNone (RtErr (sym "unknown_constant") (sym_str (name_sym n))))
+    (RNone (RtErr (sym "unknown_constant") (show_name n)))
     ((RAmbiguous a b) (RtErr (sym "ambiguous_name") (ambiguous_msg n a b)))
-    ((RPend k) (RtErr (sym "pending_obligation") (sym_str (name_sym k))))
+    ((RPend k) (RtErr (sym "pending_obligation") (show_name k)))
     ((RName k _) (realize_info env k))))
 ;; the constant of identity k as a realization's target: a definition, no primitive
 (fn realize_info ((env CheckedEnv) (k Name)) RtRes
@@ -346,14 +344,14 @@
         (match (prim_l_identity k)
           ((some _)
            (RtErr (sym "realize_primitive")
-             (String.append (sym_str (name_sym k))
+             (String.append (show_name k)
                " is an entry of the primitive table: K's own rule realizes it, and a body cites it as a primitive")))
           (none (RtOk k info))))
        (_
          (RtErr (sym "realize_kind")
-           (String.append (sym_str (name_sym k))
+           (String.append (show_name k)
              " is not a definition (an axiom, a theorem, a constructor or a type has no realization)")))))
-    (none (RtErr (sym "unknown_constant") (sym_str (name_sym k))))))
+    (none (RtErr (sym "unknown_constant") (show_name k)))))
 ;; the E signature read from BINDERS RET, compared with the erasure of the L type
 (fn signature_matches
   ((es ESt)
@@ -388,12 +386,12 @@
         (_ (some "the E signature has more binders than the L type's erasure"))))
     ((cons (TBind n (BData ety) _) r)
      (match ptypes
-       (nil (some (String.append "the E signature lacks the binder " (sym_str (name_sym n)))))
+       (nil (some (String.append "the E signature lacks the binder " (show_name n))))
        ((cons p pr)
         (if (etype_eq p ety) (data_mismatch r pr (+ i 1))
         (some
           (String.append "the binder "
-            (String.append (sym_str (name_sym n)) " has another type than the L type's erasure")))))))
+            (String.append (show_name n) " has another type than the L type's erasure")))))))
     ((cons _ r) (data_mismatch r ptypes i))))
 ;; the forms after RET without a trailing (equations THM…), and the clause's theorems
 (type Either4 (Left4 Symbol String) (Right4 (List Name)))
@@ -414,10 +412,9 @@
         (match (resolve (cx0 sc env nil nil) n)
           ((RName k _) (thm_names sc env r (cons k acc)))
           ((RAmbiguous a b) (Left4 (sym "ambiguous_name") (ambiguous_msg n a b)))
-          ((RPend k) (Left4 (sym "pending_obligation") (sym_str (name_sym k))))
+          ((RPend k) (Left4 (sym "pending_obligation") (show_name k)))
           (RNone
-            (Left4 (sym "unknown_constant")
-              (String.append (sym_str (name_sym n)) " (the equations clause)")))))))
+            (Left4 (sym "unknown_constant") (String.append (show_name n) " (the equations clause)")))))))
     (_ (Left4 (sym "bad_shape") "(equations THM…) names theorems"))))
 ;; the theorem's identity for equation k: NAME.realize_k in the realizing module — a native
 ;; NAME already carries its module, an imported one is prefixed
@@ -448,12 +445,12 @@
                  (match (signature_matches es1 sc env binds rt (static_free binds bs) ret)
                    ((some m)
                     (RzErr (sym "realize_signature")
-                      (utf8 (String.append (sym_str (name_sym k)) (String.append ": " m)))))
+                      (utf8 (String.append (show_name k) (String.append ": " m)))))
                    (none
                      (match (static_signature w1 es1 sc env binds bs)
                        ((Prod.mk (Prod.mk w2 es2) (some m))
                         (RzErr (sym "realize_signature")
-                          (utf8 (String.append (sym_str (name_sym k)) (String.append ": " m)))))
+                          (utf8 (String.append (show_name k) (String.append ": " m)))))
                        ((Prod.mk (Prod.mk w2 es2) none)
                         (if (has_static binds)
                           (realize_template es2 sc env k w2 ls binds rt rl bs rest thms)
@@ -511,8 +508,7 @@
           (Prod.mk (Prod.mk w es)
             (some
               (String.append "the binder "
-                (String.append (sym_str (name_sym n))
-                  " is a function in the L type: write (-> D… R)"))))
+                (String.append (show_name n) " is a function in the L type: write (-> D… R)"))))
           (match (read_etys es sc env tps wtys nil)
             ((Prod.mk (TyErr e m) _)
              (Prod.mk (Prod.mk w es) (some (String.append (sym_str e) (String.append ": " m)))))
@@ -525,21 +521,19 @@
                    (Prod.mk (Prod.mk w1 es1)
                      (some
                        (String.append "the binder "
-                         (String.append (sym_str (name_sym n))
+                         (String.append (show_name n)
                            " has no function type over E types in the L type")))))
                   ((Prod.mk (Prod.mk w1 es1) (some ltys))
                    (if (etypes_same written ltys) (static_signature_go w1 es1 sc env tps tpl r br)
                    (Prod.mk (Prod.mk w1 es1)
                      (some
                        (String.append "the binder "
-                         (String.append (sym_str (name_sym n))
-                           " has another type than the L type's erasure")))))))))))))
+                         (String.append (show_name n) " has another type than the L type's erasure")))))))))))))
        (_
          (Prod.mk (Prod.mk w es)
            (some
              (String.append "the binder "
-               (String.append (sym_str (name_sym n))
-                 " is a function in the L type: write (-> D… R)")))))))
+               (String.append (show_name n) " is a function in the L type: write (-> D… R)")))))))
     ((cons _ r)
      (match bs
        ((cons _ br) (static_signature_go w es sc env tps tpl r br))
@@ -690,7 +684,7 @@
        ((cons (EHit id _ _) _)
         (RzErr (sym "no_l_meaning")
           (utf8
-            (String.append (sym_str (name_sym id))
+            (String.append (show_name id)
               ": a fn without a definition has no L meaning (RUNNABLE) — realize it, or make it a def"))))
        (nil (RzErr (sym "unknown_constant") m))))))
 (fn bind_tele ((e El) (binds (List TBind)) (bs (List SExpr))) El
@@ -1132,11 +1126,10 @@
      (if (has_static binds)
        (RzErr (sym "realize_signature")
          (utf8
-           (String.append (sym_str (name_sym k))
+           (String.append (show_name k)
              ": a function-typed binder — a realize template is supplied, never a view: write (realize NAME BINDERS RET BODY)")))
        (match (ci_value info)
-         (none
-           (RzErr (sym "realize_kind") (utf8 (String.append (sym_str (name_sym k)) " has no value"))))
+         (none (RzErr (sym "realize_kind") (utf8 (String.append (show_name k) " has no value"))))
          ((some v0)
           (match (w_inst_lparams w1 v0 (ci_lparams info) ls)
             ((Prod.mk w2 v)
@@ -1149,7 +1142,7 @@
                      (if (takes_instances t2)
                        (RzErr (sym "function_value")
                          (utf8
-                           (String.append (sym_str (name_sym k))
+                           (String.append (show_name k)
                              ": a derived view lifting a lambda or taking an instance — supply the body")))
                        (let ((ptypes (bind_ptypes binds)))
                          (match (classify_both (Tr.es t2) k (some_all (rev ptypes)) ebody RecNone)

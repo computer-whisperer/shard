@@ -51,8 +51,8 @@
 ;; a row in compilation: the patterns by column, the alternative's index, the variables
 ;; bound so far (slot → value)
 (type MtRow (MtRow (List MtPat) Nat (List (Prod Int Expr))))
-(type MtRes (MtOk W Expr) (MtErr Symbol (List Int)))
-(type MtGen (MtGenOk W Declaration) (MtGenErr Symbol (List Int)))
+(type MtRes (MtOk W Expr) (MtErr Symbol String))
+(type MtGen (MtGenOk W Declaration) (MtGenErr Symbol String))
 
 (fn nm_motive () Name (n1 (sym "motive")))
 (fn mt_alt_name ((i Int)) Name (n1 (sym_append (sym "h_") (sym_nat (+ i 1)))))
@@ -70,13 +70,13 @@
 
 ;; ---- an inductive type at its arguments --------------------------------------------------
 ;; the head inductive of a type, its levels and its parameters (an indexed family is refused)
-(type MtInd (MtInd Name (List Level) (List Expr) (List Name)) (MtNoInd Symbol (List Int)))
+(type MtInd (MtInd Name (List Level) (List Expr) (List Name)) (MtNoInd Symbol String))
 (fn mt_ind_of ((w W) (ty Expr)) (Prod W MtInd)
   (match (w_whnf w ty)
     ((Prod.mk w1 none)
      (Prod.mk w1
        (MtNoInd (sym "match_scrutinee")
-         (append (utf8 "K could not normalize the type ") (show_expr ty)))))
+         (String.append "K could not normalize the type " (show_expr ty)))))
     ((Prod.mk w1 (some tyw))
      (match (get_app_fn tyw)
        ((Const _ ind ls)
@@ -85,18 +85,17 @@
            (if (< 0 nindices)
              (Prod.mk w1
                (MtNoInd (sym "match_indexed")
-                 (utf8
-                   (String.append (sym_str (name_sym ind))
-                     ": a match on an indexed family needs a dependent motive, which match does not build"))))
+                 (String.append (show_name ind)
+                   ": a match on an indexed family needs a dependent motive, which match does not build")))
              (Prod.mk w1 (MtInd ind ls (List.take nparams (get_app_args tyw)) ctors))))
           (_
             (Prod.mk w1
               (MtNoInd (sym "match_scrutinee")
-                (append (show_expr tyw) (utf8 " is not an inductive type")))))))
+                (String.append (show_expr tyw) " is not an inductive type"))))))
        (_
          (Prod.mk w1
            (MtNoInd (sym "match_scrutinee")
-             (append (show_expr tyw) (utf8 " is not an inductive type")))))))))
+             (String.append (show_expr tyw) " is not an inductive type"))))))))
 ;; a constructor's type at the inductive's levels and parameters: the fields' telescope
 (fn mt_ctor_type ((w W) (c Name) (ls (List Level)) (params (List Expr)))
   (Prod W (Option (Prod Expr Nat)))
@@ -140,10 +139,10 @@
 
 ;; ---- a pattern as a term over fresh variables --------------------------------------------
 ;; the pattern at its type: the term, and the variables' locals in slot order
-(type MtPt (MtPtOk W Expr (List Expr)) (MtPtErr Symbol (List Int)))
+(type MtPt (MtPtOk W Expr (List Expr)) (MtPtErr Symbol String))
 (fn mt_pat_term ((w W) (p MtPat) (ty Expr) (vars (List Expr)) (fuel Int)) MtPt
   (measure (MtPat.size p))
-  (if (< fuel 1) (MtPtErr (sym "match_depth") (utf8 "a pattern too deep"))
+  (if (< fuel 1) (MtPtErr (sym "match_depth") "a pattern too deep")
   (match p
     ((MtVar _)
      (match (w_local w (n1 (sym "x")) ty)
@@ -157,9 +156,8 @@
           ((Prod.mk w2 (some (Prod.mk cty nfields)))
            (if (bool_not (= (List.length subs) nfields))
              (MtPtErr (sym "pattern_arity")
-               (utf8
-                 (String.append (sym_str (name_sym c))
-                   (String.append " has " (String.append (String.ofNat nfields) " fields")))))
+               (String.append (show_name c)
+                 (String.append " has " (String.append (String.ofNat nfields) " fields"))))
              (mt_pat_fields w2 subs cty (mk_app_n (mk_const c ls) params) vars (- fuel 1)))))))))))
 (fn mt_pat_fields ((w W) (subs (List MtPat)) (cty Expr) (acc Expr) (vars (List Expr)) (fuel Int))
   MtPt
@@ -174,7 +172,7 @@
           ((MtPtOk w1 t vars1)
            (match (w_inst1 w1 body t)
              ((Prod.mk w2 b) (mt_pat_fields w2 r b (mk_app acc t) vars1 fuel))))))
-       (_ (MtPtErr (sym "match_constructor") (utf8 "a constructor's type ran out of fields")))))))
+       (_ (MtPtErr (sym "match_constructor") "a constructor's type ran out of fields"))))))
 (fulfills mt_pat_term.dec_1
   (by
     (intro w p ty vars fuel hf c subs hp w1 x1 ls params x2 hi w2 cty nfields hc hn)
@@ -244,7 +242,7 @@
                             (MtGenOk w8
                               (DefnDecl (ConstantVal name (cons v lps) ty) value HAbbrev Safe
                                 (list name)))))))))))))))))))))
-(type MtAlts (MtAltsErr Symbol (List Int)) (MtAltsOk (List Expr)))
+(type MtAlts (MtAltsErr Symbol String) (MtAltsOk (List Expr)))
 (fn mt_locals ((w W) (tys (List Expr)) (n Name) (acc (List Expr))) (Prod W (List Expr))
   (measure (struct tys))
   (match tys
@@ -276,10 +274,8 @@
        ((Prod.mk w1 none)
         (Prod.mk w1
           (MtAltsErr (sym "match_pattern")
-            (utf8
-              (String.append "row "
-                (String.append (String.ofInt (+ i 1))
-                  ": a pattern does not fit its scrutinee's type"))))))
+            (String.append "row "
+              (String.append (String.ofInt (+ i 1)) ": a pattern does not fit its scrutinee's type")))))
        ((Prod.mk w1 (some (Prod.mk terms vars)))
         (match (w_pis w1 vars (mk_app_n M terms))
           ((Prod.mk w2 aty)
@@ -302,22 +298,21 @@
    (substs (List (Prod Int Expr))))
   MtRes
   (measure (Int.natAbs fuel) 0)
-  (if (< fuel 1) (MtErr (sym "match_depth") (utf8 "the case tree is too deep"))
+  (if (< fuel 1) (MtErr (sym "match_depth") "the case tree is too deep")
   (match rows
     (nil
-      (MtErr (sym "match_not_exhaustive")
-        (utf8 "a constructor no row covers: add the case or a `_` row")))
+      (MtErr (sym "match_not_exhaustive") "a constructor no row covers: add the case or a `_` row"))
     ((cons (MtRow pats i binds) _)
      (match (mt_ctor_col pats 0)
        (none
          (match (List.get?Internal alts i)
-           (none (MtErr (sym "match_pattern") (utf8 "alternative")))
+           (none (MtErr (sym "match_pattern") "alternative"))
            ((some h)
             (match (mt_refine_all w (mt_slot_args (mt_bind_cols pats cols binds) 0 256) substs nil)
               ((Prod.mk w1 args) (MtOk w1 (mk_app_n h args)))))))
        ((some j)
         (match (List.get?Internal cols j)
-          (none (MtErr (sym "match_pattern") (utf8 "column")))
+          (none (MtErr (sym "match_pattern") "column"))
           ((some (Prod.mk x xty))
            (match (mt_ind_of w xty)
              ((Prod.mk _ (MtNoInd e m)) (MtErr e m))
@@ -325,9 +320,8 @@
               (match (mt_cases_levels w1 ind ls v)
                 (none
                   (MtErr (sym "match_eliminator")
-                    (utf8
-                      (String.append (sym_str (name_sym ind))
-                        ".casesOn is missing or eliminates into Prop only"))))
+                    (String.append (show_name ind)
+                      ".casesOn is missing or eliminates into Prop only")))
                 ((some cls)
                  (match (w_local w1 (n1 (sym "y")) xty)
                    ((Prod.mk w2 y)

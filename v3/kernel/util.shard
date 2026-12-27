@@ -10,11 +10,10 @@
 (import "descent.shard")
 (import "../std/list.shard")
 (import "../std/string")
-(use Init Bool Int List Nat Option Ordering PProd Prod congrArg)
+(use Init Bool Int List Nat Option Ordering Prod congrArg)
 (use Init.Bool false true)
 (use Init.List cons nil)
 (use Init.Option none some)
-(use kernel.descent)
 (use std.string)
 
 ;; ---- lists ------------------------------------------------------------
@@ -239,6 +238,33 @@
   (match (String.compare a b)
     (Ordering.lt true)
     (_ false)))
+;; bytes shown in a printer's text, which cannot refuse — a string literal of a term, a string
+;; token of a tree, the kind of a record that did not read —: the text they spell where they
+;; are UTF-8; where they are not, each byte as `\xHH`, and a number that is no byte as
+;; `\x{N}`. No boundary: bytes that are to BE a text pass `text_of_utf8?` and are refused
+(fn shown_bytes ((bs (List Int))) String
+  (match (text_of_utf8? bs)
+    ((some s) s)
+    (none (hex_bytes bs))))
+;; a hex digit of a number 0 to 15
+(fn hex_digit_text ((d Int)) String
+  (if (< d 10) (String.ofInt d)
+  (if (= d 10) "a"
+  (if (= d 11) "b"
+  (if (= d 12) "c"
+  (if (= d 13) "d"
+  (if (= d 14) "e"
+  "f")))))))
+(fn hex_bytes ((bs (List Int))) String
+  (measure (struct bs))
+  (match bs
+    (nil "")
+    ((cons b r)
+     (String.append
+       (if (bool_and (<= 0 b) (<= b 255))
+         (String.append "\\x" (String.append (hex_digit_text (/ b 16)) (hex_digit_text (mod b 16))))
+         (String.append "\\x{" (String.append (String.ofInt b) "}")))
+       (hex_bytes r)))))
 ;; every one of a list as a text, or none where one of them is none
 (fn texts_of_utf8? ((bss (List (List Int)))) (Option (List String))
   (measure (struct bss))
@@ -308,56 +334,16 @@
 (fn max_int ((a Int) (b Int)) Int (if (< a b) b a))
 (fn max_nat ((a Nat) (b Nat)) Nat (if (< a b) b a))
 
-;; ---- decimal rendering ---------------------------------------------------
-
-(fn show_nat_go ((n Int) (acc (List Int))) (List Int)
-  (measure (Int.natAbs n))
-  (if (< n 10) (cons (+ 48 n) acc) (show_nat_go (/ n 10) (cons (+ 48 (mod n 10)) acc))))
-
-(fulfills show_nat_go.dec_1 (by (intro p h) (exact (natAbs_div10 (proj PProd 0 p) h))))
-
-(fn show_nat ((n Int)) (List Int) (show_nat_go n nil))
-
-(fn show_int ((n Int)) (List Int) (if (< n 0) (cons 45 (show_nat (- 0 n))) (show_nat n)))
-
 ;; a hex digit's value, -1 for a non-digit (json.shard's escapes, sexpr.shard's)
 (fn hex_val ((c Int)) Int
   (if (is_digit c) (- c 48)
   (if (bool_and (<= 97 c) (<= c 102)) (+ 10 (- c 97))
   (if (bool_and (<= 65 c) (<= c 70)) (+ 10 (- c 65))
   -1))))
-;; UTF-8 validity of a byte list (no overlong form, no surrogate, nothing past U+10FFFF):
-;; the elaborator's and the erasure's guard on a string literal, `ev`'s on a value handed
-;; to it as a `String` of Lean's
+;; UTF-8 validity of a byte list: the elaborator's and the erasure's guard on a string
+;; literal, `ev`'s on a value handed to it as a `String` of Lean's — the text module's
+;; decision, asked through `text_of_utf8?`
 (fn utf8_valid ((bs (List Int))) Bool
-  (measure (* 2 (List.length bs)))
-  (match bs
-    (nil true)
-    ((cons b r)
-     (if (bool_and (<= 0 b) (<= b 127)) (utf8_valid r)
-     (if (bool_and (<= 194 b) (<= b 223)) (utf8_tail r 1 128 191)
-     (if (= b 224) (utf8_tail r 2 160 191)
-     (if (bool_and (<= 225 b) (<= b 239)) (utf8_tail r 2 128 (if (= b 237) 159 191))
-     (if (= b 240) (utf8_tail r 3 144 191)
-     (if (bool_and (<= 241 b) (<= b 243)) (utf8_tail r 3 128 191)
-     (if (= b 244) (utf8_tail r 3 128 143)
-     false))))))))))
-;; k continuation bytes, the first within [lo, hi], the rest 128..191; then the rest of the text
-(fn utf8_tail ((bs (List Int)) (k Int) (lo Int) (hi Int)) Bool
-  (measure (+ (* 2 (List.length bs)) 1))
-  (if (<= k 0) (utf8_valid bs)
-  (match bs
-    (nil false)
-    ((cons b r) (if (bool_and (<= lo b) (<= b hi)) (utf8_tail r (- k 1) 128 191) false)))))
-(fulfills utf8_valid.dec_1
-  (by (intro bs b r h h1 h2 h3 h4 h5 h6 h7) (rw h) (rw List.length_cons) (arith)))
-(fulfills utf8_valid.dec_2
-  (by (intro bs b r h h1 h2 h3 h4 h5 h6) (rw h) (rw List.length_cons) (arith)))
-(fulfills utf8_valid.dec_3
-  (by (intro bs b r h h1 h2 h3 h4 h5) (rw h) (rw List.length_cons) (arith)))
-(fulfills utf8_valid.dec_4 (by (intro bs b r h h1 h2 h3 h4) (rw h) (rw List.length_cons) (arith)))
-(fulfills utf8_valid.dec_5 (by (intro bs b r h h1 h2 h3) (rw h) (rw List.length_cons) (arith)))
-(fulfills utf8_valid.dec_6 (by (intro bs b r h h1 h2) (rw h) (rw List.length_cons) (arith)))
-(fulfills utf8_valid.dec_7 (by (intro bs b r h h1) (rw h) (rw List.length_cons) (arith)))
-(fulfills utf8_tail.dec_1 (by (intro bs k lo hi hk b r h hb) (rw h) (rw List.length_cons) (arith)))
-(fulfills utf8_tail.dec_2 (by (intro bs k lo hi hk) (arith)))
+  (match (text_of_utf8? bs)
+    ((some _) true)
+    (none false)))

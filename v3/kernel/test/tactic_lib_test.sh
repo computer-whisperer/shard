@@ -102,14 +102,16 @@ cat > "$C/cite_lib.shard" <<'EOF'
 (use Init.List cons nil)
 (use ast.sexpr)
 (use kernel.sym)
+(use kernel.util)
 (use ast.sexpr.SExpr)
 (fn solve ((goal (List Int)) (hints (List Int))) (List Int)
-  (show_sexpr
-    (SList
-      (list
-        (SList
-          (list (SSym (sym "exact"))
-            (SList (list (SSym (sym "Nat.mul_one")) (SSym (sym "n"))))))))))
+  (utf8
+    (show_sexpr
+      (SList
+        (list
+          (SList
+            (list (SSym (sym "exact"))
+              (SList (list (SSym (sym "Nat.mul_one")) (SSym (sym "n")))))))))))
 EOF
 printf '%s\n' '(import "cite_lib.shard")' '(use Init Nat)' "(theorem back ((n Nat)) (= (* n 1) n) (auto (tactic $MC.cite_lib.solve)))" > "$C/cite_use.shard"
 load --facts "$OUT/facts_before.txt" "$C/cite_use.shard" > "$OUT/citeC0.txt" 2>&1

@@ -60,11 +60,11 @@
 ;; native inductive's below and brecOn), then read and try again; DfOk: the E table, the
 ;; obligations to admit as parameters, the definition, its equations, whether a measure is pending
 (type DfRes
-  (DfSkip Symbol (List Int))
+  (DfSkip Symbol String)
   (DfAux ESt (List Declaration))
   (DfOk ESt (List Declaration) Declaration (List Declaration) Bool))
 ;; a value's result with the state: declarations to admit first, or the error
-(type TrAux (AuxOk Tr (List Declaration)) (AuxErr Tr Symbol (List Int)))
+(type TrAux (AuxOk Tr (List Declaration)) (AuxErr Tr Symbol String))
 
 
 ;; ---- the entry: the K projection of a pre-definition ---------------------------------------------
@@ -136,9 +136,8 @@
   (match (pd_callees pd)
     ((cons (CalleeLocal _ id _) _)
      (DfSkip (sym "callee_runnable")
-       (utf8
-         (String.append (sym_str (name_sym id))
-           ": a callee with a program and no K constant — this function has its program and no definition"))))
+       (String.append (show_name id)
+         ": a callee with a program and no K constant — this function has its program and no definition")))
     (nil (define_pd_go es sc pd))))
 (fn define_pd_go ((es ESt) (sc Scope) (pd PreDef)) DfRes
   (let ((w (el_w (pd_state pd))) (k (pd_name pd)) (selfid (fvar_id_of (pd_self pd))))
@@ -147,7 +146,7 @@
        (let ((t (tr_new w es sc k tps)))
          (match (mt_inst_args (Tr.w t) (pd_type pd) (pd_binders pd))
            ((Prod.mk _ none)
-            (DfSkip (sym "define_matrix") (utf8 "the declared type does not take the binders")))
+            (DfSkip (sym "define_matrix") "the declared type does not take the binders"))
            ((Prod.mk w1 (some rl))
             (let ((t0 (tr_set_w t w1)) (recursive (mentions_any (pd_body pd) (list selfid))))
               (match (pj_value t0 pd tps data rl selfid recursive)
@@ -155,7 +154,7 @@
                 ((AuxOk t1 auxs)
                  (if (< 0 (List.length auxs)) (DfAux (Tr.es t1) auxs)
                  (match (Tr.value t1)
-                   (none (DfSkip (sym "define_matrix") (utf8 "no value")))
+                   (none (DfSkip (sym "define_matrix") "no value"))
                    ((some value)
                     (let
                       ((measured (bool_and recursive (pj_is_measure (pd_rec pd))))
@@ -171,10 +170,9 @@
                       (match (w_admit_after (Tr.w t1) (if measured (tr_obls t1) nil) dd)
                         ((Prod.mk _ (some why))
                          (DfSkip (sym "definition_refused")
-                           (utf8
-                             (String.append (sym_str (name_sym k))
-                               (String.append ": K refused the definition ("
-                                 (String.append (sym_str why) ")"))))))
+                           (String.append (show_name k)
+                             (String.append ": K refused the definition ("
+                               (String.append (sym_str why) ")")))))
                         ((Prod.mk w2 none)
                          ;; a measured function's equations are stated over the body as the value has it:
                          ;; each matcher with its equation (pj_match_eq), so K converts F's body to the leaf's
@@ -195,7 +193,7 @@
                                 nil
                                 true
                                 (if measured (some value) none))
-                              ((Prod.mk _ (Left3 e m)) (DfSkip e (utf8 m)))
+                              ((Prod.mk _ (Left3 e m)) (DfSkip e m))
                               ((Prod.mk t2 (Right3 eqs))
                                (DfOk (Tr.es t2) (tr_obls t2) dd eqs measured)))))))))))))))))))))
 (fn pj_is_measure ((r PdRec)) Bool
@@ -232,7 +230,7 @@
     (match (pd_rec pd)
       (PdNone
         (AuxErr t (sym "realize_recursion")
-          (utf8 (String.append (sym_str (name_sym (pd_name pd))) " calls itself without a measure"))))
+          (String.append (show_name (pd_name pd)) " calls itself without a measure")))
       ((PdStruct x) (pj_struct t pd tps data rl selfid x))
       ((PdMeasure m) (pj_wf t pd tps data rl selfid m)))))
 
@@ -243,27 +241,26 @@
   ((t Tr) (pd PreDef) (tps (List Expr)) (data (List Expr)) (rl Expr) (selfid Int) (x Expr))
   TrAux
   (match (fvar_index (fvar_id_of x) data 0)
-    (none
-      (AuxErr t (sym "realize_descent") (utf8 "the structural parameter is not a data parameter")))
+    (none (AuxErr t (sym "realize_descent") "the structural parameter is not a data parameter"))
     ((some pos)
      (match (tr_type_of_local t x)
-       (none (AuxErr t (sym "untyped_subterm") (utf8 "the structural parameter has no type")))
+       (none (AuxErr t (sym "untyped_subterm") "the structural parameter has no type"))
        ((some xty)
         (match (mt_ind_of (Tr.w t) xty)
           ((Prod.mk _ (MtNoInd _ _))
            (AuxErr t (sym "untyped_subterm")
-             (utf8 "the structural parameter's type is not an inductive type")))
+             "the structural parameter's type is not an inductive type"))
           ((Prod.mk w1 (MtInd ind ls largs _))
            (let ((t1 (tr_set_w t w1)))
              (match (rec_usable t1 ind ls)
-               ((some (Prod.mk e m)) (AuxErr t1 e (utf8 m)))
+               ((some (Prod.mk e m)) (AuxErr t1 e m))
                (none
                  (match (ensure_below t1 ind ls)
                    ((AuxErr t2 e m) (AuxErr t2 e m))
                    ((AuxOk t2 auxs)
                     (if (< 0 (List.length auxs)) (AuxOk t2 auxs)
                     (match (below_names t2 ind)
-                      ((Prod.mk t3 none) (AuxErr t3 (sym "equation_form") (utf8 (no_below ind))))
+                      ((Prod.mk t3 none) (AuxErr t3 (sym "equation_form") (no_below ind)))
                       ((Prod.mk t3 (some (Prod.mk (Prod.mk belowc brecc) lsb)))
                        (pj_brec t3 pd tps data rl selfid x pos xty largs belowc brecc lsb))))))))))))))))
 (fn pj_brec
@@ -460,7 +457,7 @@
 (fn pj_wf ((t Tr) (pd PreDef) (tps (List Expr)) (data (List Expr)) (rl Expr) (selfid Int) (m Expr))
   TrAux
   (match (measure_order t m)
-    ((Prod.mk t0 none) (AuxErr t0 (sym "measure_type") (utf8 (measure_type_msg))))
+    ((Prod.mk t0 none) (AuxErr t0 (sym "measure_type") (measure_type_msg)))
     ((Prod.mk t0 (some ord)) (pj_wf_go t0 pd tps data rl selfid m ord))))
 (fn pj_wf_go
   ((t Tr)
@@ -708,9 +705,7 @@
              (match (inst_params w1 rty largs)
                ((Prod.mk w2 none)
                 (TrErr (sym "equation_form")
-                  (utf8
-                    (String.append (sym_str (name_sym ind))
-                      ": the recursor's parameters could not be opened"))))
+                  (String.append (show_name ind) ": the recursor's parameters could not be opened")))
                ((Prod.mk w2 (some ty1))
                 (match (block_place (tr_env t) ind)
                   ((Prod.mk k c)
@@ -719,9 +714,8 @@
                        (- (- nminors c) (List.length minors)))
                      ((Prod.mk t2 none)
                       (TrErr (sym "equation_form")
-                        (utf8
-                          (String.append (sym_str (name_sym ind))
-                            ": the recursor's telescope is not a block's shape"))))
+                        (String.append (show_name ind)
+                          ": the recursor's telescope is not a block's shape")))
                      ((Prod.mk t2 (some (RecFill mb ma nb na)))
                       (match
                         (tr_apps t2 (mk_const (Str ind (sym "rec")) (cons u ls))
@@ -730,12 +724,8 @@
                               (cons motive
                                 (append ma (append nb (append minors (append na (list major)))))))))
                         ((Prod.mk t5 e) (TrOk t5 e))))))))))))
-         (none
-           (TrErr (sym "equation_form")
-             (utf8 (String.append (sym_str (name_sym ind)) " has no recursor")))))))
-    (_
-      (TrErr (sym "equation_form")
-        (utf8 (String.append (sym_str (name_sym ind)) " has no recursor"))))))
+         (none (TrErr (sym "equation_form") (String.append (show_name ind) " has no recursor"))))))
+    (_ (TrErr (sym "equation_form") (String.append (show_name ind) " has no recursor")))))
 ;; where a type stands in its block: the count of the block's types before it, and of their
 ;; constructors
 (fn block_place ((env CheckedEnv) (ind Name)) (Prod Int Int)
@@ -879,26 +869,22 @@
 ;; motive and eliminates beyond Prop — else the refusal
 (fn rec_usable ((t Tr) (ind Name) (ls (List Level))) (Option (Prod Symbol String))
   (match (env_find (tr_env t) (Str ind (sym "rec")))
-    (none
-      (some
-        (Prod.mk (sym "equation_form") (String.append (sym_str (name_sym ind)) " has no recursor"))))
+    (none (some (Prod.mk (sym "equation_form") (String.append (show_name ind) " has no recursor"))))
     ((some rinfo)
      (match rinfo
        ((RecInfo _ _ _ _ nmotives _ _ _ _)
         (if (bool_not (= nmotives 1))
           (some
             (Prod.mk (sym "equation_form")
-              (String.append (sym_str (name_sym ind))
+              (String.append (show_name ind)
                 ": a nested inductive's recursor has a motive per auxiliary type, and structural recursion takes one — write a Nat measure: (derive TYPE size) gives a size to measure by")))
         (if (bool_not (= (List.length (ci_lparams rinfo)) (+ 1 (List.length ls))))
           (some
             (Prod.mk (sym "equation_form")
-              (String.append (sym_str (name_sym ind)) " eliminates into Prop only")))
+              (String.append (show_name ind) " eliminates into Prop only")))
           none)))
-       (_
-         (some
-           (Prod.mk (sym "equation_form") (String.append (sym_str (name_sym ind)) ": no recursor"))))))))
-(type Either2 (Left2 Symbol (List Int)) (Right2 (Prod (List Expr) Expr)))
+       (_ (some (Prod.mk (sym "equation_form") (String.append (show_name ind) ": no recursor"))))))))
+(type Either2 (Left2 Symbol String) (Right2 (Prod (List Expr) Expr)))
 ;; one induction hypothesis per recursive field: a local of the motive's (constant) result type
 (fn open_ihs ((t Tr) (fields (List Field)) (rty Expr) (acc (List Expr))) (Prod Tr (List Expr))
   (measure (struct fields))
@@ -916,7 +902,7 @@
 ;; local (wherever it stands); a let and a lambda with their local in scope
 (fn pj_term ((t Tr) (cx PjCx) (e Expr) (fuel Int)) TrRes
   (measure (Int.natAbs fuel) 0 0)
-  (if (< fuel 1) (TrErr (sym "define_depth") (utf8 "a body too deep"))
+  (if (< fuel 1) (TrErr (sym "define_depth") "a body too deep")
   (if (bool_not (mentions_any e (cons (PjCx.self cx) (PjCx.members cx)))) (TrOk t e)
   (match e
     ((Lam _ n _ dom b)
@@ -946,11 +932,11 @@
      (match (pj_term t cx x (- fuel 1))
        ((TrErr y m) (TrErr y m))
        ((TrOk t1 x1) (TrOk t1 (mk_proj s i x1)))))
-    ((Pi _ _ _ _ _) (TrErr (sym "function_value") (utf8 "the function's own name in a type")))
+    ((Pi _ _ _ _ _) (TrErr (sym "function_value") "the function's own name in a type"))
     (_ (pj_app t cx (get_app_fn e) (get_app_args e) (- fuel 1)))))))
 (fn pj_app ((t Tr) (cx PjCx) (head Expr) (args (List Expr)) (fuel Int)) TrRes
   (measure (Int.natAbs fuel) 0 0)
-  (if (< fuel 1) (TrErr (sym "define_depth") (utf8 "a body too deep"))
+  (if (< fuel 1) (TrErr (sym "define_depth") "a body too deep")
   (match head
     ((FVar _ id)
      (if (= id (PjCx.self cx)) (pj_self t cx args fuel)
@@ -996,9 +982,8 @@
   (let ((nt (List.length (PjCx.tps cx))))
     (if (bool_not (pj_exprs_eq (List.take nt args) (PjCx.tps cx)))
       (TrErr (sym "realize_descent")
-        (utf8
-          (String.append (sym_str (name_sym (Tr.id t)))
-            ": a recursive call at other type arguments (polymorphic recursion)")))
+        (String.append (show_name (Tr.id t))
+          ": a recursive call at other type arguments (polymorphic recursion)"))
       (match (pj_terms t cx (List.drop nt args) fuel nil)
         ((Prod.mk _ (Left2 x m)) (TrErr x m))
         ((Prod.mk t1 (Right2 (Prod.mk dargs _)))
@@ -1009,25 +994,22 @@
            ((PkGrp _ _ data _)
             (if (pj_exprs_eq (List.take (List.length data) dargs) data)
               (TrErr (sym "realize_descent")
-                (utf8
-                  (String.append (sym_str (name_sym (Tr.id t1)))
-                    " calls itself on its own parameters — no measure decreases")))
+                (String.append (show_name (Tr.id t1))
+                  " calls itself on its own parameters — no measure decreases"))
               (pj_grp_call t1 cx (PjCx.self cx) dargs)))
            ((PkStruct cid pos)
             (match (List.get?Internal dargs pos)
               (none
                 (TrErr (sym "function_value")
-                  (utf8
-                    (String.append (sym_str (name_sym (Tr.id t1)))
-                      ": its own name is not applied to its structural argument (no function values)"))))
+                  (String.append (show_name (Tr.id t1))
+                    ": its own name is not applied to its structural argument (no function values)")))
               ((some y)
                (match (pj_find t1 (PjCx.tables cx) cid y)
                  ((Prod.mk _ none)
                   (TrErr (sym "realize_descent")
-                    (append (show_name (Tr.id t1))
-                      (append
-                        (utf8
-                          ": a recursive call does not pass a proper subterm of the structural parameter — ")
+                    (String.append (show_name (Tr.id t1))
+                      (String.append
+                        ": a recursive call does not pass a proper subterm of the structural parameter — "
                         (show_expr y)))))
                  ((Prod.mk t2 (some entry))
                   (match (tr_apps t2 entry (without_index dargs pos 0))
@@ -1036,14 +1018,12 @@
             (let ((n (List.length ltys)))
               (if (< (List.length dargs) n)
                 (TrErr (sym "function_value")
-                  (utf8
-                    (String.append (sym_str (name_sym (Tr.id t1)))
-                      ": its own name is not applied to all its arguments (no function values)")))
+                  (String.append (show_name (Tr.id t1))
+                    ": its own name is not applied to all its arguments (no function values)"))
               (if (pj_exprs_eq (List.take n dargs) (wf_comps t1 p n))
                 (TrErr (sym "realize_descent")
-                  (utf8
-                    (String.append (sym_str (name_sym (Tr.id t1)))
-                      " calls itself on its own parameters — no measure decreases")))
+                  (String.append (show_name (Tr.id t1))
+                    " calls itself on its own parameters — no measure decreases"))
                 (match (wf_tuple t1 data ltys lvs (List.take n dargs))
                   ((Prod.mk t2 tup)
                    (match (pj_descent t2 m data (List.take n dargs) p n)
@@ -1051,7 +1031,7 @@
                       (match (pj_obl_scope t3 cx)
                         ((Prod.mk over out)
                          (if (mentions_any goal out)
-                           (TrErr (sym "nested_recursion") (utf8 (pj_nested t3 cx goal)))
+                           (TrErr (sym "nested_recursion") (pj_nested t3 cx goal))
                            (match (tr_pis t3 (append (PjCx.tps cx) (scope_fvars over)) goal)
                              ((Prod.mk t4 stmt)
                               (let ((had (obl_stating (Tr.obls t4) stmt)))
@@ -1149,13 +1129,13 @@
 ;; a descent fact that cites a local left out of its obligation: the argument of a recursive
 ;; call is computed by the recursion itself — nested recursion, which gets no definition
 (fn pj_nested ((t Tr) (cx PjCx) (goal Expr)) String
-  (String.append (sym_str (name_sym (Tr.id t)))
+  (String.append (show_name (Tr.id t))
     (String.append ": the argument of a recursive call is computed by the recursion itself"
       (String.append
         (match (pj_beyond_cited (PjCx.beyond cx) goal)
           ((some n)
            (String.append " — it cites "
-             (String.append (sym_str (name_sym n)) ", a let bound to the result of a recursive call")))
+             (String.append (show_name n) ", a let bound to the result of a recursive call")))
           (none " — a recursive call stands inside it"))
         ": that it decreases would be a statement over the function's own values, which cannot be made before the function is defined. Nested recursion gets no definition: pass an argument computed without a recursive call"))))
 (fn pj_beyond_cited ((bs (List (Prod Int Name))) (goal Expr)) (Option Name)
@@ -1211,13 +1191,13 @@
                  (match (rec_app t3 (n1 (sym "Decidable")) nil (list c) alpha (list mf mt) inst1)
                    ((TrErr x m) (TrErr x m))
                    ((TrOk t4 r) (pj_plain t4 cx r extra fuel))))))))))))
-    (_ (TrErr (sym "define_matrix") (utf8 "ite")))))
+    (_ (TrErr (sym "define_matrix") "ite"))))
 (fn pj_branch ((t Tr) (cx PjCx) (ctor Name) (c Expr) (body Expr) (fuel Int)) TrRes
   (measure (Int.natAbs (- fuel 1)) 1 0)
   (match (rz_open_ctor t ctor nil (list c))
     ((Prod.mk _ none)
      (TrErr (sym "equation_form")
-       (utf8 (String.append (sym_str (name_sym ctor)) ": K could not open the constructor"))))
+       (String.append (show_name ctor) ": K could not open the constructor")))
     ((Prod.mk t1 (some (Prod.mk fields _)))
      (match (pj_term t1 (pj_push cx false (field_fvars fields)) body (- fuel 1))
        ((TrErr x m) (TrErr x m))
@@ -1256,8 +1236,7 @@
                (let ((gen (pj_tables_on (PjCx.tables cx) s1)))
                  (match (pj_motive t1 gen s1 dty mbody ls)
                    ((Prod.mk _ none)
-                    (TrErr (sym "define_matrix")
-                      (utf8 "K could not type a matcher's generalized motive")))
+                    (TrErr (sym "define_matrix") "K could not type a matcher's generalized motive"))
                    ((Prod.mk t2 (some (Prod.mk motive1 ls1)))
                     (match
                       (pj_alts t2 cx gen (fvar_id_of s1) dty rows (List.take nalts rest) fuel nil)
@@ -1267,8 +1246,8 @@
                          (tr_apps t3 (mk_const c ls1)
                            (append params (cons motive1 (cons s1 (append alts1 (firsts_of gen))))))
                          ((Prod.mk t4 r) (pj_plain t4 cx r (List.drop nalts rest) fuel))))))))))))
-         (_ (TrErr (sym "define_matrix") (utf8 "a matcher's motive is not a lambda")))))
-      (_ (TrErr (sym "define_matrix") (utf8 "a matcher without its scrutinee"))))))
+         (_ (TrErr (sym "define_matrix") "a matcher's motive is not a lambda"))))
+      (_ (TrErr (sym "define_matrix") "a matcher without its scrutinee")))))
 ;; under a measure a matcher carries its equation: the motive `λ s' . s = s' →
 ;; motive s'`, each alternative's last binder `h : s = pattern`, the application applied to
 ;; `Eq.refl s` — Lean's `match h : s with`, by addArg on the matcher K checked. A descent
@@ -1292,8 +1271,7 @@
   TrRes
   (measure (Int.natAbs (- fuel 1)) 3 0)
   (match (tr_infer t dty)
-    ((Prod.mk _ none)
-     (TrErr (sym "define_matrix") (utf8 "K could not type a matcher's scrutinee type")))
+    ((Prod.mk _ none) (TrErr (sym "define_matrix") "K could not type a matcher's scrutinee type"))
     ((Prod.mk t0 (some srt))
      (match (tr_whnf t0 srt)
        ((Prod.mk t1 (some (Sort _ u)))
@@ -1309,7 +1287,7 @@
                     (match (tr_infer t5 pi)
                       ((Prod.mk _ none)
                        (TrErr (sym "define_matrix")
-                         (utf8 "K could not type a matcher's motive under its equation")))
+                         "K could not type a matcher's motive under its equation"))
                       ((Prod.mk t6 (some psrt))
                        (match (tr_whnf t6 psrt)
                          ((Prod.mk t7 (some (Sort _ l)))
@@ -1330,9 +1308,8 @@
                                   ((Prod.mk t10 r) (pj_plain t10 cx r extra fuel))))))))
                          ((Prod.mk _ _)
                           (TrErr (sym "define_matrix")
-                            (utf8 "a matcher's motive under its equation is not a type")))))))))))))))
-       ((Prod.mk _ _)
-        (TrErr (sym "define_matrix") (utf8 "a matcher's scrutinee type is not a type")))))))
+                            "a matcher's motive under its equation is not a type"))))))))))))))
+       ((Prod.mk _ _) (TrErr (sym "define_matrix") "a matcher's scrutinee type is not a type"))))))
 (fn pj_alts_eq
   ((t Tr)
    (cx PjCx)
@@ -1349,9 +1326,7 @@
     (nil (Prod.mk t (Right2 (Prod.mk (rev acc) dty))))
     ((cons row rr)
      (match alts
-       (nil
-         (Prod.mk t
-           (Left2 (sym "define_matrix") (utf8 "a matcher with fewer alternatives than rows"))))
+       (nil (Prod.mk t (Left2 (sym "define_matrix") "a matcher with fewer alternatives than rows")))
        ((cons alt ar)
         (match row
           ((cons pat nil)
@@ -1369,8 +1344,7 @@
                       ((TrOk t3 b)
                        (match (tr_lams t3 (append vars (list h)) b)
                          ((Prod.mk t4 alt1) (pj_alts_eq t4 cx s1 dty u rr ar fuel (cons alt1 acc)))))))))))))
-          (_
-            (Prod.mk t (Left2 (sym "define_matrix") (utf8 "a matcher row over several scrutinees"))))))))))
+          (_ (Prod.mk t (Left2 (sym "define_matrix") "a matcher row over several scrutinees")))))))))
 ;; a row opened: its variables under the alternative's own binder names with the pattern over
 ;; them (an alternative with fewer binders than the row has variables keeps the pattern's own)
 (fn pj_row_open ((t Tr) (alt Expr) (vars (List Expr)) (pterm Expr))
@@ -1458,9 +1432,7 @@
     (nil (Prod.mk t (Right2 (Prod.mk (rev acc) dty))))
     ((cons row rr)
      (match alts
-       (nil
-         (Prod.mk t
-           (Left2 (sym "define_matrix") (utf8 "a matcher with fewer alternatives than rows"))))
+       (nil (Prod.mk t (Left2 (sym "define_matrix") "a matcher with fewer alternatives than rows")))
        ((cons alt ar)
         (match row
           ((cons pat nil)
@@ -1481,8 +1453,7 @@
                          (match (tr_lams t3 (append vars (firsts_of tlocals)) b)
                            ((Prod.mk t4 alt1)
                             (pj_alts t4 cx gen sid dty rr ar fuel (cons alt1 acc))))))))))))))
-          (_
-            (Prod.mk t (Left2 (sym "define_matrix") (utf8 "a matcher row over several scrutinees"))))))))))
+          (_ (Prod.mk t (Left2 (sym "define_matrix") "a matcher row over several scrutinees")))))))))
 
 ;; ---- a group of functions that call each other: one well-founded fixpoint ----------------------
 ;; Lean's WF.Fix over a domain made for the group: an inductive type `f_1.args` with one
@@ -1522,14 +1493,13 @@
   (match (PjCx.kind cx)
     ((PkGrp recl m _ callees)
      (match (pj_callee_of callees id)
-       (none (TrErr (sym "define_matrix") (utf8 "a call to a function outside the group")))
+       (none (TrErr (sym "define_matrix") "a call to a function outside the group"))
        ((some (PjCallee _ ctor cm cdata))
         (let ((n (List.length cdata)))
           (if (< (List.length dargs) n)
             (TrErr (sym "function_value")
-              (utf8
-                (String.append (sym_str (name_sym (Tr.id t)))
-                  ": a member of its group is not applied to all its arguments (no function values)")))
+              (String.append (show_name (Tr.id t))
+                ": a member of its group is not applied to all its arguments (no function values)"))
             (match (tr_apps t (mk_const ctor nil) (List.take n dargs))
               ((Prod.mk t2 tagged)
                (match (pj_subst_list t2 cm cdata (List.take n dargs))
@@ -1539,7 +1509,7 @@
                      (match (pj_obl_scope t3 cx)
                        ((Prod.mk over out)
                         (if (mentions_any goal out)
-                          (TrErr (sym "nested_recursion") (utf8 (pj_nested t3 cx goal)))
+                          (TrErr (sym "nested_recursion") (pj_nested t3 cx goal))
                           (match (tr_pis t3 (scope_fvars over) goal)
                             ((Prod.mk t4 stmt)
                              (let ((had (obl_stating_under (Tr.obls t4) (Tr.id t4) stmt)))
@@ -1565,7 +1535,7 @@
                                              (tr_add_obl t6
                                                (AxiomDecl (ConstantVal name nil stmt) false))))
                                          r)))))))))))))))))))))))
-    (_ (TrErr (sym "define_matrix") (utf8 "a group call outside a group")))))
+    (_ (TrErr (sym "define_matrix") "a group call outside a group"))))
 ;; the obligations named under one owner: their count, and the one stating a fact already
 (fn obl_owner_is ((k Name) (owner Name)) Bool
   (match k
@@ -1728,7 +1698,7 @@
 ;; E table, the obligations, the argument type with the fixpoint and its unfolding theorem, the
 ;; members in order
 (type GrpRes
-  (GrpSkip Symbol (List Int))
+  (GrpSkip Symbol String)
   (GrpOk ESt (List Declaration) (List Declaration) (List GrpDef)))
 (type GrpPrep (GpOk Tr (List GrpM)) (GpSkip Symbol String))
 (fn pd_names ((pds (List PreDef))) (List Name)
@@ -1753,14 +1723,14 @@
 ;; the K projection of a group
 (fn define_group ((es ESt) (sc Scope) (pds (List PreDef))) GrpRes
   (match pds
-    (nil (GrpSkip (sym "define_matrix") (utf8 "an empty group")))
+    (nil (GrpSkip (sym "define_matrix") "an empty group"))
     ((cons first _)
      (match (pd_last pds)
-       (none (GrpSkip (sym "define_matrix") (utf8 "an empty group")))
+       (none (GrpSkip (sym "define_matrix") "an empty group"))
        ((some lastpd)
         (let ((t (tr_new (el_w (pd_state lastpd)) es sc (pd_name first) nil)))
           (match (grp_prepare t (pd_name first) pds (pd_names pds) 0 nil)
-            ((GpSkip e m) (GrpSkip e (utf8 m)))
+            ((GpSkip e m) (GrpSkip e m))
             ((GpOk t1 ms) (grp_build t1 (pd_name first) ms)))))))))
 ;; each member with its data binders, its result type and its measure — or the reason the
 ;; group is not compiled
@@ -1772,7 +1742,7 @@
     ((cons pd r)
      (if (bool_not (grp_callees_in (pd_callees pd) names))
        (GpSkip (sym "callee_runnable")
-         (String.append (sym_str (name_sym (pd_name pd)))
+         (String.append (show_name (pd_name pd))
            ": a callee with a program and no K constant outside its group — the group has its programs and no definition"))
        (match (pd_rec pd)
          ((PdMeasure m)
@@ -1780,7 +1750,7 @@
             ((Prod.mk tps data)
              (if (< 0 (List.length tps))
                (GpSkip (sym "group_shape")
-                 (String.append (sym_str (name_sym (pd_name pd)))
+                 (String.append (show_name (pd_name pd))
                    ": a member of a group of functions that call each other has type parameters — not compiled: make the member monomorphic"))
                (match (mt_inst_args (Tr.w t) (pd_type pd) (pd_binders pd))
                  ((Prod.mk _ none)
@@ -1788,14 +1758,14 @@
                  ((Prod.mk w1 (some rl))
                   (if (mentions_any rl (pd_fvar_ids data))
                     (GpSkip (sym "group_shape")
-                      (String.append (sym_str (name_sym (pd_name pd)))
+                      (String.append (show_name (pd_name pd))
                         ": a member of a group of functions that call each other has a result type over its parameters — not compiled: give the member a result type that does not mention them"))
                     (match (measure_order (tr_set_w t w1) m)
                       ((Prod.mk _ none) (GpSkip (sym "measure_type") (measure_type_msg)))
                       ((Prod.mk t1 (some ord))
                        (if (bool_not (grp_same_order acc ord))
                          (GpSkip (sym "measure_type")
-                           (String.append (sym_str (name_sym (pd_name pd)))
+                           (String.append (show_name (pd_name pd))
                              ": the members of a group of functions that call each other state measures of as many parts each"))
                          (grp_prepare t1 k1 r names (+ i 1)
                            (cons
@@ -1804,7 +1774,7 @@
                              acc))))))))))))
          (_
            (GpSkip (sym "group_measure")
-             (String.append (sym_str (name_sym (pd_name pd)))
+             (String.append (show_name (pd_name pd))
                ": a member of a group of functions that call each other needs (measure N) with N a Nat over its parameters — a structural clause is not read as a size"))))))))
 ;; the members' measures are compared with each other: one order for the group
 (fn grp_same_order ((acc (List GrpM)) (ord MOrder)) Bool
@@ -1924,10 +1894,9 @@
          (match (w_admit (Tr.w t1) adecl)
            ((Prod.mk _ (some why))
             (GrpSkip (sym "definition_refused")
-              (utf8
-                (String.append (sym_str (name_sym aname))
-                  (String.append ": K refused the group's argument type ("
-                    (String.append (sym_str why) ")"))))))
+              (String.append (show_name aname)
+                (String.append ": K refused the group's argument type ("
+                  (String.append (sym_str why) ")")))))
            ((Prod.mk w2 none)
             (let ((t2 (tr_set_w t1 w2)))
               (match (tr_local t2 (n1 (sym "x")) argc)
@@ -2001,10 +1970,9 @@
                      (match (w_admit_after (Tr.w t5) (tr_obls t5) mdecl)
                        ((Prod.mk _ (some why))
                         (GrpSkip (sym "definition_refused")
-                          (utf8
-                            (String.append (sym_str (name_sym mname))
-                              (String.append ": K refused the group's fixpoint ("
-                                (String.append (sym_str why) ")"))))))
+                          (String.append (show_name mname)
+                            (String.append ": K refused the group's fixpoint ("
+                              (String.append (sym_str why) ")")))))
                        ((Prod.mk w6 none)
                         (let ((t6 (tr_set_w t5 w6)) (mc (mk_const mname nil)))
                           (match (tr_local t6 (n1 (sym "y")) argc)
@@ -2039,12 +2007,10 @@
                                                        (match (w_admit (Tr.w t15) edecl)
                                                          ((Prod.mk _ (some why))
                                                           (GrpSkip (sym "definition_refused")
-                                                            (utf8
+                                                            (String.append (show_name ename)
                                                               (String.append
-                                                                (sym_str (name_sym ename))
-                                                                (String.append
-                                                                  ": K refused the fixpoint's unfolding ("
-                                                                  (String.append (sym_str why) ")"))))))
+                                                                ": K refused the fixpoint's unfolding ("
+                                                                (String.append (sym_str why) ")")))))
                                                          ((Prod.mk w16 none)
                                                           (grp_members (tr_set_w t15 w16) mc ms ms
                                                             (list adecl mdecl edecl)
@@ -2078,10 +2044,9 @@
                (match (w_admit (Tr.w t2) dd)
                  ((Prod.mk _ (some why))
                   (GrpSkip (sym "definition_refused")
-                    (utf8
-                      (String.append (sym_str (name_sym (pd_name pd)))
-                        (String.append ": K refused the definition ("
-                          (String.append (sym_str why) ")"))))))
+                    (String.append (show_name (pd_name pd))
+                      (String.append ": K refused the definition ("
+                        (String.append (sym_str why) ")")))))
                  ((Prod.mk w3 none)
                   (grp_members (tr_set_w t2 w3) mc all r core (cons dd dds) (cons v vals)))))))))))))
 ;; a member's equations: the body under PkEqn, a matcher carrying its equation
@@ -2121,11 +2086,11 @@
                        nil
                        true
                        (some v))
-                     ((Prod.mk _ (Left3 e m)) (GrpSkip e (utf8 m)))
+                     ((Prod.mk _ (Left3 e m)) (GrpSkip e m))
                      ((Prod.mk t3 (Right3 eqs))
                       (grp_equations t3 r dr vr core (cons (GrpDef (pd_name pd) dd eqs) acc))))))))))
-          (nil (GrpSkip (sym "define_matrix") (utf8 "a member without its value")))))
-       (nil (GrpSkip (sym "define_matrix") (utf8 "a member without its definition")))))))
+          (nil (GrpSkip (sym "define_matrix") "a member without its value"))))
+       (nil (GrpSkip (sym "define_matrix") "a member without its definition"))))))
 ;; a body's callee-locals replaced by the members' constants
 (fn grp_subst_members ((t Tr) (e Expr) (cls (List CalleeLocal))) (Prod Tr Expr)
   (measure (struct cls))
@@ -2146,15 +2111,14 @@
   (match (env_find (tr_env t) (name_append ind (n1 (sym "below"))))
     ((some _) (AuxOk t nil))
     (none
-      (if (bool_not (native_decl (Tr.sc t) ind))
-        (AuxErr t (sym "equation_form") (utf8 (no_below ind)))
-        (gen_below t ind ls)))))
+      (if (bool_not (native_decl (Tr.sc t) ind)) (AuxErr t (sym "equation_form") (no_below ind))
+      (gen_below t ind ls)))))
 (fn no_below ((ind Name)) String
-  (String.append (sym_str (name_sym (name_append ind (n1 (sym "below")))))
+  (String.append (show_name (name_append ind (n1 (sym "below"))))
     (String.append " and "
-      (String.append (sym_str (name_sym (name_append ind (n1 (sym "brecOn")))))
+      (String.append (show_name (name_append ind (n1 (sym "brecOn"))))
         (String.append " are not both in the environment: structural recursion over "
-          (String.append (sym_str (name_sym ind))
+          (String.append (show_name ind)
             " is built on them, and Lean generates them for a recursive type only — write a Nat measure, (measure M), where the type has none"))))))
 ;; the below and brecOn constants with their levels: Init's solved (the motive's universe 1, the
 ;; type's 0), a generated one at none
@@ -2224,8 +2188,7 @@
            (match (open_params (tr_set_w t w1) ity nparams nil)
              ((Prod.mk t1 none)
               (AuxErr t1 (sym "equation_form")
-                (utf8
-                  (String.append (sym_str (name_sym ind)) ": its parameters could not be opened"))))
+                (String.append (show_name ind) ": its parameters could not be opened")))
              ((Prod.mk t1 (some ps))
               (match (tr_apps t1 (mk_const ind ls) ps)
                 ((Prod.mk t2 tyapp)
@@ -2235,9 +2198,7 @@
                     (match (gen_brecon_decl t3 ind ls ps tyapp ctors)
                       ((AuxErr t4 e m) (AuxErr t4 e m))
                       ((AuxOk t4 rds) (AuxOk t4 (append bds rds)))))))))))))
-       (_
-         (AuxErr t (sym "unknown_constant")
-           (utf8 (String.append (sym_str (name_sym ind)) " is not an inductive"))))))))
+       (_ (AuxErr t (sym "unknown_constant") (String.append (show_name ind) " is not an inductive")))))))
 ;; the inductive's parameters as locals, its type's leading binders
 (fn open_params ((t Tr) (ty Expr) (n Int) (acc (List Expr))) (Prod Tr (Option (List Expr)))
   (measure (Int.natAbs n))
@@ -2293,7 +2254,7 @@
        ((Prod.mk t1 none)
         (Prod.mk t1
           (Left2 (sym "equation_form")
-            (utf8 (String.append (sym_str (name_sym c)) ": K could not open the constructor")))))
+            (String.append (show_name c) ": K could not open the constructor"))))
        ((Prod.mk t1 (some (Prod.mk fields _)))
         (match (open_ihs t1 fields (mk_sort (level_one)) nil)
           ((Prod.mk t2 ihs)
@@ -2412,7 +2373,7 @@
        ((Prod.mk t1 none)
         (Prod.mk t1
           (Left2 (sym "equation_form")
-            (utf8 (String.append (sym_str (name_sym c)) ": K could not open the constructor")))))
+            (String.append (show_name c) ": K could not open the constructor"))))
        ((Prod.mk t1 (some (Prod.mk fields cterm)))
         (match (dep_ihs t1 belowc ps motive (recursive_fields fields) nil)
           ((Prod.mk t2 ihs)
@@ -2523,8 +2484,7 @@
     (none (AuxErr t (sym "unknown_constant") (show_name ind)))
     ((some info)
      (match (open_params_bi t (ci_type info) nparams nil)
-       ((Prod.mk t1 none)
-        (AuxErr t1 (sym "equation_form") (utf8 "the parameters could not be opened")))
+       ((Prod.mk t1 none) (AuxErr t1 (sym "equation_form") "the parameters could not be opened"))
        ((Prod.mk t1 (some ps))
         (match (tr_apps t1 (mk_const ind nil) ps)
           ((Prod.mk t2 tyapp)
@@ -2538,8 +2498,7 @@
                       ((Prod.mk t6 tv)
                        (match (cases_minor_locals t6 motive ps ctors nil)
                          ((Prod.mk t7 none)
-                          (AuxErr t7 (sym "equation_form")
-                            (utf8 "a constructor could not be opened")))
+                          (AuxErr t7 (sym "equation_form") "a constructor could not be opened"))
                          ((Prod.mk t7 (some minors))
                           (match
                             (cases_rec_minors t7 motive (LParam u) (block_types (tr_env t7) ind) ps
@@ -2547,8 +2506,7 @@
                               minors
                               nil)
                             ((Prod.mk t8 none)
-                             (AuxErr t8 (sym "equation_form")
-                               (utf8 "a constructor could not be opened")))
+                             (AuxErr t8 (sym "equation_form") "a constructor could not be opened"))
                             ((Prod.mk t8 (some rminors))
                              (match (rec_app_dep t8 (LParam u) ind nil ps motive rminors tv)
                                ((TrErr e m) (AuxErr t8 e m))
@@ -2701,7 +2659,7 @@
                 (match (nct_outer t4 ind u kmotive p t2v ctors ctors nil)
                   ((Prod.mk t5 none)
                    (AuxErr t5 (sym "equation_form")
-                     (utf8 "noConfusionType: a constructor could not be opened")))
+                     "noConfusionType: a constructor could not be opened"))
                   ((Prod.mk t5 (some outer))
                    (match
                      (tr_apps t5 (mk_const (nm_cases_on ind) (list (LSucc (LParam u))))
@@ -2796,7 +2754,7 @@
                             (match (nc_minors t7 p ctors nil)
                               ((Prod.mk t8 none)
                                (AuxErr t8 (sym "equation_form")
-                                 (utf8 "noConfusion: a constructor could not be opened")))
+                                 "noConfusion: a constructor could not be opened"))
                               ((Prod.mk t8 (some minors))
                                (match
                                  (tr_apps t8 (mk_const (nm_cases_on ind) (list (LParam u)))
@@ -2822,7 +2780,7 @@
                                                       (HRegular 1)
                                                       Safe
                                                       (list n))))))))))))))))))))))))))))))))
-      ((Prod.mk t0 _) (AuxErr t0 (sym "equation_form") (utf8 "noConfusion: the type's sort"))))))
+      ((Prod.mk t0 _) (AuxErr t0 (sym "equation_form") "noConfusion: the type's sort")))))
 ;; λ (t' : T). NCT P t t'
 (fn nc_motive1 ((t Tr) (ind Name) (u Name) (p Expr) (t1v Expr) (tyc Expr)) (Prod Tr Expr)
   (match (tr_local t (n1 (sym "t'")) tyc)
@@ -2884,14 +2842,14 @@
     ((cons c r)
      (match (open_ctor_bi t c BImplicit)
        ((Prod.mk t1 none)
-        (AuxErr t1 (sym "equation_form") (utf8 "inj: a constructor could not be opened")))
+        (AuxErr t1 (sym "equation_form") "inj: a constructor could not be opened"))
        ((Prod.mk t1 (some (Prod.mk fs cterm)))
         (match fs
           (nil (gen_injs t1 ind r acc))
           (_
             (match (open_ctor_bi t1 c BImplicit)
               ((Prod.mk t2 none)
-               (AuxErr t2 (sym "equation_form") (utf8 "inj: a constructor could not be opened")))
+               (AuxErr t2 (sym "equation_form") "inj: a constructor could not be opened"))
               ((Prod.mk t2 (some (Prod.mk fs2 cterm2)))
                (match (gen_inj t2 ind c fs cterm fs2 cterm2)
                  ((AuxErr t3 e m) (AuxErr t3 e m))
@@ -2906,16 +2864,14 @@
         (match (tr_local t1 (n1 (sym "h")) hty)
           ((Prod.mk t2 h)
            (match (field_eq_locals t2 fs fs2 nil)
-             ((Prod.mk t3 none) (AuxErr t3 (sym "equation_form") (utf8 "inj: a field's type")))
+             ((Prod.mk t3 none) (AuxErr t3 (sym "equation_form") "inj: a field's type"))
              ((Prod.mk t3 (some eqs))
               (match (eq_types t3 eqs nil)
-                ((Prod.mk t4 none)
-                 (AuxErr t4 (sym "equation_form") (utf8 "inj: an equation's type")))
+                ((Prod.mk t4 none) (AuxErr t4 (sym "equation_form") "inj: an equation's type"))
                 ((Prod.mk t4 (some etys))
                  (let ((conj (and_nest etys)))
                    (match (and_intro_nest t4 etys eqs)
-                     ((Prod.mk t5 none)
-                      (AuxErr t5 (sym "equation_form") (utf8 "inj: the conjunction")))
+                     ((Prod.mk t5 none) (AuxErr t5 (sym "equation_form") "inj: the conjunction"))
                      ((Prod.mk t5 (some intro))
                       (match (tr_lams t5 eqs intro)
                         ((Prod.mk t6 kont)
@@ -2929,7 +2885,7 @@
                                  ((Prod.mk t9 ty)
                                   (let ((n (name_append c (n1 (sym "inj")))))
                                     (AuxOk t9 (list (ThmDecl (ConstantVal n nil ty) value (list n)))))))))))))))))))))))))
-    ((Prod.mk t0 _) (AuxErr t0 (sym "equation_form") (utf8 "inj: the type's sort")))))
+    ((Prod.mk t0 _) (AuxErr t0 (sym "equation_form") "inj: the type's sort"))))
 ;; the types of the equation locals
 (fn eq_types ((t Tr) (eqs (List Expr)) (acc (List Expr))) (Prod Tr (Option (List Expr)))
   (measure (struct eqs))
