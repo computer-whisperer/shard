@@ -2042,6 +2042,30 @@ admitted that the logic does not derive.
     borrowed parser is gone from what is believed (`DECISIONS.md`, Files, modules and
     views, "THE RUST READER READS SOURCE TEXT BY A READER OF ITS OWN").
 
+67. *K's own files use the library's types and functions freely; one byte type, by types of
+    the library's own, is the direction and its form is under discussion.* With the report of
+    the port's first stage — a command's arguments and every path the library's text — the
+    agent put two questions. Of the first — "May K's own files build their messages and
+    printed terms with the library's text functions?", K running those functions for names
+    already and the trust base's sentence (§4) to gain "and for the messages and printed
+    terms it reports"; against it, K keeping lists of bytes and every message copied at K's
+    edge for good; the agent's lean yes —: "yes, K's own files should use std types and
+    methods freely to become cleaner code." (Given with a word of reason, and wider than
+    what was asked: not messages and printed terms alone.) Of the second — whether the arc
+    ends with one byte type, the library's byte being a `Nat` and the toolchain's and the
+    host's an `Int`; the agent's lean yes, as the last stage —: "yes, but the clean way to
+    do it is probably by defining types equivalent to Byte and ByteString. Let's discuss the
+    details of that, and I am definitely open to any arguments you have why we should not do
+    that, or that we should do something else." (A direction, put up for discussion in the
+    same words: nothing of it is ruled.) What it settles: K's sources call the library's
+    types and functions wherever that makes K's code cleaner — ruling 43's, no longer held
+    to a name's text —, and §4's list of the library's programs K runs grows with what K
+    calls, its wording the agent's and reported with each landing. Not built: K's printers
+    and messages are on bytes (`OPEN.md` §3); of a byte type nothing, the tree holding four
+    forms of a byte — the toolchain's `Int`, the text module's `Nat`, Lean's `UInt8` and
+    `ByteArray` in the programs that are no toolchain's (`v3/std/bytes.shard`,
+    `v3/std/host.shard`), and the compile system's `Nat`.
+
 The text of rules 25 and 26, written from rulings 12 and 13: "LAW 25 and 26 look good to ratify."
 
 Rule 10's sentence on a compiled binary's World is written from rulings 29 and 42; its wording
