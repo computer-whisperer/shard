@@ -991,18 +991,22 @@ admitted that the logic does not derive.
     a function comes to have a program, and what the trusted reader learns for it, is the
     agent's design and is put to the owner before it lands. The other two assents to
     stated leans: checkpoints.) The first was set aside when its design was put: a text
-    is cut by functions of the library's own (ruling 58). The other two are not built.
+    is cut by functions of the library's own (ruling 58). The other two are built: a
+    command's arguments are texts where its entry takes them, one that is no UTF-8 a usage
+    error (`v3/kernel/host.shard` `args_text`), and a flag's number is read by the
+    library's `String.toNat?`, a digit or more and nothing else.
     Not ruled: what spares the libraries' own proofs, the four fifths (`OPEN.md` §3). Not
     built: a package, a structure of functions passed to a function; a literal's value
     as a `Nat` (no size, by the agent's reading of "sizes": put to the owner as a step
     of its own, not ruled); the rest of the helper file's functions in the library;
-    any toolchain source on `String` but the symbol file and, of the facilities
-    (`v3/meta`), the text that no bytes reach — one printer first as a pilot (the canonical
-    text of a program, `v3/meta/dump.shard`), in the order the agent said with those
-    points, then every place found by following values (`DECISIONS.md`, Programs and the
-    back end); K's own files, the public data, the two views' signatures and whatever
-    input bytes reach are on bytes, and no toolchain source cuts a text by the library's
-    functions yet (`OPEN.md` §3). Said to the owner with
+    K's own files on `String` beyond the symbol file: of the facilities (`v3/meta`) the
+    text that no bytes reach is — one printer first as a pilot (the canonical text of a
+    program, `v3/meta/dump.shard`), in the order the agent said with those points, then
+    every place found by following values —, and so are a command's arguments and every
+    path, bytes made text at a boundary that refuses and a path cut by the library's
+    functions (`DECISIONS.md`, Programs and the back end); K's own printers and messages,
+    the messages and record lines of the facilities that hold them, and whatever is raw
+    input are on bytes (`OPEN.md` §3). Said to the owner with
     the last answer and left as the trust it is: the check a build omits is run by the
     checker built from the same source (§4).
 

@@ -10,7 +10,7 @@
 (import "descent.shard")
 (import "../std/list.shard")
 (import "../std/string")
-(use Init Bool Int List Nat Option PProd Prod congrArg)
+(use Init Bool Int List Nat Option Ordering PProd Prod congrArg)
 (use Init.Bool false true)
 (use Init.List cons nil)
 (use Init.Option none some)
@@ -215,6 +215,42 @@
 (fn bool_and ((a Bool) (b Bool)) Bool (if a b false))
 (fn bool_or ((a Bool) (b Bool)) Bool (if a true b))
 (fn bool_not ((a Bool)) Bool (if a false true))
+
+;; integers as bytes, where each is one: `byte_ints` the other way
+(fn byte_nats? ((bs (List Int))) (Option (List Nat))
+  (measure (struct bs))
+  (match bs
+    (nil (some nil))
+    ((cons b r)
+     (if (bool_and (<= 0 b) (<= b 255))
+       (match (byte_nats? r)
+         ((some t) (some (cons (Int.natAbs b) t)))
+         (none none))
+       none))))
+;; a text of bytes from outside — an argument of the command line, a piece a reader cut from a
+;; file —: none where they are no UTF-8. The one way from bytes to text, and it refuses: no
+;; function of the toolchain makes a text of bytes that are none (docs/LAW.md §6, 43)
+(fn text_of_utf8? ((bs (List Int))) (Option String)
+  (match (byte_nats? bs)
+    ((some t) (String.fromUTF8? t))
+    (none none)))
+;; one text before another: byte by byte, a prefix first — the library's order of two texts
+(fn text_lt ((a String) (b String)) Bool
+  (match (String.compare a b)
+    (Ordering.lt true)
+    (_ false)))
+;; every one of a list as a text, or none where one of them is none
+(fn texts_of_utf8? ((bss (List (List Int)))) (Option (List String))
+  (measure (struct bss))
+  (match bss
+    (nil (some nil))
+    ((cons bs r)
+     (match (text_of_utf8? bs)
+       ((some s)
+        (match (texts_of_utf8? r)
+          ((some t) (some (cons s t)))
+          (none none)))
+       (none none)))))
 
 ;; ---- bytes ------------------------------------------------------------
 

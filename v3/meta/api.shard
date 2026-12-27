@@ -93,7 +93,7 @@
 ;; ---- a session --------------------------------------------------------------------------------
 (type Session (MkSession Load))
 ;; a session over a package root, with Lean's base library named by its export and index
-(fn session_start ((root (List Int)) (export (List Int)) (index (List Int))) Session
+(fn session_start ((root String) (export String) (index String)) Session
   (MkSession
     (ld_start
       (match (parts_of root)
@@ -102,7 +102,7 @@
       export
       index)))
 ;; a file of the project loaded as a build loads it: imports followed, proofs from the sidecar
-(fn load_file ((s Session) (file (List Int)) (w World)) (Prod Session World)
+(fn load_file ((s Session) (file String) (w World)) (Prod Session World)
   (match s
     ((MkSession l)
      (match (load_root_file l file w)
@@ -121,11 +121,11 @@
     ((MkSession l) (ld_recs l))))
 ;; a record as the line a driver prints for it, and the counts of a session's records as one
 (fn record_line ((r Rec)) (List Int) (show_rec r))
-(fn counts_line ((s Session)) (List Int)
+(fn counts_line ((s Session)) String
   (match s
-    ((MkSession l) (utf8 (show_counts_load (rec_counts (ld_recs l) (zero_counts)))))))
+    ((MkSession l) (show_counts_load (rec_counts (ld_recs l) (zero_counts))))))
 ;; the root as the session reads it; empty where the path given names none
-(fn session_root ((s Session)) (List Int)
+(fn session_root ((s Session)) String
   (match s
     ((MkSession l) (join_path (Load.root l)))))
 ;; the session in which every list of forms read from here on fetches these names of Lean's
@@ -180,7 +180,7 @@
 ;; directory under the working directory spelled from it. A path that names none — empty,
 ;; absolute, or climbing above the working directory — is an error among the session's
 ;; records, and the session reads the library where it did
-(fn session_std_root ((s Session) (dir (List Int))) Session
+(fn session_std_root ((s Session) (dir String)) Session
   (match s
     ((MkSession l)
      (match (std_root_parts dir)
@@ -191,9 +191,9 @@
              (RLoadErr dir (sym "bad_std_root")
                (utf8
                  "the library's root is a directory under the working directory, spelled from it: not empty, no leading /, no .. above it")))))))))
-(fn std_root_parts ((dir (List Int))) (Option (List (List Int)))
-  (if (= (List.length dir) 0) none
-  (match (starts_with_lit (utf8 "/") dir)
+(fn std_root_parts ((dir String)) (Option (List String))
+  (if (= (String.utf8ByteSize dir) 0) none
+  (match (starts_with_lit (utf8 "/") (utf8 dir))
     ((some _) none)
     (none (parts_of dir)))))
 ;; how many theorems of Init the session holds by their statements under the replay's record,
@@ -202,17 +202,17 @@
 (fn init_stated ((s Session)) Int
   (match s
     ((MkSession l) (Load.ntaken l))))
-(fn init_record ((s Session)) (List Int)
+(fn init_record ((s Session)) String
   (match s
     ((MkSession l) (ld_init_record l))))
 ;; the session that keeps checks under `dir` and uses the ones kept there (loader.shard A KEPT
 ;; CHECK)
-(fn session_kept ((s Session) (dir (List Int))) Session
+(fn session_kept ((s Session) (dir String)) Session
   (match s
     ((MkSession l) (MkSession (ld_with_keep l dir)))))
 ;; the directory the session's records of files' checks are read from and written to
 ;; (loader.shard, "a file's proofs taken as checked"); and what a session took under them
-(fn session_proved ((s Session) (dir (List Int))) Session
+(fn session_proved ((s Session) (dir String)) Session
   (match s
     ((MkSession l) (MkSession (ld_with_pdir l dir)))))
 (fn proved_stated ((s Session)) Int
@@ -235,9 +235,9 @@
      (match (ld_reached l entries w)
        ((Prod.mk l1 w1) (Prod.mk (MkSession l1) w1))))))
 ;; the program the session's files yielded, as its canonical text: a line a declaration
-(fn program_text ((s Session)) (List (List Int))
+(fn program_text ((s Session)) (List String)
   (match s
-    ((MkSession l) (let ((es (ld_linked l))) (utf8_all (dump_prog es (es_prog es)))))))
+    ((MkSession l) (let ((es (ld_linked l))) (dump_prog es (es_prog es))))))
 ;; what the reading of programs asks K about the constants of Init the session's files cite,
 ;; as the text of their table — the main line's and each linked implementation's as one
 (fn facts_text ((s Session)) (List Int)
@@ -256,7 +256,7 @@
     ((cons x r) (append x (cons 10 (join_lines r))))))
 ;; the program's C text, `main` in the module of `file`: the back end's files, with the map of
 ;; the declarations and the list of the sources
-(fn program_c ((s Session) (file (List Int))) (Tried Emitted)
+(fn program_c ((s Session) (file String)) (Tried Emitted)
   (match s
     ((MkSession l)
      (match
@@ -267,14 +267,14 @@
         (Done
           (Emitted
             (append fs
-              (list (Prod.mk (utf8 "map") (join_lines mp))
-                (Prod.mk (utf8 "sources") (join_lines (source_lines (ld_recs l))))))
-            (utf8 entry)
+              (list (Prod.mk "map" (join_lines mp))
+                (Prod.mk "sources" (join_lines (utf8_all (source_lines (ld_recs l)))))))
+            entry
             nmod
             (List.length mp))))))))
 ;; the module of a file named to the load (loader.shard named_rel): the one whose `main` a
 ;; binary starts from
-(fn root_module ((l Load) (file (List Int))) Name
+(fn root_module ((l Load) (file String)) Name
   (match (parts_of file)
     (none Anon)
     ((some parts)
@@ -285,7 +285,7 @@
           ((MPOk mp) mp)
           (_ Anon)))))))
 ;; each loaded module's source file, from the MODULE records
-(fn module_files ((rs (List Rec))) (List (Prod Name (List Int)))
+(fn module_files ((rs (List Rec))) (List (Prod Name String))
   (measure (struct rs))
   (match rs
     (nil nil)
@@ -293,20 +293,20 @@
     ((cons _ r) (module_files r))))
 ;; the base's module is no file under the root (base.shard): its text is the loader's own, and
 ;; in every stamp with it
-(fn source_lines ((rs (List Rec))) (List (List Int))
+(fn source_lines ((rs (List Rec))) (List String)
   (measure (struct rs))
   (match rs
     (nil nil)
     ((cons (RModule m file h _) r)
      (if (name_eq m (base_module)) (source_lines r)
      (cons
-       (append (show_name m)
-         (append (utf8 " ") (append file (utf8 (String.append " " (String.ofInt h))))))
+       (String.append (sym_str (name_sym m))
+         (String.append " " (String.append file (String.append " " (String.ofInt h)))))
        (source_lines r))))
     ((cons _ r) (source_lines r))))
 ;; a name read from its text, `a.b.c`: a component of digits is a number; none where a
 ;; component is empty
-(fn name_read ((text (List Int))) (Option Name) (name_of_bytes text nil Anon))
+(fn name_read ((text String)) (Option Name) (name_of_text text))
 ;; the program run from the entry on the World, at the checked door (run.shard `run_load`):
 ;; the entry's arguments read from `argv` and checked against its parameters, its externs
 ;; performed; `lowered`: the program's restricted form (lower.shard) run in its place
@@ -315,7 +315,7 @@
    (entry Name)
    (argv (List (List Int)))
    (fuel Int)
-   (trace (List Int))
+   (trace String)
    (lowered Bool)
    (w World))
   (Prod RunRes World)
@@ -327,8 +327,8 @@
           (Prod.mk
             (RunLink (sym "lowering")
               (match errs
-                ((cons msg _) (utf8 msg))
-                (nil (utf8 "refused"))))
+                ((cons msg _) msg)
+                (nil "refused")))
             w))
          ((LwProg rs) (run_load_as l rs entry argv fuel trace w)))
        (run_load l entry argv fuel trace w)))))
@@ -359,10 +359,10 @@
     ((MkModule ms) (some (ModSt.fx ms)))
     ((MkCheck _ ck) (some (im_fx_impl (Ck.im ck))))
     (MkNone none)))
-(fn reading_file ((m Module)) (List Int)
+(fn reading_file ((m Module)) String
   (match (reading_fx m)
     ((some f) (fx_file f))
-    (none nil)))
+    (none "")))
 ;; a call the reading's state does not allow: a load error of its own, and nothing read
 (fn misused ((l Load) (m Module) (reason Symbol) (msg (List Int)) (w World))
   (Prod (Added Session Module Proving) World)
@@ -373,9 +373,8 @@
   (Prod.mk (Added (MkSession l) MkNone (recs_since (Load.recs l0) (Load.recs l))) w))
 ;; what an import names, for the program that is asked for it: the path it is opened by, from
 ;; the root's own base, and the module's name
-(fn import_path ((l Load) (rel (List (List Int)))) (List Int)
-  (join_path (append (Load.root l) rel)))
-(fn import_named ((rel (List (List Int)))) Name
+(fn import_path ((l Load) (rel (List String))) String (join_path (append (Load.root l) rel)))
+(fn import_named ((rel (List String))) Name
   (match (import_target rel)
     ((some mp) mp)
     (none Anon)))
@@ -471,18 +470,19 @@
 ;; the root-relative parts of a path spelled from the root's own base — or, of a file of the
 ;; library under the library's root, from that (loader.shard named_rel) —, or the record of
 ;; why it names nothing under the root
-(fn rel_of ((l Load) (file (List Int))) (Prod Load (Option (List (List Int))))
+(fn rel_of ((l Load) (file String)) (Prod Load (Option (List String)))
   (match (parts_of file)
     (none (Prod.mk (ld_rec l (RLoadErr file (sym "bad_path") (utf8 ""))) none))
     ((some parts)
      (match (named_rel l parts)
        (none
-         (Prod.mk (ld_rec l (RLoadErr file (sym "outside_root") (join_path (Load.root l)))) none))
+         (Prod.mk (ld_rec l (RLoadErr file (sym "outside_root") (utf8 (join_path (Load.root l)))))
+           none))
        ((some rel) (Prod.mk l (some rel)))))))
 ;; a file of the project opened as a module, its reading begun: where it stands. A directory
 ;; is its view. Nothing to read where the session holds the module, or the file cannot be
 ;; opened, which is among the records
-(fn file_open ((s Session) (file (List Int)) (w World)) (Prod (Added Session Module Proving) World)
+(fn file_open ((s Session) (file String) (w World)) (Prod (Added Session Module Proving) World)
   (match s
     ((MkSession l)
      (match (rel_of l file)
@@ -491,7 +491,7 @@
 ;; the check of a directory's implementation against its view, begun in a fork of the session
 ;; from the point the view's module keeps: where it stands. Nothing to check where the path
 ;; names no directory or the session holds no view of it
-(fn check_open ((s Session) (dir (List Int)) (w World)) (Prod (Added Session Module Proving) World)
+(fn check_open ((s Session) (dir String) (w World)) (Prod (Added Session Module Proving) World)
   (match s
     ((MkSession l)
      (match (rel_of l dir)
@@ -505,7 +505,7 @@
           (_ (nothing l l w))))
        (_ (nothing l l w))))))
 ;; the import a reading is stopped at
-(fn needed ((m Module)) (Option (List (List Int)))
+(fn needed ((m Module)) (Option (List String))
   (match m
     ((MkModule ms)
      (match (ModSt.need ms)
@@ -714,17 +714,17 @@
 
 ;; ---- keeping what was found --------------------------------------------------------------------
 ;; the sidecar of a file the session's records name: its path
-(fn sidecar_path ((s Session) (file (List Int))) (List Int)
+(fn sidecar_path ((s Session) (file String)) String
   (match s
     ((MkSession l)
-     (append
+     (String.append
        (drop_shard_suffix
          (root_path l
            (join_path
              (match (parts_of file)
                ((some parts) parts)
                (none nil)))))
-       (utf8 ".auto.shard")))))
+       ".auto.shard"))))
 ;; a sidecar's text as its entries
 (fn sidecar_read ((text (List Int))) (Tried Side)
   (match (read_all text)
@@ -997,7 +997,7 @@
 (type Search (SHeld Name (List Val) Paused) (SEnded Result))
 (fn search_of ((r FindRes)) (Tried Search)
   (match r
-    ((FindNo msg) (Refused (sym "search_problem") msg))
+    ((FindNo msg) (Refused (sym "search_problem") (utf8 msg)))
     ((FindOk f) (Done (SEnded f)))
     ((FindAsks f args p) (Done (SHeld f args p)))))
 ;; the session's program within reach of a goal, linked: what the searches of that goal start

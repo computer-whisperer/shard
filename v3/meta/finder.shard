@@ -95,8 +95,7 @@
 (use std.string)
 
 ;; ---- what is asked ---------------------------------------------------------------------------
-(record Ask (goal (List Int)) (spec Bool) (holes (List (List Int))) (uses (List (List Int)))
-  (ints (List Int))
+(record Ask (goal String) (spec Bool) (holes (List String)) (uses (List String)) (ints (List Int))
   (size Int)
   (fuel Int)
   (fuel_min Int)
@@ -109,7 +108,7 @@
   (first Int)
   (given (List Val)))
 ;; a goal, or a property, with every other part at its default
-(fn ask_for ((goal (List Int)) (spec Bool)) Ask
+(fn ask_for ((goal String) (spec Bool)) Ask
   (make Ask (goal goal) (spec spec) (holes nil) (uses nil) (ints (list 0 1)) (size 0) (fuel 20000)
     (fuel_min 64)
     (budget 20000000)
@@ -130,7 +129,7 @@
 (fn ask_named
   ((goal Name) (tells (List Name)) (ints (List Int)) (first Int) (size Int) (budget Int))
   Ask
-  (let ((k (ask_for (show_name goal) false)) (b (if (< budget 1) (Ask.budget k) budget)))
+  (let ((k (ask_for (sym_str (name_sym goal)) false)) (b (if (< budget 1) (Ask.budget k) budget)))
     (with Ask k (tells (names_text tells))
       (ints
         (match ints
@@ -156,48 +155,43 @@
 ;; ---- a problem from a command line's words --------------------------------------------------------
 ;; an option that takes a value, with it: the problem with that part set; nothing for another
 ;; word. A value that does not read as a number leaves the part as it was
-(fn ask_option ((x (List Int)) (v (List Int)) (k Ask)) (Option Ask)
-  (if (int_list_eq x (utf8 "--goal")) (some (with Ask k (goal v) (spec false)))
-  (if (int_list_eq x (utf8 "--spec")) (some (with Ask k (goal v) (spec true)))
-  (if (int_list_eq x (utf8 "--tests")) (some (with Ask k (tests (read_num v (Ask.tests k)))))
-  (if (int_list_eq x (utf8 "--test-size"))
-    (some (with Ask k (test_size (read_num v (Ask.test_size k)))))
-  (if (int_list_eq x (utf8 "--hole")) (some (with Ask k (holes (cons v (Ask.holes k)))))
-  (if (int_list_eq x (utf8 "--use")) (some (with Ask k (uses (cons v (Ask.uses k)))))
-  (if (int_list_eq x (utf8 "--ints")) (some (with Ask k (ints (ints_of_text v nil nil))))
-  (if (int_list_eq x (utf8 "--size")) (some (with Ask k (size (read_num v (Ask.size k)))))
-  (if (int_list_eq x (utf8 "--first")) (some (with Ask k (first (read_num v (Ask.first k)))))
-  (if (int_list_eq x (utf8 "--fuel")) (some (with Ask k (fuel (read_num v (Ask.fuel k)))))
-  (if (int_list_eq x (utf8 "--fuel-min"))
-    (some (with Ask k (fuel_min (read_num v (Ask.fuel_min k)))))
-  (if (int_list_eq x (utf8 "--budget")) (some (with Ask k (budget (read_num v (Ask.budget k)))))
+(fn ask_option ((x String) (v String) (k Ask)) (Option Ask)
+  (if (= x "--goal") (some (with Ask k (goal v) (spec false)))
+  (if (= x "--spec") (some (with Ask k (goal v) (spec true)))
+  (if (= x "--tests") (some (with Ask k (tests (read_num v (Ask.tests k)))))
+  (if (= x "--test-size") (some (with Ask k (test_size (read_num v (Ask.test_size k)))))
+  (if (= x "--hole") (some (with Ask k (holes (cons v (Ask.holes k)))))
+  (if (= x "--use") (some (with Ask k (uses (cons v (Ask.uses k)))))
+  (if (= x "--ints") (some (with Ask k (ints (ints_of_text v))))
+  (if (= x "--size") (some (with Ask k (size (read_num v (Ask.size k)))))
+  (if (= x "--first") (some (with Ask k (first (read_num v (Ask.first k)))))
+  (if (= x "--fuel") (some (with Ask k (fuel (read_num v (Ask.fuel k)))))
+  (if (= x "--fuel-min") (some (with Ask k (fuel_min (read_num v (Ask.fuel_min k)))))
+  (if (= x "--budget") (some (with Ask k (budget (read_num v (Ask.budget k)))))
   none)))))))))))))
 ;; an option that takes none
-(fn ask_flag ((x (List Int)) (k Ask)) (Option Ask)
-  (if (int_list_eq x (utf8 "--all")) (some (with Ask k (all true)))
-  (if (int_list_eq x (utf8 "--enum")) (some (with Ask k (eager true)))
+(fn ask_flag ((x String) (k Ask)) (Option Ask)
+  (if (= x "--all") (some (with Ask k (all true)))
+  (if (= x "--enum") (some (with Ask k (eager true)))
   none)))
 ;; the words read: --hole and --use were gathered last first; the functions in the order given
 (fn ask_done ((k Ask)) Ask (with Ask k (holes (rev (Ask.holes k))) (uses (rev (Ask.uses k)))))
 ;; the same problem with no function named: what a line of a batch starts from
 (fn ask_bare ((k Ask)) Ask (with Ask k (holes nil) (uses nil)))
-(fn read_num ((s (List Int)) (dflt Int)) Int
-  (if (bool_and (< 0 (List.length s)) (all_digits s)) (digits_val s 0) dflt))
+(fn read_num ((s String) (dflt Int)) Int
+  (match (String.toNat? s)
+    ((some n) (Int.ofNat n))
+    (none dflt)))
 ;; integers separated by commas, each with an optional minus sign; what does not read is passed over
-(fn ints_of_text ((bs (List Int)) (cur (List Int)) (acc (List Int))) (List Int)
-  (measure (struct bs))
-  (match bs
-    (nil (rev (push_int (rev cur) acc)))
-    ((cons c r)
-     (if (= c 44) (ints_of_text r nil (push_int (rev cur) acc)) (ints_of_text r (cons c cur) acc)))))
-(fn push_int ((s (List Int)) (acc (List Int))) (List Int)
-  (match s
-    (nil acc)
-    ((cons c d)
-     (if (= c 45)
-       (if (bool_and (< 0 (List.length d)) (all_digits d)) (cons (- 0 (digits_val d 0)) acc) acc)
-     (if (all_digits s) (cons (digits_val s 0) acc)
-     acc)))))
+(fn ints_of_text ((s String)) (List Int) (ints_of_parts (String.splitOn s ",")))
+(fn ints_of_parts ((ps (List String))) (List Int)
+  (measure (struct ps))
+  (match ps
+    (nil nil)
+    ((cons p r)
+     (match (String.toInt? p)
+       ((some k) (cons k (ints_of_parts r)))
+       (none (ints_of_parts r))))))
 
 ;; ---- what is searched ------------------------------------------------------------------------
 ;; a load's program linked once — many problems are asked of one —, the holes its functions
@@ -267,32 +261,32 @@
     ((cons d r) (if (reach_kept d keep) (cons d (reach_decls r keep)) (reach_decls r keep)))))
 
 ;; ---- the problem as its names state it ---------------------------------------------------------
-(type Sig (SigOk Int (List EType) EType) (SigNo (List Int)))
+(type Sig (SigOk Int (List EType) EType) (SigNo String))
 ;; a name of the command line as a function of the program: its index and signature. `holes`:
 ;; it must be one the program does not define; otherwise any function, defined or not
-(fn sig_of ((lk Linked) (p Prog) (text (List Int)) (hole Bool)) Sig
-  (match (name_of_bytes text nil Anon)
-    (none (SigNo (append text (utf8 ": not a name"))))
+(fn sig_of ((lk Linked) (p Prog) (text String) (hole Bool)) Sig
+  (match (name_of_text text)
+    (none (SigNo (String.append text ": not a name")))
     ((some n)
      (match (nmap_find (lk_ids lk) n)
-       (none (SigNo (append text (utf8 ": no function of the program has this identity"))))
+       (none (SigNo (String.append text ": no function of the program has this identity")))
        ((some id)
         (match (prog_find p n)
           ((some (EFn _ k ps rt _ _))
            (if hole
-             (SigNo (append text (utf8 ": defined — a hole function is an extern or a sig fn")))
+             (SigNo (String.append text ": defined — a hole function is an extern or a sig fn"))
            (if (= k 0) (SigOk id ps rt)
            (SigOk id ps rt))))
           ((some (EExtern _ k ps rt))
            (if (= k 0) (SigOk id ps rt)
-           (SigNo (append text (utf8 ": a hole function with type parameters")))))
+           (SigNo (String.append text ": a hole function with type parameters"))))
           ((some (ESig _ k ps rt))
            (if (= k 0) (SigOk id ps rt)
-           (SigNo (append text (utf8 ": a hole function with type parameters")))))
-          (_ (SigNo (append text (utf8 ": not a function"))))))))))
-(type Holes (HolesOk (IntMap Hole) (List (Prod Int Name))) (HolesNo (List Int)))
+           (SigNo (String.append text ": a hole function with type parameters"))))
+          (_ (SigNo (String.append text ": not a function")))))))))
+(type Holes (HolesOk (IntMap Hole) (List (Prod Int Name))) (HolesNo String))
 (fn holes_of
-  ((lk Linked) (p Prog) (texts (List (List Int))) (hs (IntMap Hole)) (acc (List (Prod Int Name))))
+  ((lk Linked) (p Prog) (texts (List String)) (hs (IntMap Hole)) (acc (List (Prod Int Name))))
   Holes
   (measure (struct texts))
   (match texts
@@ -305,8 +299,8 @@
           (im_insert hs id (Hole.Hole ps rt none (HCtx.HCtx id (List.length ps) nil nil 0 0)))
           (cons (Prod.mk id (fn_name lk id)) acc)))))))
 ;; the told functions' indices: each a function the program does not define
-(type Tells (TellsOk (List Int)) (TellsNo (List Int)))
-(fn tells_of ((lk Linked) (p Prog) (texts (List (List Int))) (acc (List Int))) Tells
+(type Tells (TellsOk (List Int)) (TellsNo String))
+(fn tells_of ((lk Linked) (p Prog) (texts (List String)) (acc (List Int))) Tells
   (measure (struct texts))
   (match texts
     (nil (TellsOk (rev acc)))
@@ -528,8 +522,8 @@
   (match ps
     (nil 0)
     ((cons p r) (+ (pat_count p) (pat_count_all r)))))
-(type Vocs (VocsOk (List Voc)) (VocsNo (List Int)))
-(fn vocs_of ((lk Linked) (p Prog) (texts (List (List Int))) (acc (List Voc))) Vocs
+(type Vocs (VocsOk (List Voc)) (VocsNo String))
+(fn vocs_of ((lk Linked) (p Prog) (texts (List String)) (acc (List Voc))) Vocs
   (measure (struct texts))
   (match texts
     (nil (VocsOk (rev acc)))
@@ -553,28 +547,28 @@
   (answers (List Answer)))
 ;; a search held at a told function's call: what the result is made of, and the search
 (type Paused (Paused Load Ask Problem (List Place1) Held Round))
-(type FindRes (FindNo (List Int)) (FindOk Result) (FindAsks Name (List Val) Paused))
+(type FindRes (FindNo String) (FindOk Result) (FindAsks Name (List Val) Paused))
 (fn find_in ((g Ground) (a Ask)) FindRes
   (match g
     ((Ground p lk th l)
      (match (sig_of lk p (Ask.goal a) false)
-       ((SigNo m) (FindNo (append (utf8 "--goal ") m)))
+       ((SigNo m) (FindNo (String.append "--goal " m)))
        ((SigOk gid gps _)
         (if (bool_not (no_type_params gps))
-          (FindNo (utf8 "--goal: a parameter's type names a type parameter"))
+          (FindNo "--goal: a parameter's type names a type parameter")
           (match (holes_of lk p (Ask.holes a) IMEmpty nil)
-            ((HolesNo m) (FindNo (append (utf8 "--hole ") m)))
+            ((HolesNo m) (FindNo (String.append "--hole " m)))
             ((HolesOk hs0 named0)
              (match
                (placed_holes lk p th (reach_fns lk (list gid) nil)
                  (Placed.PlacedOk hs0 (rev named0) nil))
-               ((Placed.PlacedNo m) (FindNo (utf8 (String.append "hole " m))))
+               ((Placed.PlacedNo m) (FindNo (String.append "hole " m)))
                ((Placed.PlacedOk hs named places)
                 (match (vocs_of lk p (Ask.uses a) nil)
-                  ((VocsNo m) (FindNo (append (utf8 "--use ") m)))
+                  ((VocsNo m) (FindNo (String.append "--use " m)))
                   ((VocsOk voc)
-                   (match (tells_of lk p (utf8_all (Ask.tells a)) nil)
-                     ((TellsNo m) (FindNo (append (utf8 "a told function: ") m)))
+                   (match (tells_of lk p (Ask.tells a) nil)
+                     ((TellsNo m) (FindNo (String.append "a told function: " m)))
                      ((TellsOk told)
                       (match p
                         ((Prog.Prog ds)
@@ -596,13 +590,11 @@
                                 nil)))
                            (if (bool_and (Ask.spec a) (= (List.length tests) 0))
                              (FindNo
-                               (utf8
-                                 "--spec: no test: no tuple of values of the parameter types under --test-size"))
+                               "--spec: no test: no tuple of values of the parameter types under --test-size")
                              (match (given_of lk pb0 gps (Ask.given a))
                                (none
                                  (FindNo
-                                   (utf8
-                                     "a given value: more values than the goal has parameters, or one that is not of its parameter's type")))
+                                   "a given value: more values than the goal has parameters, or one that is not of its parameter's type"))
                                ((some pb1)
                                 (let ((pb (problem_tests pb1 tests)))
                                   (found_of l a pb places
@@ -830,7 +822,7 @@
        (append (utf8 "  ARG ")
          (append (show_nat i)
            (append (utf8 " ")
-             (append (show_etype ty)
+             (append (utf8 (show_etype ty))
                (append (utf8 " = ")
                  (match v
                    ((some x) (show_sexpr (value_source x)))
@@ -976,11 +968,13 @@
                     (match (parts_of (Loaded.file m))
                       ((some ps) ps)
                       (none nil))))))
-             (match (read_file src w)
-               ((Prod.mk none w1) (Prod.mk (not_written o (append (utf8 "cannot read ") src)) w1))
+             (match (read_file_at src w)
+               ((Prod.mk none w1)
+                (Prod.mk (not_written o (utf8 (String.append "cannot read " src))) w1))
                ((Prod.mk (some bs) w1)
                 (match (fn_form bs short)
-                  (none (Prod.mk (not_written o (append (utf8 "no fn of this name in ") src)) w1))
+                  (none
+                    (Prod.mk (not_written o (utf8 (String.append "no fn of this name in " src))) w1))
                   ((some form)
                    (let
                      ((fl
@@ -988,7 +982,8 @@
                           (measure_clause (Answer.measures an) o))))
                      (match (fill_form form fl)
                        ((FitOk _)
-                        (put_fill (append (drop_shard_suffix src) (utf8 ".auto.shard")) o fl w1))
+                        (put_fill (utf8 (String.append (drop_shard_suffix src) ".auto.shard")) o fl
+                          w1))
                        (_
                          (Prod.mk
                            (not_written o
@@ -1015,9 +1010,9 @@
        (_ none))))
     ((cons _ r) (owner_pairs r o acc))))
 (fn unnamed_hole ((a Symbol)) Bool
-  (let ((cs (chars_of_sym a)))
-    (bool_and (int_list_eq (List.take 5 cs) (utf8 "hole_"))
-      (bool_and (< 5 (List.length cs)) (all_digits (List.drop 5 cs))))))
+  (let ((cs (sym_str a)))
+    (bool_and (int_list_eq (List.take 5 (utf8 cs)) (utf8 "hole_"))
+      (bool_and (< 5 (String.utf8ByteSize cs)) (all_digits (List.drop 5 (utf8 cs)))))))
 (fn measure_clause ((ms (List (Prod Name Name))) (o Name)) (Option SExpr)
   (measure (struct ms))
   (match ms

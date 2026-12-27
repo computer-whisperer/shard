@@ -18,50 +18,49 @@
 (use kernel.host)
 (use kernel.util)
 (use kernel.host.World)
+(use std.string)
 
 (fn usage ((w World)) World
   (exit 2
-    (write_line
-      (utf8 "usage: initindex.shard EXPORT INDEX [ORACLE] | --verify EXPORT INDEX [ORACLE]")
-      w)))
+    (print_line "usage: initindex.shard EXPORT INDEX [ORACLE] | --verify EXPORT INDEX [ORACLE]" w)))
 
-(fn build ((export (List Int)) (index (List Int)) (oracle (List Int)) (w World)) World
+(fn build ((export String) (index String) (oracle (List Int)) (w World)) World
   (match (ix_build export oracle w)
     ((Prod.mk (IxBad msg) w1) (exit 1 (write_line (append (utf8 "index: ") msg) w1)))
     ((Prod.mk (IxTables bytes records names decls) w1)
-     (match (write_file index bytes w1)
+     (match (write_file_at index bytes w1)
        ((Prod.mk true w2)
-        (write_line
-          (append (utf8 "index: ")
-            (append (show_nat records)
-              (append (utf8 " records, ")
-                (append (show_nat names)
-                  (append (utf8 " names, ")
-                    (append (show_nat decls) (append (utf8 " name ids; ") index)))))))
+        (print_line
+          (String.append "index: "
+            (String.append (String.ofInt records)
+              (String.append " records, "
+                (String.append (String.ofInt names)
+                  (String.append " names, "
+                    (String.append (String.ofInt decls) (String.append " name ids; " index)))))))
           w2))
-       ((Prod.mk false w2) (exit 1 (write_line (append (utf8 "index: cannot write ") index) w2)))))))
+       ((Prod.mk false w2) (exit 1 (print_line (String.append "index: cannot write " index) w2)))))))
 
-(fn verify ((export (List Int)) (index (List Int)) (oracle (List Int)) (w World)) World
+(fn verify ((export String) (index String) (oracle (List Int)) (w World)) World
   (match (ix_verify export index oracle w)
     ((Prod.mk (some msg) w1) (exit 1 (write_line (append (utf8 "index: FAIL: ") msg) w1)))
     ((Prod.mk none w1)
-     (write_line
-       (utf8
-         "index: verified: every record at its row, every theorem's closure the oracle's, every name at its ordinal and by its id, the name table sorted")
+     (print_line
+       "index: verified: every record at its row, every theorem's closure the oracle's, every name at its ordinal and by its id, the name table sorted"
        w1))))
 
 (fn main ((w World)) World
-  (match (get_args w)
-    ((Prod.mk args w1)
+  (match (args_text w)
+    ((Prod.mk none w1) (exit 2 (print_line "initindex: an argument is not UTF-8" w1)))
+    ((Prod.mk (some args) w1)
      (match args
        ((cons a (cons b r))
-        (if (int_list_eq a (utf8 "--verify"))
+        (if (= a "--verify")
           (match r
             ((cons c nil) (verify b c nil w1))
-            ((cons c (cons o nil)) (verify b c o w1))
+            ((cons c (cons o nil)) (verify b c (utf8 o) w1))
             (_ (usage w1)))
           (match r
             (nil (build a b nil w1))
-            ((cons o nil) (build a b o w1))
+            ((cons o nil) (build a b (utf8 o) w1))
             (_ (usage w1)))))
        (_ (usage w1))))))

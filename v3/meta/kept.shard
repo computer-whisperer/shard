@@ -32,25 +32,24 @@
 (use kernel.sym)
 (use kernel.util)
 (use ast.sexpr)
-(use kernel.name.Name)
 (use std.string)
 
 (fn kc_version () Int 1)
 ;; a file a reading asked the host for: its path from the root, and its bytes — none: there
 ;; was no such file
-(type KcFile (KcFile (List Int) (Option (List Int))))
+(type KcFile (KcFile String (Option (List Int))))
 ;; a module a check read: its name, its file, its hash
-(type KcMod (KcMod Name (List Int) Int))
+(type KcMod (KcMod Name String Int))
 ;; the record: the directory, the export's records and bytes, the instance budget, the modules,
 ;; the order of the check's declarations (kc_order), the files in the order they were first
 ;; read, the check's records oldest first — each the count it adds to and its line
-(record KcRec (dir (List Int)) (records Int) (bytes Int) (budget Int) (mods (List KcMod))
+(record KcRec (dir String) (records Int) (bytes Int) (budget Int) (mods (List KcMod))
   (order (List Int))
   (files (List KcFile))
   (recs (List (Prod Int (List Int)))))
 ;; a record made: a `make` is written in the file that declares the record
 (fn kc_rec
-  ((dir (List Int))
+  ((dir String)
    (records Int)
    (bytes Int)
    (budget Int)
@@ -65,13 +64,13 @@
 ;; where a load reads its tree's files: the host; the host, each read noted (newest first) —
 ;; a check that may be kept —; the files of a record, and the paths asked for that it does
 ;; not hold
-(type KcSrc (KcHost) (KcLog (List KcFile)) (KcHeld (List KcFile) (List (List Int))))
+(type KcSrc (KcHost) (KcLog (List KcFile)) (KcHeld (List KcFile) (List String)))
 
-(fn kc_find ((fs (List KcFile)) (p (List Int))) (Option (Option (List Int)))
+(fn kc_find ((fs (List KcFile)) (p String)) (Option (Option (List Int)))
   (measure (struct fs))
   (match fs
     (nil none)
-    ((cons (KcFile q b) r) (if (int_list_eq p q) (some b) (kc_find r p)))))
+    ((cons (KcFile q b) r) (if (= p q) (some b) (kc_find r p)))))
 (fn kc_bytes_eq ((a (Option (List Int))) (b (Option (List Int)))) Bool
   (match a
     (none
@@ -84,7 +83,7 @@
        ((some y) (int_list_eq x y))))))
 ;; a check's reads, oldest first, each path once; or the path that was read twice with two
 ;; answers: a file that changed while it was checked
-(type KcOnce (KcOnce (List KcFile)) (KcTwice (List Int)))
+(type KcOnce (KcOnce (List KcFile)) (KcTwice String))
 (fn kc_once ((rs (List KcFile)) (acc (List KcFile))) KcOnce
   (measure (struct rs))
   (match rs
@@ -120,38 +119,39 @@
   (rev
     (kc_recs_onto (KcRec.recs k)
       (kc_files_onto (KcRec.files k)
-        (cons (append (utf8 "order") (utf8 (kc_numbers (KcRec.order k))))
-          (kc_mods_onto (KcRec.mods k)
-            (list (append (utf8 "budget ") (show_nat (KcRec.budget k)))
-              (append (utf8 "export ")
-                (utf8
+        (utf8_all
+          (cons (String.append "order" (kc_numbers (KcRec.order k)))
+            (kc_mods_onto (KcRec.mods k)
+              (list (String.append "budget " (String.ofInt (KcRec.budget k)))
+                (String.append "export "
                   (String.append (String.ofInt (KcRec.records k))
-                    (String.append " " (String.ofInt (KcRec.bytes k))))))
-              (append (utf8 "dir ") (KcRec.dir k))
-              (append (utf8 "shard-kept ") (show_nat (kc_version))))))))))
+                    (String.append " " (String.ofInt (KcRec.bytes k)))))
+                (String.append "dir " (KcRec.dir k))
+                (String.append "shard-kept " (String.ofInt (kc_version)))))))))))
 ;; numbers, a space before each
 (fn kc_numbers ((ns (List Int))) String
   (measure (struct ns))
   (match ns
     (nil "")
     ((cons x r) (String.append " " (String.append (String.ofInt x) (kc_numbers r))))))
-(fn kc_mods_onto ((ms (List KcMod)) (acc (List (List Int)))) (List (List Int))
+(fn kc_mods_onto ((ms (List KcMod)) (acc (List String))) (List String)
   (measure (struct ms))
   (match ms
     (nil acc)
     ((cons (KcMod n file h) r)
      (kc_mods_onto r
        (cons
-         (append (utf8 "module ")
-           (append (show_nat h) (cons 32 (append (show_name n) (cons 32 file)))))
+         (String.append "module "
+           (String.append (String.ofInt h)
+             (String.append " " (String.append (sym_str (name_sym n)) (String.append " " file)))))
          acc)))))
 (fn kc_files_onto ((fs (List KcFile)) (acc (List (List Int)))) (List (List Int))
   (measure (struct fs))
   (match fs
     (nil acc)
-    ((cons (KcFile p none) r) (kc_files_onto r (cons (append (utf8 "absent ") p) acc)))
+    ((cons (KcFile p none) r) (kc_files_onto r (cons (append (utf8 "absent ") (utf8 p)) acc)))
     ((cons (KcFile p (some bs)) r)
-     (kc_files_onto r (kc_file_onto bs nil (cons (append (utf8 "file ") p) acc))))))
+     (kc_files_onto r (kc_file_onto bs nil (cons (append (utf8 "file ") (utf8 p)) acc))))))
 ;; a file's bytes as lines onto `acc`: `|` before each line that ends in a line break, `\`
 ;; before what follows the last one
 (fn kc_file_onto ((bs (List Int)) (cur (List Int)) (acc (List (List Int)))) (List (List Int))
@@ -176,7 +176,7 @@
   (measure (struct fs))
   (match fs
     (nil true)
-    ((cons (KcFile p _) r) (if (mem_int 10 p) false (kc_paths_plain r)))))
+    ((cons (KcFile p _) r) (if (mem_int 10 (utf8 p)) false (kc_paths_plain r)))))
 (fn kc_recs_plain ((rs (List (Prod Int (List Int))))) Bool
   (measure (struct rs))
   (match rs
@@ -188,14 +188,14 @@
 ;; being read — its path, and its bytes so far, newest first —; how many lines were read and
 ;; their sum; and where the reading stands — `head`: the first line is to come; `body`;
 ;; `done`: the end line held; `bad`: the text is no record
-(record KcSt (k KcRec) (path (Option (List Int))) (text (List Int)) (n Int) (sum Int) (at Symbol))
+(record KcSt (k KcRec) (path (Option String)) (text (List Int)) (n Int) (sum Int) (at Symbol))
 (fn kc_parse ((bs (List Int))) (Option KcRec)
   (let
     ((st
        (kc_all (kc_split bs nil nil)
          (make KcSt
            (k
-             (make KcRec (dir nil) (records 0) (bytes 0) (budget 0) (mods nil) (order nil)
+             (make KcRec (dir "") (records 0) (bytes 0) (budget 0) (mods nil) (order nil)
                (files nil)
                (recs nil)))
            (path none)
@@ -287,11 +287,17 @@
            (none (kc_bad st))))
         (none
           (match (starts_with_lit (utf8 "file ") line)
-            ((some p) (with KcSt st (path (some p)) (text nil)))
+            ((some bs)
+             (match (text_of_utf8? bs)
+               ((some p) (with KcSt st (path (some p)) (text nil)))
+               (none (kc_bad st))))
             (none
               (match (starts_with_lit (utf8 "absent ") line)
-                ((some p)
-                 (with KcSt st (k (with KcRec k (files (cons (KcFile p none) (KcRec.files k)))))))
+                ((some bs)
+                 (match (text_of_utf8? bs)
+                   ((some p)
+                    (with KcSt st (k (with KcRec k (files (cons (KcFile p none) (KcRec.files k)))))))
+                   (none (kc_bad st))))
                 (none
                   (match (starts_with_lit (utf8 "module ") line)
                     ((some rest) (kc_module st rest))
@@ -303,7 +309,10 @@
                            (none (kc_bad st))))
                         (none
                           (match (starts_with_lit (utf8 "dir ") line)
-                            ((some d) (with KcSt st (k (with KcRec k (dir d)))))
+                            ((some bs)
+                             (match (text_of_utf8? bs)
+                               ((some d) (with KcSt st (k (with KcRec k (dir d)))))
+                               (none (kc_bad st))))
                             (none
                               (match (starts_with_lit (utf8 "export ") line)
                                 ((some rest)
@@ -337,14 +346,17 @@
   (match (kc_word rest nil)
     ((some (Prod.mk h r1))
      (match (kc_word r1 nil)
-       ((some (Prod.mk nm file))
-        (match (name_of_bytes nm nil Anon)
+       ((some (Prod.mk nm fbs))
+        (match (name_of_bytes nm)
           ((some n)
-           (if (kc_number h)
-             (let ((k (KcSt.k st)))
-               (with KcSt st
-                 (k (with KcRec k (mods (cons (KcMod n file (digits_val h 0)) (KcRec.mods k)))))))
-             (kc_bad st)))
+           (match (text_of_utf8? fbs)
+             ((some file)
+              (if (kc_number h)
+                (let ((k (KcSt.k st)))
+                  (with KcSt st
+                    (k (with KcRec k (mods (cons (KcMod n file (digits_val h 0)) (KcRec.mods k)))))))
+                (kc_bad st)))
+             (none (kc_bad st))))
           (none (kc_bad st))))
        (none (kc_bad st))))
     (none (kc_bad st))))

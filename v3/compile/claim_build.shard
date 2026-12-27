@@ -111,6 +111,7 @@
 (use compile.walk.TwOut)
 (use compile.walk.TwSp)
 (use compile.walk.TwWhy)
+(use std.string)
 
 ;; ---- what a project hands the build -------------------------------------------------------------------
 ;; the rules of each form; the kit; the keeps; the source functions; what the start hands over
@@ -137,10 +138,10 @@
        (none (utf8 "<a tree with no text>"))))
     ((Refused x _)
      (append (utf8 "<") (append (chars_of_sym x) (append (utf8 "> ") (show_expr (resolved st t))))))))
-(fn cb_syms ((xs (List Symbol))) (List Int)
+(fn cb_syms ((xs (List Symbol))) String
   (match xs
-    (nil nil)
-    ((cons x r) (append (chars_of_sym x) (cons 32 (cb_syms r))))))
+    (nil "")
+    ((cons x r) (String.append (sym_str x) (String.append " " (cb_syms r))))))
 (fn cb_lines ((ls (List (List Int))) (w World)) World
   (match ls
     (nil w)
@@ -173,26 +174,24 @@
          w)))
     ((cons (TwCloses r) rest)
      (cb_whys rest cx
-       (write_line
-         (append (utf8 "    rule ") (append (chars_of_sym r) (utf8 ": its premises close")))
-         w)))
+       (print_line (String.append "    rule " (String.append (sym_str r) ": its premises close")) w)))
     ((cons (TwStuck r st i g) rest)
      (cb_whys rest cx
        (cb_goal st g cx
-         (write_line
-           (append (utf8 "    rule ")
-             (append (chars_of_sym r) (append (utf8 ": its premise ") (show_int i))))
+         (print_line
+           (String.append "    rule "
+             (String.append (sym_str r) (String.append ": its premise " (String.ofInt i))))
            w))))))
 (fn cb_open ((st Proof) (cx TwCx) (o TwOpen) (w World)) World
   (match o
     ((TwOpen g path r i)
      (let
        ((w1 World
-          (write_line
-            (append (utf8 "  OPEN premise ")
-              (append (show_int i)
-                (append (utf8 " of ")
-                  (append (chars_of_sym r) (append (utf8 "  after: ") (cb_syms path))))))
+          (print_line
+            (String.append "  OPEN premise "
+              (String.append (String.ofInt i)
+                (String.append " of "
+                  (String.append (sym_str r) (String.append "  after: " (cb_syms path))))))
             w)))
        (if (< i 0)
          (match (goal_open st g)
@@ -256,12 +255,13 @@
      (cb_splits r))))
     ((cons _ r) (cb_splits r))))
 ;; `md`: the module being built, whose theorems the names after `uses` are
-(fn cb_named ((md (List Int)) (xs (List SExpr))) (List Symbol)
+(fn cb_named ((md String) (xs (List SExpr))) (List Symbol)
   (match xs
     (nil nil)
-    ((cons (SSym x) r) (cons (sym_of_chars (append md (cons 46 (chars_of_sym x)))) (cb_named md r)))
+    ((cons (SSym x) r)
+     (cons (sym (String.append md (String.append "." (sym_str x)))) (cb_named md r)))
     ((cons _ r) (cb_named md r))))
-(fn cb_uses ((md (List Int)) (hs (List SExpr))) (List Symbol)
+(fn cb_uses ((md String) (hs (List SExpr))) (List Symbol)
   (match hs
     (nil nil)
     ((cons (SList (cons (SSym k) xs)) r)
@@ -308,10 +308,9 @@
     (nil w)
     ((cons (Prod.mk x false) r)
      (cb_open_said r
-       (write_line
-         (append (utf8 "  open: ")
-           (append (chars_of_sym x)
-             (utf8 " is not a function the claim's file reads; nothing opened")))
+       (print_line
+         (String.append "  open: "
+           (String.append (sym_str x) " is not a function the claim's file reads; nothing opened"))
          w)))
     ((cons _ r) (cb_open_said r w))))
 (fn cb_kit_open ((kit CbKit) (more (List Symbol))) CbKit
@@ -381,18 +380,18 @@
   (match step
     ((CbStops) (theorem_pending s m p (sym "no_fact_made") w))
     (_ (theorem_leave s m p w))))
-(fn cb_left_says ((step CbStep)) (List Int)
+(fn cb_left_says ((step CbStep)) String
   (match step
-    ((CbStops) (utf8 ": NO FACT MADE, the build goes on"))
-    (_ (utf8 ": LEFT OPEN"))))
+    ((CbStops) ": NO FACT MADE, the build goes on")
+    (_ ": LEFT OPEN")))
 
 ;; ---- the records of what was read ---------------------------------------------------------------------
 ;; names with commas between them
-(fn cb_names ((ns (List Name))) (List Int)
+(fn cb_names ((ns (List Name))) String
   (match ns
-    (nil nil)
-    ((cons n nil) (show_name n))
-    ((cons n r) (append (show_name n) (cons 44 (cb_names r))))))
+    (nil "")
+    ((cons n nil) (sym_str (name_sym n)))
+    ((cons n r) (String.append (sym_str (name_sym n)) (String.append "," (cb_names r))))))
 ;; K's record of each theorem of the module `mine`, and every record that is not an accept
 (fn cb_recs ((mine Name) (rs (List Rec)) (w World)) World
   (match rs
@@ -400,20 +399,25 @@
     ((cons (RAccept k md _ ax ps _) r)
      (cb_recs mine r
        (if (name_eq md mine)
-         (write_line
-           (append (utf8 "K: ACCEPT ")
-             (append (show_name k)
-               (append (utf8 " axioms=")
-                 (append (cb_names ax) (append (utf8 " params=") (cb_names ps))))))
+         (print_line
+           (String.append "K: ACCEPT "
+             (String.append (sym_str (name_sym k))
+               (String.append " axioms="
+                 (String.append (cb_names ax) (String.append " params=" (cb_names ps))))))
            w)
          w)))
     ((cons (RRefuse k why) r)
      (cb_recs mine r
-       (write_line (append (utf8 "K: REFUSE ") (append (show_name k) (cons 32 (chars_of_sym why))))
+       (print_line
+         (String.append "K: REFUSE "
+           (String.append (sym_str (name_sym k)) (String.append " " (sym_str why))))
          w)))
     ((cons (RPending k why) r)
      (cb_recs mine r
-       (write_line (append (utf8 "PENDING ") (append (show_name k) (cons 32 (chars_of_sym why)))) w)))
+       (print_line
+         (String.append "PENDING "
+           (String.append (sym_str (name_sym k)) (String.append " " (sym_str why))))
+         w)))
     ((cons (RReadErr _ e msg) r)
      (cb_recs mine r
        (write_line
@@ -497,16 +501,19 @@
     (nil none)
     ((cons (Auto _ k steps) r) (if (cb_req_eq k key) (some steps) (cb_kept_find r key)))))
 ;; the kept file of a claim's file, and of a view's directory
-(fn cb_kept_path ((file (List Int))) (List Int)
-  (match (cb_drop (rev (utf8 ".shard")) (rev file))
-    ((some body) (append (rev body) (utf8 ".kept.auto.shard")))
-    (none (append file (utf8 ".kept.auto.shard")))))
-(fn cb_last_part ((xs (List Int)) (acc (List Int))) (List Int)
-  (match xs
-    (nil (rev acc))
-    ((cons x r) (if (= x 47) (cb_last_part r nil) (cb_last_part r (cons x acc))))))
-(fn cb_kept_dir_path ((dir (List Int))) (List Int)
-  (append dir (cons 47 (append (cb_last_part dir nil) (utf8 ".kept.auto.shard")))))
+(fn cb_kept_path ((file String)) String
+  (match (String.dropSuffix? file ".shard")
+    ((some body) (String.append body ".kept.auto.shard"))
+    (none (String.append file ".kept.auto.shard"))))
+;; a path's last component
+(fn cb_last_part ((parts (List String))) String
+  (match parts
+    (nil "")
+    ((cons p nil) p)
+    ((cons _ r) (cb_last_part r))))
+(fn cb_kept_dir_path ((dir String)) String
+  (String.append dir
+    (String.append "/" (String.append (cb_last_part (String.splitOn dir "/")) ".kept.auto.shard"))))
 ;; the entries a kept file holds: none where there is no file, and none — said — where it does
 ;; not read. A run that finds reads none
 (fn cb_kept_read ((mode CbMode) (path (List Int)) (w World)) (Prod CbKept World)
@@ -601,15 +608,15 @@
 ;; the entries a run recorded for the module `mine`: each script `theorem_by` ran to a term K
 ;; accepted (the record `PROVED`: the name the entry bears, the question's key, the script) —
 ;; a claim's among the session's records, a directory's among those of its check's fork
-(fn cb_kept_of ((mine (List Int)) (rs (List Rec))) (List Auto)
+(fn cb_kept_of ((mine String) (rs (List Rec))) (List Auto)
   (match rs
     (nil nil)
     ((cons (RProved k en _ key steps) r)
-     (match (cb_drop (append mine (utf8 ".")) (show_name k))
+     (match (String.dropPrefix? (sym_str (name_sym k)) (String.append mine "."))
        ((some _) (cons (Auto en key steps) (cb_kept_of mine r)))
        (none (cb_kept_of mine r))))
     ((cons (RImplRec (RProved k en _ key steps)) r)
-     (match (cb_drop (append mine (utf8 ".")) (show_name k))
+     (match (String.dropPrefix? (sym_str (name_sym k)) (String.append mine "."))
        ((some _) (cons (Auto en key steps) (cb_kept_of mine r)))
        (none (cb_kept_of mine r))))
     ((cons _ r) (cb_kept_of mine r))))
@@ -628,7 +635,7 @@
       (_ text))))
 ;; the kept file written whole, where the run fills this module: false where it was to be
 ;; written and was not
-(fn cb_kept_write ((kp CbKept) (path (List Int)) (mine (List Int)) (rs (List Rec)) (w World))
+(fn cb_kept_write ((kp CbKept) (path (List Int)) (mine String) (rs (List Rec)) (w World))
   (Prod Bool World)
   (if (bool_not (cb_is_fill (cb_kept_mode kp))) (Prod.mk true w)
   (match (sidecar_text (Side (cb_kept_of mine rs) nil))
@@ -645,10 +652,11 @@
             (write_line
               (append (utf8 "kept: ")
                 (append path
-                  (append (utf8 ": ")
-                    (append (show_int (List.length (cb_kept_of mine rs)))
-                      (append (utf8 " proofs, ")
-                        (append (show_int (List.length (cb_kept_head text0))) (utf8 " bytes")))))))
+                  (utf8
+                    (String.append ": "
+                      (String.append (String.ofNat (List.length (cb_kept_of mine rs)))
+                        (String.append " proofs, "
+                          (String.append (String.ofNat (List.length (cb_kept_head text0))) " bytes")))))))
               w1))
           (Prod.mk false (write_line (append (utf8 "KEPT PROOFS NOT WRITTEN: ") path) w1)))))))))
 
@@ -673,7 +681,7 @@
 (fn cb_found
   ((kit CbKit)
    (made (List Symbol))
-   (md (List Int))
+   (md String)
    (s Session)
    (m Module)
    (p Proving)
@@ -687,7 +695,7 @@
        (write_line
          (append (utf8 "question ")
            (append (show_int n)
-             (append (cb_left_says (cb_step (proving_hints p)))
+             (append (utf8 (cb_left_says (cb_step (proving_hints p))))
                (append (utf8 " — no search: ") msg))))
          w)))
     ((Done hunt)
@@ -711,16 +719,16 @@
          ((TwOut st nil ns)
           (cb_settle keep s m p st
             (cb_notes ns
-              (write_line
-                (append (utf8 "question ") (append (show_int n) (utf8 ": filled by the walk")))
+              (print_line
+                (String.append "question " (String.append (String.ofInt n) ": filled by the walk"))
                 (cb_open_said (cb_open_hint (proving_state p) (proving_goal p) (proving_hints p)) w)))))
          ((TwOut st os ns)
           (cb_left s m p (cb_step (proving_hints p))
             (cb_notes ns
               (cb_opens st cx os
-                (write_line
-                  (append (utf8 "question ")
-                    (append (show_int n) (cb_left_says (cb_step (proving_hints p)))))
+                (print_line
+                  (String.append "question "
+                    (String.append (String.ofInt n) (cb_left_says (cb_step (proving_hints p)))))
                   (cb_open_said (cb_open_hint (proving_state p) (proving_goal p) (proving_hints p))
                     w)))))))))))
 ;; what a walk filled, answered: sent to K as it is; or, kept, its text run on the goal — the
@@ -737,7 +745,7 @@
          w)))
     ((Done tree)
      (match (theorem_by s m p (list (SList (list (SSym (sym "exact")) tree))) w)
-       ((Prod.mk (Done r1) w1) (Prod.mk r1 (write_line (utf8 "  kept") w1)))
+       ((Prod.mk (Done r1) w1) (Prod.mk r1 (print_line "  kept" w1)))
        ((Prod.mk (Refused x why) w1)
         (theorem_pending s m p (sym "found_not_kept")
           (write_line
@@ -745,8 +753,8 @@
               (append (chars_of_sym x) (cons 32 (cb_take why 400))))
             w1))))))))
 (fn cb_replayed ((n Int) (w World)) World
-  (write_line
-    (append (utf8 "question ") (append (show_int n) (utf8 ": replayed from its kept proof")))
+  (print_line
+    (String.append "question " (String.append (String.ofInt n) ": replayed from its kept proof"))
     w))
 ;; THE RE-KEY, of a run asked to fill: the steps of the first entry kept for the question's
 ;; STATEMENT — the key's first part — whatever the rest of its key
@@ -760,9 +768,9 @@
     ((cons (Auto _ k steps) r)
      (if (= (cb_req_stmt k) (cb_req_stmt key)) (some steps) (cb_kept_stmt r key)))))
 (fn cb_rekeyed ((n Int) (w World)) World
-  (write_line
-    (append (utf8 "question ")
-      (append (show_int n) (utf8 ": its kept proof stands under the present key")))
+  (print_line
+    (String.append "question "
+      (String.append (String.ofInt n) ": its kept proof stands under the present key"))
     w))
 ;; a question no kept entry has the key of, in a run asked to fill: the entry `held` for its
 ;; statement is run on the goal, and where it closes it the theorem is recorded with the
@@ -771,7 +779,7 @@
 (fn cb_rekey
   ((kit CbKit)
    (made (List Symbol))
-   (md (List Int))
+   (md String)
    (s Session)
    (m Module)
    (p Proving)
@@ -789,7 +797,7 @@
 (fn cb_respond
   ((kit CbKit)
    (made (List Symbol))
-   (md (List Int))
+   (md String)
    (s Session)
    (m Module)
    (p Proving)
@@ -806,11 +814,10 @@
          (match (cb_kept_find kept (proving_key p))
            (none
              (theorem_pending s m p (sym "kept_missing")
-               (write_line
-                 (append (utf8 "question ")
-                   (append (show_int n)
-                     (utf8
-                       ": NO KEPT PROOF of this statement — left pending; a run asked to fill (--fill) finds and keeps one")))
+               (print_line
+                 (String.append "question "
+                   (String.append (String.ofInt n)
+                     ": NO KEPT PROOF of this statement — left pending; a run asked to fill (--fill) finds and keeps one"))
                  w)))
            ((some steps)
             (match (theorem_by s m p steps w)
@@ -833,7 +840,7 @@
 (fn cb_drive
   ((kit CbKit)
    (made (List Symbol))
-   (md (List Int))
+   (md String)
    (r (Added Session Module Proving))
    (turns (List SExpr))
    (kp CbKept)
@@ -861,34 +868,30 @@
      (match xs
        (nil none)
        ((cons x t) (if (= p x) (cb_drop r t) none))))))
-(fn cb_dots ((xs (List Int))) (List Int)
-  (match xs
-    (nil nil)
-    ((cons x r) (cons (if (= x 47) 46 x) (cb_dots r)))))
-(fn cb_module ((root (List Int)) (file (List Int))) (Option (List Int))
-  (match (cb_drop (append root (utf8 "/")) file)
+(fn cb_module ((root String) (file String)) (Option String)
+  (match (String.dropPrefix? file (String.append root "/"))
     (none none)
     ((some rel)
-     (match (cb_drop (rev (utf8 ".shard")) (rev rel))
+     (match (String.dropSuffix? rel ".shard")
        (none none)
-       ((some body) (some (cb_dots (rev body))))))))
+       ((some body) (some (String.replace body "/" ".")))))))
 ;; the module closed and its records printed: the session after and the records, where nothing
 ;; failed. `rs0`: the records of what was read before the last `add`
 (fn cb_built
-  ((md (List Int))
+  ((md String)
    (kp CbKept)
    (file (List Int))
    (rs0 (List Rec))
    (rw (Prod (Added Session Module Proving) World)))
   (Prod (Option (Prod Session (List Rec))) World)
   (match rw
-    ((Prod.mk (Wants _ _ _) w) (Prod.mk none (write_line (utf8 "a question is still open") w)))
-    ((Prod.mk (Needs _ _ _ _) w) (Prod.mk none (write_line (utf8 "an import is still open") w)))
+    ((Prod.mk (Wants _ _ _) w) (Prod.mk none (print_line "a question is still open" w)))
+    ((Prod.mk (Needs _ _ _ _) w) (Prod.mk none (print_line "an import is still open" w)))
     ((Prod.mk (Added s m rs1) w) (cb_closed md kp file s m (append rs0 rs1) w))))
 ;; `kp`, `file`: where the run fills this module, its kept file — `file` — is written of what the run
 ;; recorded — before the verdict, so that what was found is kept where a later question failed
 (fn cb_closed
-  ((md (List Int)) (kp CbKept) (file (List Int)) (s Session) (m Module) (rs (List Rec)) (w World))
+  ((md String) (kp CbKept) (file (List Int)) (s Session) (m Module) (rs (List Rec)) (w World))
   (Prod (Option (Prod Session (List Rec))) World)
   (match (cb_kept_write kp file md rs w)
     ((Prod.mk wrote w0)
@@ -898,15 +901,15 @@
           (if (bool_and wrote (bool_and (= (failures s2) 0) (= (cb_bad rs) 0)))
             (some (Prod.mk s2 rs))
             none)
-          (write_line
-            (append (utf8 "module ")
-              (append md
-                (append (utf8 ": closed; failures of the session: ") (show_int (failures s2)))))
-            (cb_recs (tw_name (sym_of_chars md)) rs w0))))
+          (print_line
+            (String.append "module "
+              (String.append md
+                (String.append ": closed; failures of the session: " (String.ofInt (failures s2)))))
+            (cb_recs (tw_name (sym md)) rs w0))))
        ((Refused x why)
         (Prod.mk none
           (write_line (append (utf8 "not closed: ") (append (chars_of_sym x) (cons 32 why)))
-            (cb_recs (tw_name (sym_of_chars md)) rs w0))))))))
+            (cb_recs (tw_name (sym md)) rs w0))))))))
 ;; ---- the facts of the meaning, made ----------------------------------------------------------------------
 ;; A file's forms are read in two parts, cut where its first theorem stands. After the first —
 ;; its imports, so the session holds the meaning — the build states what stop_walk.shard makes
@@ -923,10 +926,10 @@
     (nil (Prod.mk (rev acc) nil))
     ((cons f r) (if (cb_is_theorem f) (Prod.mk (rev acc) forms) (cb_cut r (cons f acc))))))
 ;; the names as theorems of the module being built
-(fn cb_in ((md (List Int)) (xs (List Symbol))) (List Symbol)
+(fn cb_in ((md String) (xs (List Symbol))) (List Symbol)
   (match xs
     (nil nil)
-    ((cons x r) (cons (sym_of_chars (append md (cons 46 (chars_of_sym x)))) (cb_in md r)))))
+    ((cons x r) (cons (sym (String.append md (String.append "." (sym_str x)))) (cb_in md r)))))
 ;; each fact as it is stated, and each function of a World none is stated of
 (fn cb_stated_lines ((forms (List SExpr)) (w World)) World
   (match forms
@@ -939,13 +942,13 @@
              ((some tx) (cb_take tx 600))
              (none (utf8 "<a tree with no text>"))))
          w)))))
-(fn cb_said ((ns (List (List Int))) (w World)) World
+(fn cb_said ((ns (List String)) (w World)) World
   (match ns
     (nil w)
-    ((cons n r) (cb_said r (write_line n w)))))
+    ((cons n r) (cb_said r (print_line n w)))))
 (fn cb_rest
   ((kit CbKit)
-   (md (List Int))
+   (md String)
    (kp CbKept)
    (file (List Int))
    (rest (List SExpr))
@@ -967,23 +970,17 @@
 ;; way the run goes (`mode`), the module's kept proofs (`kfile`) read first and the session told
 ;; what they cite
 (fn cb_build
-  ((kit CbKit)
-   (mode CbMode)
-   (kfile (List Int))
-   (s Session)
-   (md (List Int))
-   (file (List Int))
-   (w World))
+  ((kit CbKit) (mode CbMode) (kfile (List Int)) (s Session) (md String) (file String) (w World))
   (Prod (Option (Prod Session (List Rec))) World)
-  (match (read_file file w)
-    ((Prod.mk none w1) (Prod.mk none (write_line (append (utf8 "not read: ") file) w1)))
+  (match (read_file_at file w)
+    ((Prod.mk none w1) (Prod.mk none (print_line (String.append "not read: " file) w1)))
     ((Prod.mk (some src) w1)
      (match (read_all src)
-       ((RAErr _ _) (Prod.mk none (write_line (append (utf8 "does not parse: ") file) w1)))
+       ((RAErr _ _) (Prod.mk none (print_line (String.append "does not parse: " file) w1)))
        ((RAOk forms)
         (match (cb_kept_read mode kfile w1)
           ((Prod.mk kp wk)
-           (match (module_open (cb_citing s kp) (tw_name (sym_of_chars md)) wk)
+           (match (module_open (cb_citing s kp) (tw_name (sym md)) wk)
              ((Prod.mk (Refused x why) w2)
               (Prod.mk none
                 (write_line (append (utf8 "no module: ") (append (chars_of_sym x) (cons 32 why))) w2)))
@@ -1117,13 +1114,13 @@
 (fn cb_val ((v Val)) CbEv
   (match v
     ((VCtor n (cons l nil))
-     (if (int_list_eq (show_name n) (utf8 "Option.some"))
+     (if (= (sym_str (name_sym n)) "Option.some")
        (match (cb_val_list l 268435456 nil)
          (none (CbEvNot (utf8 "its value is no list of bytes")))
          ((some bs) (CbEvBytes bs)))
        (CbEvNot (utf8 "its value is no option of bytes"))))
     ((VCtor n nil)
-     (if (int_list_eq (show_name n) (utf8 "Option.none")) CbEvNone
+     (if (= (sym_str (name_sym n)) "Option.none") CbEvNone
      (CbEvNot (utf8 "its value is no option of bytes"))))
     (_ (CbEvNot (utf8 "its value is no option of bytes")))))
 (fn cb_ev ((s Session) (f Name)) CbEv
@@ -1132,11 +1129,14 @@
     ((Done EvOut) (CbEvNot (utf8 "the run was out of fuel")))
     ((Done (EvExhausted why g))
      (CbEvNot
-       (append (utf8 "a resource was exhausted: ")
-         (append (chars_of_sym why) (cons 32 (show_name g))))))
+       (utf8
+         (String.append "a resource was exhausted: "
+           (String.append (sym_str why) (String.append " " (sym_str (name_sym g))))))))
     ((Done (EvStuck why g))
      (CbEvNot
-       (append (utf8 "the run was stuck: ") (append (chars_of_sym why) (cons 32 (show_name g))))))
+       (utf8
+         (String.append "the run was stuck: "
+           (String.append (sym_str why) (String.append " " (sym_str (name_sym g))))))))
     ((Refused why text)
      (CbEvNot (append (utf8 "nothing ran: ") (append (chars_of_sym why) (cons 32 text)))))))
 ;; the forms of the module made in memory: the claim imported, the file function's term as a
@@ -1163,20 +1163,20 @@
                      (list (SSym (sym "Init.Option.some"))
                        (SList (cons (SSym (sym "list")) (cb_nums bs)))))))
                (SList (list (SSym (sym "by")) (SSym (sym "rfl"))))))))))))
-(fn cb_put ((s Session) (path (List Int)) (bs (List Int)) (w World)) (Prod (Option Session) World)
-  (match (write_file path bs w)
+(fn cb_put ((s Session) (path String) (bs (List Int)) (w World)) (Prod (Option Session) World)
+  (match (write_file_at path bs w)
     ((Prod.mk ok w1)
-     (if ok (Prod.mk (some s) (write_line (append (utf8 "written: ") path) w1))
-     (Prod.mk none (write_line (append (utf8 "not written: ") path) w1))))))
+     (if ok (Prod.mk (some s) (print_line (String.append "written: " path) w1))
+     (Prod.mk none (print_line (String.append "not written: " path) w1))))))
 (fn cb_file_line ((k Name) (bs (List Int)) (w World)) World
-  (write_line
-    (append (utf8 "file of ")
-      (append (show_name k)
-        (append (utf8 ": ") (append (show_int (List.length bs)) (utf8 " bytes")))))
+  (print_line
+    (String.append "file of "
+      (String.append (sym_str (name_sym k))
+        (String.append ": " (String.append (String.ofNat (List.length bs)) " bytes"))))
     w))
 ;; whose word the bytes are, and the file written or not: `kb` the bytes K read and accepted,
 ;; none where its reduction gave out; `ev` what the evaluator answers
-(fn cb_word ((s Session) (k Name) (kb (Option (List Int))) (ev CbEv) (path (List Int)) (w World))
+(fn cb_word ((s Session) (k Name) (kb (Option (List Int))) (ev CbEv) (path String) (w World))
   (Prod (Option Session) World)
   (match kb
     ((some bs)
@@ -1184,23 +1184,20 @@
        ((CbEvBytes es)
         (if (int_list_eq bs es)
           (cb_put s path bs
-            (write_line
-              (utf8
-                "the bytes are K's: it accepted that the file function answers them; the evaluator's run of the same term gives the same")
+            (print_line
+              "the bytes are K's: it accepted that the file function answers them; the evaluator's run of the same term gives the same"
               w))
           (Prod.mk none
-            (write_line
-              (append
-                (utf8
-                  "K AND THE EVALUATOR DIFFER on what the file function answers — a defect of one of them, and nothing is written: K's ")
-                (append (show_int (List.length bs))
-                  (append (utf8 " bytes, the evaluator's ") (show_int (List.length es)))))
+            (print_line
+              (String.append
+                "K AND THE EVALUATOR DIFFER on what the file function answers — a defect of one of them, and nothing is written: K's "
+                (String.append (String.ofNat (List.length bs))
+                  (String.append " bytes, the evaluator's " (String.ofNat (List.length es)))))
               w))))
        (CbEvNone
          (Prod.mk none
-           (write_line
-             (utf8
-               "K AND THE EVALUATOR DIFFER on what the file function answers — a defect of one of them, and nothing is written: K's bytes, the evaluator's nothing")
+           (print_line
+             "K AND THE EVALUATOR DIFFER on what the file function answers — a defect of one of them, and nothing is written: K's bytes, the evaluator's nothing"
              w)))
        ((CbEvNot why)
         (cb_put s path bs
@@ -1214,15 +1211,13 @@
       (match ev
         ((CbEvBytes es)
          (cb_put s path es
-           (write_line
-             (utf8
-               "the bytes are THE EVALUATOR'S: its run of the file function's term answers them; K's reduction does not reach them, and K was not asked what they are")
+           (print_line
+             "the bytes are THE EVALUATOR'S: its run of the file function's term answers them; K's reduction does not reach them, and K was not asked what they are"
              (cb_file_line k es w))))
         (CbEvNone
           (Prod.mk none
-            (write_line
-              (utf8
-                "no file: by the evaluator's run the file function answers nothing for this code — its check of the assembled file does not pass")
+            (print_line
+              "no file: by the evaluator's run the file function answers nothing for this code — its check of the assembled file does not pass"
               w)))
         ((CbEvNot why)
          (Prod.mk none
@@ -1240,7 +1235,7 @@
    (k Name)
    (src SExpr)
    (kb (Option (List Int)))
-   (path (List Int))
+   (path String)
    (w World))
   (Prod (Option Session) World)
   (let ((wr (List Int) (append md (utf8 "_file"))))
@@ -1251,9 +1246,9 @@
       ((Prod.mk (Done (Prod.mk s1 m)) w1)
        (match (cb_met (add s1 m (cb_file_forms md src kb) w1))
          ((Prod.mk (Wants _ _ _) w2)
-          (Prod.mk none (write_line (utf8 "the file's module asks a question") w2)))
+          (Prod.mk none (print_line "the file's module asks a question" w2)))
          ((Prod.mk (Needs _ _ _ _) w2)
-          (Prod.mk none (write_line (utf8 "the file's module stops at a second import") w2)))
+          (Prod.mk none (print_line "the file's module stops at a second import" w2)))
          ((Prod.mk (Added s2 m2 rs) w2)
           (let ((w3 World (cb_recs (tw_name (sym_of_chars wr)) rs w2)))
             (if
@@ -1286,11 +1281,11 @@
    (k Name)
    (fm FwForm)
    (args (List Expr))
-   (path (List Int))
+   (path String)
    (w World))
   (Prod (Option Session) World)
   (match (cb_file_src st fm args)
-    (none (Prod.mk none (write_line (utf8 "the file's term has no source") w)))
+    (none (Prod.mk none (print_line "the file's term has no source" w)))
     ((some src)
      (match (read_term st src none)
        ((Refused x why)
@@ -1302,9 +1297,8 @@
         (match (cb_answer st1 t)
           (CbNone
             (Prod.mk none
-              (write_line
-                (utf8
-                  "no file: the file function answers nothing for this code — its check of the assembled file does not pass")
+              (print_line
+                "no file: the file function answers nothing for this code — its check of the assembled file does not pass"
                 w)))
           (CbOut (cb_asked s md k src none path w))
           ((CbBytes bs) (cb_asked s md k src (some bs) path (cb_file_line k bs w)))))))))
@@ -1337,9 +1331,9 @@
    (md (List Int))
    (rs (List Rec))
    (links (List Rec))
-   (out (Option (List Int)))
+   (out (Option String))
    (w World))
-  (Prod (Option (Prod Session (Option (List Int)))) World)
+  (Prod (Option (Prod Session (Option String))) World)
   (match out
     (none (Prod.mk (some (Prod.mk s none)) w))
     ((some path)
@@ -1352,14 +1346,14 @@
               ((Prod.mk none w1) (Prod.mk none w1))
               ((Prod.mk (some s1) w1) (Prod.mk (some (Prod.mk s1 none)) w1)))
             (Prod.mk none
-              (write_line
-                (append (utf8 "no file written: ")
-                  (append (show_name k)
-                    (append (utf8 " rests on a parameter, a library's law (")
-                      (append (cb_names (cb_rests k rs))
-                        (utf8 "): a file is written where the link leaves none")))))
+              (print_line
+                (String.append "no file written: "
+                  (String.append (sym_str (name_sym k))
+                    (String.append " rests on a parameter, a library's law ("
+                      (String.append (cb_names (cb_rests k rs))
+                        "): a file is written where the link leaves none"))))
                 w))))
-         (_ (Prod.mk none (write_line (utf8 "more than one theorem of the module states a file") w))))))))
+         (_ (Prod.mk none (print_line "more than one theorem of the module states a file" w))))))))
 
 ;; the files in the order given, each in the session the one before left; `out`: the path a
 ;; file is still to be written to. `mode`: the run's way — the LAST file's; a run that fills
@@ -1368,11 +1362,11 @@
 (fn cb_all
   ((kit CbKit)
    (mode CbMode)
-   (kfile (Option (List Int)))
+   (kfile (Option String))
    (s Session)
-   (root (List Int))
-   (files (List (List Int)))
-   (out (Option (List Int)))
+   (root String)
+   (files (List String))
+   (out (Option String))
    (w World))
   World
   (match files
@@ -1380,11 +1374,10 @@
       (match out
         (none w)
         ((some _)
-         (exit 1
-           (write_line (utf8 "no file written: no accepted theorem of the modules states one") w)))))
+         (exit 1 (print_line "no file written: no accepted theorem of the modules states one" w)))))
     ((cons f r)
      (match (cb_module root f)
-       (none (exit 1 (write_line (append (utf8 "not a .shard file under the root: ") f) w)))
+       (none (exit 1 (print_line (String.append "not a .shard file under the root: " f) w)))
        ((some md)
         (match
           (cb_build kit
@@ -1392,15 +1385,15 @@
               (nil mode)
               (_ (cb_mode_beside mode)))
             (match r
-              (nil (cb_kept_at kfile (cb_kept_path f)))
-              (_ (cb_kept_path f)))
+              (nil (utf8 (cb_kept_at kfile (cb_kept_path f))))
+              (_ (utf8 (cb_kept_path f))))
             s
             md
             f
             w)
           ((Prod.mk none w1) (exit 1 w1))
           ((Prod.mk (some (Prod.mk s1 rs)) w1)
-           (match (cb_write kit s1 md rs nil out w1)
+           (match (cb_write kit s1 (utf8 md) rs nil out w1)
              ((Prod.mk none w2) (exit 1 w2))
              ((Prod.mk (some (Prod.mk s2 out2)) w2) (cb_all kit mode kfile s2 root r out2 w2))))))))))
 
@@ -1410,59 +1403,54 @@
 ;; the last module's kept proofs stand in where that is not beside it (a test's, a trial's).
 ;; The flags stand before `--write`. Any other word that begins `--`, or both ways, leaves no
 ;; files: the line is refused with the usage
-(type CbLine (CbLine (List (List Int)) (Option (List Int)) CbMode (Option (List Int))))
+(type CbLine (CbLine (List String) (Option String) CbMode (Option String)))
 (fn cb_way ((mode (Option CbMode))) CbMode
   (match mode
     (none (CbReplay))
     ((some x) x)))
 (fn cb_no_line () CbLine (CbLine nil none (CbReplay) none))
-(fn cb_line
-  ((xs (List (List Int)))
-   (acc (List (List Int)))
-   (mode (Option CbMode))
-   (kfile (Option (List Int))))
+(fn cb_line ((xs (List String)) (acc (List String)) (mode (Option CbMode)) (kfile (Option String)))
   CbLine
   (match xs
     (nil (CbLine (rev acc) none (cb_way mode) kfile))
     ((cons x r)
-     (if (int_list_eq x (utf8 "--write"))
+     (if (= x "--write")
        (match r
          ((cons path nil) (CbLine (rev acc) (some path) (cb_way mode) kfile))
          (_ (cb_no_line)))
-     (if (int_list_eq x (utf8 "--kept"))
+     (if (= x "--kept")
        (match r
          ((cons path r2) (cb_line r2 acc mode (some path)))
          (_ (cb_no_line)))
-     (if (int_list_eq x (utf8 "--find"))
+     (if (= x "--find")
        (match mode
          (none (cb_line r acc (some (CbFind)) kfile))
          ((some _) (cb_no_line)))
-     (if (int_list_eq x (utf8 "--fill"))
+     (if (= x "--fill")
        (match mode
          (none (cb_line r acc (some (CbFill)) kfile))
          ((some _) (cb_no_line)))
-       (match (cb_drop (utf8 "--") x)
-         ((some _) (cb_no_line))
-         (none (cb_line r (cons x acc) mode kfile))))))))))
-(fn cb_kept_at ((given (Option (List Int))) (beside (List Int))) (List Int)
+     (if (String.startsWith x "--") (cb_no_line)
+     (cb_line r (cons x acc) mode kfile)))))))))
+(fn cb_kept_at ((given (Option String)) (beside String)) String
   (match given
     ((some path) path)
     (none beside)))
 ;; the session a build starts in: the outline's program loaded into it
-(fn cb_start ((root (List Int)) (export (List Int)) (index (List Int)) (w World))
-  (Prod Session World)
-  (load_file (session_start root export index) (append root (utf8 "/compile/outline.shard")) w))
-(fn cb_usage ((name (List Int)) (w World)) World
+(fn cb_start ((root String) (export String) (index String) (w World)) (Prod Session World)
+  (load_file (session_start root export index) (String.append root "/compile/outline.shard") w))
+(fn cb_usage ((name String) (w World)) World
   (exit 2
-    (write_line
-      (append (utf8 "usage: ")
-        (append name
-          (utf8 " ROOT EXPORT INDEX FILE… [--find | --fill] [--kept FILE] [--write PATH]")))
+    (print_line
+      (String.append "usage: "
+        (String.append name
+          " ROOT EXPORT INDEX FILE… [--find | --fill] [--kept FILE] [--write PATH]"))
       w)))
 ;; the whole of its `main`: its command line read, each file built with the project's kit
-(fn claim_build ((name (List Int)) (kit CbKit) (w World)) World
-  (match (get_args w)
-    ((Prod.mk (cons root (cons export (cons index rest))) w1)
+(fn claim_build ((name String) (kit CbKit) (w World)) World
+  (match (args_text w)
+    ((Prod.mk none w1) (exit 2 (print_line "build: an argument is not UTF-8" w1)))
+    ((Prod.mk (some (cons root (cons export (cons index rest)))) w1)
      (match (cb_line rest nil none none)
        ((CbLine (cons f files) out mode kfile)
         (match (cb_start root export index w1)

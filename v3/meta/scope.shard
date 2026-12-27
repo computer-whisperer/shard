@@ -141,26 +141,28 @@
     ((cons _ r) (bound_ids r))))
 
 ;; ---- names ---------------------------------------------------------------------------
-;; a symbol's components on `.`; an all-digit component is a Num
-(fn name_of_bytes ((bs (List Int)) (comp (List Int)) (acc Name)) (Option Name)
-  (measure (struct bs))
-  (match bs
-    (nil (name_push acc (rev comp)))
+;; a text's components on `.`, each a component of the name; a component of digits alone is
+;; a number; none where a component is empty
+(fn name_of_text ((s String)) (Option Name) (name_of_comps (String.splitOn s ".") Anon))
+(fn name_of_comps ((cs (List String)) (acc Name)) (Option Name)
+  (measure (struct cs))
+  (match cs
+    (nil (some acc))
     ((cons c r)
-     (if (= c 46)
-       (match (name_push acc (rev comp))
-         ((some n) (name_of_bytes r nil n))
-         (none none))
-       (name_of_bytes r (cons c comp) acc)))))
-(fn name_push ((acc Name) (comp (List Int))) (Option Name)
-  (match comp
-    (nil none)
-    (_
-      (if (all_digits comp) (some (Num acc (digits_val comp 0)))
-      (match (sym_of_chars? comp)
-        ((some s) (some (Str acc s)))
-        (none none))))))
-(fn name_of_sym ((s Symbol)) (Option Name) (name_of_bytes (chars_of_sym s) nil Anon))
+     (match (name_push acc c)
+       ((some n) (name_of_comps r n))
+       (none none)))))
+(fn name_push ((acc Name) (comp String)) (Option Name)
+  (if (= comp "") none
+  (match (String.toNat? comp)
+    ((some k) (some (Num acc (Int.ofNat k))))
+    (none (some (Str acc (sym comp)))))))
+;; the same of bytes from outside — a piece of a kept file —: none where they are no UTF-8
+(fn name_of_bytes ((bs (List Int))) (Option Name)
+  (match (text_of_utf8? bs)
+    ((some s) (name_of_text s))
+    (none none)))
+(fn name_of_sym ((s Symbol)) (Option Name) (name_of_text (sym_str s)))
 
 ;; p ++ n
 (fn name_append ((p Name) (n Name)) Name

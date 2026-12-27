@@ -122,6 +122,7 @@
 (use compile.judge)
 (use compile.judge.TwFound)
 (use compile.judge.TwHunt)
+(use std.string)
 
 
 ;; ---- what a project hands the walk -------------------------------------------------------------------
@@ -1047,8 +1048,8 @@
             (tw_solve st1 (list (TwG p d)) cx (tw_cx_kit cx) (tw_budget)))
           ((TwR _ (some st2)) (tw_prems st2 r cx d (+ i 1) conts))
           ((TwR _ none) (TwP st1 (rev conts) (some (Prod.mk i p)) r)))))))))
-(fn tw_note ((a (List Int)) (x Symbol) (b (List Int)) (n Int)) (List Int)
-  (append a (append (chars_of_sym x) (append b (show_int n)))))
+(fn tw_note ((a String) (x Symbol) (b String) (n Int)) String
+  (String.append a (String.append (sym_str x) (String.append b (String.ofInt n)))))
 ;; `moved`: the goal is the next statement of a form after which the memory is another;
 ;; `split`: it is a branch of a test nothing settled, under what the comparison answered — the
 ;; meaning's tests are settled from it, and the meaning put in normal form again
@@ -1060,7 +1061,7 @@
          ((TwC st4 g4 ok no)
           (tw_form_open st4 g4 (resolved st3 t0) cx path
             (if (< 0 no)
-              (list (tw_note (utf8 "a new memory: ") (sym "facts") (utf8 " not carried: ") no))
+              (utf8_all (list (tw_note "a new memory: " (sym "facts") " not carried: " no)))
               nil))))
      (if split
        (match (tw_settle_all st3 g cx 12)
@@ -1110,8 +1111,7 @@
         (match (tw_prems st1 prems cx d 0 nil)
           ((TwP st2 conts none _)
            (tw_conts st2 conts cx (tw_among key (tw_cx_moves cx)) false (append path (list r)) nil
-             (if (< 1 d) (list (tw_note (utf8 "") r (utf8 ": its premises closed at depth ") d))
-             nil)))
+             (if (< 1 d) (utf8_all (list (tw_note "" r ": its premises closed at depth " d))) nil)))
           ((TwP st2 conts (some (Prod.mk i pg)) later)
            (if
              (bool_and (bool_and (= d (tw_depth)) (= (List.length rest) 0))
@@ -1136,7 +1136,8 @@
         (match (tw_prems st1 prems cx (tw_depth) 0 nil)
           ((TwP st2 conts none _)
            (tw_conts st2 conts cx false true (append path (list r)) nil
-             (list (append (chars_of_sym r) (utf8 ": no rule settled the test; each way walked")))))
+             (utf8_all
+               (list (String.append (sym_str r) ": no rule settled the test; each way walked")))))
           ((TwP _ _ (some _) _) (tw_both st g cx path key rest))))))))
 (fn tw_conts
   ((st Proof)
@@ -1336,18 +1337,21 @@
   (match xs
     (nil nil)
     ((cons x r) (cons (n1 x) (tw_sym_names r)))))
-(fn tw_deep_names ((pre (List Int)) (d Int) (k Int) (n Int)) (List Name)
+(fn tw_deep_names ((pre String) (d Int) (k Int) (n Int)) (List Name)
   (if (= n 0) nil
   (cons
-    (n1 (sym_of_chars (append pre (append (show_nat d) (append (utf8 "_") (show_nat (+ k 1)))))))
+    (n1
+      (sym
+        (String.append pre
+          (String.append (String.ofInt d) (String.append "_" (String.ofInt (+ k 1)))))))
     (tw_deep_names pre d (+ k 1) (- n 1)))))
 (fn tw_arm_fields ((k Symbol) (nf Int) (d Int) (ns (List (Prod Symbol (List Symbol))))) (List Name)
   (match (tw_named_arm k ns)
     ((some xs)
      (if (= (Int.ofNat (List.length xs)) nf) (tw_sym_names xs)
      (if (= d 0) (tw_field_names 0 nf)
-     (tw_deep_names (utf8 "c") d 0 nf))))
-    (none (if (= d 0) (tw_field_names 0 nf) (tw_deep_names (utf8 "c") d 0 nf)))))
+     (tw_deep_names "c" d 0 nf))))
+    (none (if (= d 0) (tw_field_names 0 nf) (tw_deep_names "c" d 0 nf)))))
 (fn tw_arm_nodes ((as (List TwArm)) (ind Bool) (d Int) (ns (List (Prod Symbol (List Symbol)))))
   (List Node)
   (match as
@@ -1356,7 +1360,7 @@
      (cons
        (NArm (n1 k)
          (append (tw_arm_fields k nf d ns)
-           (if ind (if (= d 0) (tw_ih_names 0 ni) (tw_deep_names (utf8 "ih") d 0 ni)) nil))
+           (if ind (if (= d 0) (tw_ih_names 0 ni) (tw_deep_names "ih" d 0 ni)) nil))
          nil)
        (tw_arm_nodes r ind d ns)))))
 ;; the arms of a split on the local x: refused where x is not read, or its type's recursor
@@ -1373,7 +1377,9 @@
            (match (statement_of st2 (Str k (sym "rec")))
              (none
                (Refused (sym "split")
-                 (append (show_name k) (utf8 ": the session holds no recursor of the type"))))
+                 (utf8
+                   (String.append (sym_str (name_sym k))
+                     ": the session holds no recursor of the type"))))
              ((some t)
               (match (tw_motive_at t)
                 (none
@@ -1471,7 +1477,7 @@
       (if (< 0 d)
         (match (tw_cannot_be st g cx)
           ((some st1)
-           (TwOut st1 nil (list (utf8 "a case that cannot be: closed by a lemma of False"))))
+           (TwOut st1 nil (utf8_all (list "a case that cannot be: closed by a lemma of False"))))
           (none (tie_walk st g cx)))
         (tie_walk st g cx)))
     ((cons (TwSp ind x ns) r)
@@ -1593,8 +1599,8 @@
         (match (tw_measure st1 f args)
           (none
             (Refused (sym "count")
-              (append (chars_of_sym f)
-                (utf8
+              (utf8
+                (String.append (sym_str f)
                   ": its measure is not read — one number of the arguments, none of them bound in the statement"))))
           ((some m)
            (match (term_source st1 m)
@@ -1688,8 +1694,9 @@
           (append acc
             (cons
               (append (utf8 "hypothesis ")
-                (append (show_int i)
-                  (append (utf8 " applies, premises: ") (show_int (List.length ps)))))
+                (utf8
+                  (String.append (String.ofInt i)
+                    (String.append " applies, premises: " (String.ofNat (List.length ps))))))
               (tw_explain_prems st1 ps cx 0))))
          ((Refused _ _) acc))))))
 ;; the premises a hypothesis left, each in turn as a search under it has them — one level
@@ -1716,12 +1723,13 @@
        (match (goal_step st g (NApply (SSym l) nil))
          ((Done (Prod.mk _ ps))
           (append acc
-            (list
-              (append (chars_of_sym l)
-                (append (utf8 " applies, premises: ")
-                  (append (show_int (List.length ps))
-                    (if (tw_fits lk k) nil
-                    (utf8 " — NOT TRIED: it concludes another head than the goal's"))))))))
+            (utf8_all
+              (list
+                (String.append (sym_str l)
+                  (String.append " applies, premises: "
+                    (String.append (String.ofNat (List.length ps))
+                      (if (tw_fits lk k) ""
+                      " — NOT TRIED: it concludes another head than the goal's"))))))))
          ((Refused x why)
           (if (tw_fits lk k)
             (append acc (list (append (chars_of_sym l) (append (utf8 " refused: ") (tw_why x why)))))

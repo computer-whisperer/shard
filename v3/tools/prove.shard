@@ -53,28 +53,29 @@
 (use ast.records.Req)
 (use ast.records.Side)
 (use ast.script.Tried)
+(use std.string)
 
-(type PArgs (PArgs (List Int) (List Int) (List Int) (List (List Int)) Bool Int))  ; root, the export, its index, files, measure, the fuel for a tactic's run
-(fn parse_pargs ((args (List (List Int))) (a PArgs)) PArgs
+(type PArgs (PArgs String String String (List String) Bool Int))  ; root, the export, its index, files, measure, the fuel for a tactic's run
+(fn parse_pargs ((args (List String)) (a PArgs)) PArgs
   (measure (struct args))
   (match a
     ((PArgs root export index files measure fuel)
      (match args
        (nil (PArgs root export index (rev files) measure fuel))
        ((cons x r)
-        (if (int_list_eq x (utf8 "--root"))
+        (if (= x "--root")
           (match r
             ((cons v r2) (parse_pargs r2 (PArgs v export index files measure fuel)))
             (nil (parse_pargs nil a)))
-        (if (int_list_eq x (utf8 "--init"))
+        (if (= x "--init")
           (match r
             ((cons v r2) (parse_pargs r2 (PArgs root v index files measure fuel)))
             (nil (parse_pargs nil a)))
-        (if (int_list_eq x (utf8 "--init-index"))
+        (if (= x "--init-index")
           (match r
             ((cons v r2) (parse_pargs r2 (PArgs root export v files measure fuel)))
             (nil (parse_pargs nil a)))
-        (if (int_list_eq x (utf8 "--fuel"))
+        (if (= x "--fuel")
           (match r
             ((cons v r2)
              (parse_pargs r2
@@ -83,11 +84,13 @@
                    ((some k) k)
                    (none fuel)))))
             (nil (parse_pargs nil a)))
-        (if (int_list_eq x (utf8 "--measure"))
-          (parse_pargs r (PArgs root export index files true fuel))
-          (parse_pargs r (PArgs root export index (cons x files) measure fuel))))))))))))
-(fn read_nat ((s (List Int))) (Option Int)
-  (if (bool_and (< 0 (List.length s)) (all_digits s)) (some (digits_val s 0)) none))
+        (if (= x "--measure") (parse_pargs r (PArgs root export index files true fuel))
+        (parse_pargs r (PArgs root export index (cons x files) measure fuel))))))))))))
+;; a number of digits and nothing else (`String.toNat?`)
+(fn read_nat ((s String)) (Option Int)
+  (match (String.toNat? s)
+    ((some n) (some (Int.ofNat n)))
+    (none none)))
 
 ;; ---- an answer ------------------------------------------------------------------------------------
 (fn pv_answer ((s Session) (m Module) (p Proving) (how Symbol) (tf Int) (w World))
@@ -238,7 +241,7 @@
   (by (intro q s m pa na hr hs hf r1 w1 hm) (apply Prod.Lex.right (apply natAbs_pred (arith)))))
 ;; a root: the file's module — a directory's view —, then the check of a directory's
 ;; implementation, and what the root read twice compared, as a build's is
-(fn pv_root ((s Session) (file (List Int)) (how Symbol) (tf Int) (w World)) (Prod Session World)
+(fn pv_root ((s Session) (file String) (how Symbol) (tf Int) (w World)) (Prod Session World)
   (match (file_open s file w)
     ((Prod.mk r w1)
      (match (pv_drive r (pv_depth) (pv_stops) how tf w1)
@@ -247,7 +250,7 @@
           ((Prod.mk r2 w3)
            (match (pv_drive r2 (pv_depth) (pv_stops) how tf w3)
              ((Prod.mk s2 w4) (Prod.mk (roots_agree s s2) w4))))))))))
-(fn prove_files ((s Session) (files (List (List Int))) (how Symbol) (tf Int) (w World))
+(fn prove_files ((s Session) (files (List String)) (how Symbol) (tf Int) (w World))
   (Prod Session World)
   (measure (struct files))
   (match files
@@ -264,37 +267,39 @@
 (fn pv_fuel () Int 1000000000000)
 
 (fn main ((w World)) World
-  (match (get_args w)
-    ((Prod.mk args w1)
-     (match (parse_pargs args (PArgs nil nil nil nil false (pv_fuel)))
+  (match (args_text w)
+    ((Prod.mk none w1) (exit 2 (print_line "prove: an argument is not UTF-8" w1)))
+    ((Prod.mk (some args) w1)
+     (match (parse_pargs args (PArgs "" "" "" nil false (pv_fuel)))
        ((PArgs root export index files measure fuel)
         (let ((s0 (session_citing (session_start root export index) (engine_kit))))
-          (if (= (List.length (session_root s0)) 0)
-            (exit 2 (write_line (utf8 "prove: --root DIR is required") w1))
+          (if (= (String.utf8ByteSize (session_root s0)) 0)
+            (exit 2 (print_line "prove: --root DIR is required" w1))
           (if measure (main_measure s0 files fuel w1)
           (main_solve s0 files fuel w1)))))))))
 
 ;; ---- solve -------------------------------------------------------------------------------------
-(fn main_solve ((s0 Session) (files (List (List Int))) (tf Int) (w World)) World
+(fn main_solve ((s0 Session) (files (List String)) (tf Int) (w World)) World
   (match
     (prove_files s0 files (sym "solve") tf
-      (write_line
-        (append (utf8 "PROVE root=")
-          (append (session_root s0) (append (utf8 " engine_version=") (show_nat (engine_version)))))
+      (print_line
+        (String.append "PROVE root="
+          (String.append (session_root s0)
+            (String.append " engine_version=" (String.ofInt (engine_version)))))
         w))
     ((Prod.mk s w2)
      (let ((rs (records s)))
        (match (write_sidecars s (with_restamps (proved_by_file rs nil) (restamp_files rs nil)) w2)
          ((Prod.mk written w3)
           (exit (+ (failures s) (unsolved rs))
-            (write_line
-              (append (utf8 "PROVE: ")
-                (append (counts_line s)
-                  (append (utf8 "  proved ")
-                    (append (show_nat (proved rs))
-                      (append (utf8 "  unsolved ")
-                        (append (show_nat (unsolved rs))
-                          (append (utf8 "  sidecars written ") (show_nat written))))))))
+            (print_line
+              (String.append "PROVE: "
+                (String.append (counts_line s)
+                  (String.append "  proved "
+                    (String.append (String.ofInt (proved rs))
+                      (String.append "  unsolved "
+                        (String.append (String.ofInt (unsolved rs))
+                          (String.append "  sidecars written " (String.ofInt written))))))))
               (print_precs rs w3)))))))))
 ;; a record as it was made: one of an implementation's check stands under IMPL in the load's records
 (fn impl_inner ((x Rec)) Rec
@@ -325,7 +330,7 @@
 ;; the files whose sidecar was read at an older schema or another reconstruction version
 ;; (SIDECAR, RECON): rewritten whole at the current form with their entries as they stand —
 ;; the restamp, no search
-(fn restamp_files ((rs (List Rec)) (acc (List (List Int)))) (List (List Int))
+(fn restamp_files ((rs (List Rec)) (acc (List String))) (List String)
   (measure (struct rs))
   (match rs
     (nil (rev acc))
@@ -334,27 +339,27 @@
        ((RSidecar file _ _) (restamp_files r (if (mem_bytes_p file acc) acc (cons file acc))))
        ((RRecon file _ _) (restamp_files r (if (mem_bytes_p file acc) acc (cons file acc))))
        (_ (restamp_files r acc))))))
-(fn mem_bytes_p ((x (List Int)) (xs (List (List Int)))) Bool
+(fn mem_bytes_p ((x String) (xs (List String))) Bool
   (measure (struct xs))
   (match xs
     (nil false)
-    ((cons y r) (if (int_list_eq x y) true (mem_bytes_p x r)))))
+    ((cons y r) (if (= x y) true (mem_bytes_p x r)))))
 ;; the groups with a (file, no new entries) group per restamped file not already in them
-(fn with_restamps ((gs (List (Prod (List Int) (List Auto)))) (files (List (List Int))))
-  (List (Prod (List Int) (List Auto)))
+(fn with_restamps ((gs (List (Prod String (List Auto)))) (files (List String)))
+  (List (Prod String (List Auto)))
   (measure (struct files))
   (match files
     (nil gs)
     ((cons f r) (with_restamps (if (group_has gs f) gs (append gs (list (Prod.mk f nil)))) r))))
-(fn group_has ((gs (List (Prod (List Int) (List Auto)))) (f (List Int))) Bool
+(fn group_has ((gs (List (Prod String (List Auto)))) (f String)) Bool
   (measure (struct gs))
   (match gs
     (nil false)
-    ((cons (Prod.mk g _) r) (if (int_list_eq g f) true (group_has r f)))))
+    ((cons (Prod.mk g _) r) (if (= g f) true (group_has r f)))))
 ;; the PROVED records grouped by the file their proof stands in — an implementation's among
 ;; them, under its own file: (file, entries)
-(fn proved_by_file ((rs (List Rec)) (acc (List (Prod (List Int) (List Auto)))))
-  (List (Prod (List Int) (List Auto)))
+(fn proved_by_file ((rs (List Rec)) (acc (List (Prod String (List Auto)))))
+  (List (Prod String (List Auto)))
   (measure (struct rs))
   (match rs
     (nil (rev_groups acc nil))
@@ -362,31 +367,29 @@
      (match (impl_inner x)
        ((RProved _ en file k steps) (proved_by_file r (group_add acc file (Auto en k steps))))
        (_ (proved_by_file r acc))))))
-(fn group_add ((acc (List (Prod (List Int) (List Auto)))) (file (List Int)) (a Auto))
-  (List (Prod (List Int) (List Auto)))
+(fn group_add ((acc (List (Prod String (List Auto)))) (file String) (a Auto))
+  (List (Prod String (List Auto)))
   (measure (struct acc))
   (match acc
     (nil (list (Prod.mk file (list a))))
     ((cons (Prod.mk f as) r)
-     (if (int_list_eq f file) (cons (Prod.mk f (cons a as)) r)
-     (cons (Prod.mk f as) (group_add r file a))))))
-(fn rev_groups
-  ((gs (List (Prod (List Int) (List Auto)))) (acc (List (Prod (List Int) (List Auto)))))
-  (List (Prod (List Int) (List Auto)))
+     (if (= f file) (cons (Prod.mk f (cons a as)) r) (cons (Prod.mk f as) (group_add r file a))))))
+(fn rev_groups ((gs (List (Prod String (List Auto)))) (acc (List (Prod String (List Auto)))))
+  (List (Prod String (List Auto)))
   (measure (struct gs))
   (match gs
     (nil (rev acc))
     ((cons (Prod.mk f as) r) (rev_groups r (cons (Prod.mk f (rev as)) acc)))))
 
 ;; the sidecars rewritten: each file's existing entries not superseded, then the new ones
-(fn write_sidecars ((s Session) (groups (List (Prod (List Int) (List Auto)))) (w World))
+(fn write_sidecars ((s Session) (groups (List (Prod String (List Auto)))) (w World))
   (Prod Int World)
   (measure (struct groups))
   (match groups
     (nil (Prod.mk 0 w))
     ((cons (Prod.mk file news) r)
      (let ((path (sidecar_path s file)))
-       (match (read_file path w)
+       (match (read_file_at path w)
          ((Prod.mk bytes w1)
           (match (sidecar_text (kept_with (held bytes) news))
             ((Refused _ why)
@@ -394,15 +397,16 @@
                ((Prod.mk k w3)
                 (Prod.mk k
                   (write_line
-                    (append (utf8 "PROVE: could not write ") (append path (append (utf8 ": ") why)))
+                    (append (utf8 "PROVE: could not write ")
+                      (append (utf8 path) (append (utf8 ": ") why)))
                     w3)))))
             ((Done text)
-             (match (write_file path text w1)
+             (match (write_file_at path text w1)
                ((Prod.mk ok w2)
                 (match (write_sidecars s r w2)
                   ((Prod.mk k w3)
                    (Prod.mk (+ k (if ok 1 0))
-                     (if ok w3 (write_line (append (utf8 "PROVE: could not write ") path) w3)))))))))))))))
+                     (if ok w3 (print_line (String.append "PROVE: could not write " path) w3)))))))))))))))
 ;; what a sidecar holds; one that is absent or does not read holds nothing
 (fn held ((bytes (Option (List Int)))) Side
   (match bytes
@@ -427,21 +431,22 @@
     ((cons (Auto m _ _) r) (if (name_eq m n) true (names_has r n)))))
 
 ;; ---- measure -----------------------------------------------------------------------------------
-(fn main_measure ((s0 Session) (files (List (List Int))) (tf Int) (w World)) World
+(fn main_measure ((s0 Session) (files (List String)) (tf Int) (w World)) World
   (match
     (prove_files (session_stating s0) files (sym "measure") tf
-      (write_line
-        (append (utf8 "MEASURE root=")
-          (append (session_root s0) (append (utf8 " engine_version=") (show_nat (engine_version)))))
+      (print_line
+        (String.append "MEASURE root="
+          (String.append (session_root s0)
+            (String.append " engine_version=" (String.ofInt (engine_version)))))
         w))
     ((Prod.mk s w2)
      (let ((rs (records s)))
        (exit (failures s)
-         (write_line
-           (append (utf8 "ENGINE: solved ")
-             (append (show_nat (engine_solved rs))
-               (append (utf8 " of ") (show_nat (engine_tried rs)))))
-           (write_line (append (utf8 "LOAD: ") (counts_line s)) (print_precs rs w2))))))))
+         (print_line
+           (String.append "ENGINE: solved "
+             (String.append (String.ofInt (engine_solved rs))
+               (String.append " of " (String.ofInt (engine_tried rs)))))
+           (print_line (String.append "LOAD: " (counts_line s)) (print_precs rs w2))))))))
 (fn engine_solved ((rs (List Rec))) Int
   (measure (struct rs))
   (match rs

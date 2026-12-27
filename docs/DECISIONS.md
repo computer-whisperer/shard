@@ -2621,15 +2621,16 @@ entries are explained under "Measured" at the end.
   where Lean has one); not a builder that collects pieces and joins them once — a `String`
   is the list of its bytes on today's engines, a join costs its left operand as a list's
   does, and the printers nest to the right as they did (Measured: the printing costs a
-  fortieth more natively, a twentieth on the bootstrap). The lines are sorted by their
-  bytes where they stand (`dm_bytes_lt` over the texts' byte lists, the order the bytes'
-  copies had); not Init's order of two texts, which is over their characters: equal to the
-  order of the bytes for UTF-8, but a program for it owes that fact of the encoding, and
-  the text's contract is the bytewise order the Rust reader's twin sorts by. What takes the
-  text keeps bytes for now and copies at its edge: the view's `program_text` (its
-  signature is the facilities' view's, to change with the compile session), a record's
-  message (`loader.shard` `both_cmp`); the table of Init's facts, whose printer went with
-  the rest of the facilities' text (below), is sorted by this sort.
+  fortieth more natively, a twentieth on the bootstrap). The lines are sorted by the
+  library's order of two texts (`kernel/util.shard` `text_lt`, over `String.compare`: byte
+  by byte, a prefix first, the order the Rust reader's twin sorts by); not Init's order of
+  two texts, which is over their characters: equal to the order of the bytes for UTF-8, but
+  a program for it owes that fact of the encoding; and not an order of the toolchain's own
+  over the texts' byte lists, which stood in `dump.shard` until the library had its order.
+  The view's `program_text` gives the lines as texts; what takes one into a message that
+  is bytes still copies at its edge (`loader.shard` `both_cmp`); the table of Init's
+  facts, whose printer went with the rest of the facilities' text (below), is sorted by
+  this sort.
   The accessor of a symbol's text is a function of the symbol file; not `MkSym` matched in
   the printer, which no file outside the symbol file does. The agent's choices, reported
   with the pilot; the pilot itself is the owner's order (`LAW.md` §6, 43).
@@ -2659,8 +2660,8 @@ entries are explained under "Measured" at the end.
   copies at the edge go as the bytes' side shrinks. The forms are the pilot's (above); a
   number is `Nat.repr` where its type is `Nat` and `Int.repr` otherwise — a negative then
   prints as itself, where `show_nat` printed one wrong byte —;
-  an equality used as a `Bool` is `(if (= a b) true false)`; an order of two texts is the
-  order of their bytes as they stand (`dump.shard` `dm_bytes_lt`, the pilot's). A function
+  an equality used as a `Bool` is `(if (= a b) true false)`, or the library's `String.beq`
+  against a literal; an order of two texts is the library's (`text_lt`, above). A function
   that takes its text apart keeps a byte parameter, and so does one that hands its
   parameter on to code that reads bytes: the copy is made once, where the text is made.
   Not every parameter that only text reaches converted — a parameter so converted was
@@ -2669,6 +2670,42 @@ entries are explained under "Measured" at the end.
   program text's sort (`dm_sort`), its own merge sort gone. The places were found by a
   flow analysis the agent ran outside the tree, and every one is checked by the load that
   type-checks the toolchain's sources; the choices are the agent's, the order the owner's.
+- A command's arguments and every path are `String`, and bytes become text at a boundary
+  that refuses: `kernel/util.shard` `text_of_utf8?`, the one function from bytes to a text
+  — the library's decision of well-formed UTF-8, none where it answers no. The boundaries:
+  a command's arguments (`kernel/host.shard` `args_text`: one that is no UTF-8 is a usage
+  error, `NAME: an argument is not UTF-8`, exit 2; the owner's assent, `LAW.md` §6, 43); an
+  import's path, where the form is read (`loader.shard` `import_form`: `bad_import`); the
+  paths a kept check's record and a file's record name, where their lines are cut
+  (`kept.shard`, `proved.shard`: a record that names one that is no text is no record); a
+  line of `find`'s batch file. A path is cut and made by the library's functions — its
+  parts `String.splitOn p "/"`, joined `String.intercalate "/"`, a suffix dropped
+  `String.dropSuffix?`, a prefix tested `String.startsWith`, a dotted name
+  `String.splitOn s "."` with a component of digits alone read by `String.toNat?`
+  (`scope.shard` `name_of_text`) —, and the loader's own splitter, joiner and suffix test
+  are gone; the numbers of a command's flags are read by `String.toNat?` and
+  `String.toInt?`, a digit or more and nothing else (`load`'s `--fuel` and
+  `--instance-budget` refuse another word, where they made some number of it). The host's
+  calls stay on bytes (`LAW.md` rules 10 and 26: no engine knows the text type), and a
+  program whose text is `String` calls them through the host file's functions over texts
+  (`print`, `print_line`, `read_file_at`, `read_range_at`, `write_file_at`); a file's
+  CONTENT stays bytes, input not yet read. Not the externs retyped — an engine would then
+  store the library's type —; not a validation at each use of an argument — one refusal,
+  before anything is read —; not a total function from bytes to a text for a path (ruling
+  43's third point). What follows `--` on `load`'s line is not the command's: it is the
+  arguments of the program `--run` runs, handed on as the host gave them — a program's
+  arguments are bytes on every engine (`plain_test.sh` gives a run one that is no UTF-8),
+  so the command cuts its own line at the `--` before it makes texts of it; not every
+  argument made a text, which was built first and refused that run. The
+  facilities' view states its paths as `String` (`session_start`, `load_file`,
+  `file_open`, `check_open`, the session's roots and directories, `sidecar_path`,
+  `program_c`) and `name_read` takes a text; its record lines and its messages are bytes
+  still, behind K's printers, which every type error's message holds. The places were
+  found as before, by following values, with an instrument outside the tree that now
+  also follows a demand backwards — a list handed to a place that is text must be text,
+  and where bytes reach it a boundary is owed —; every one is checked by the load that
+  type-checks the toolchain's sources. The agent's choices, reported with the build; the
+  direction is the owner's (`LAW.md` §6, 43, 58 and 61).
 - A symbol is written as an ordinary call, `(sym "x")`; not `(quote x)` kept as syntax — a
   form of the readers for one type is what rule 26 removes, and a call needs nothing of them.
   Assent: "(sym "x") sounds reasonable". `(quote x)` and the mark `'x` are refused with the

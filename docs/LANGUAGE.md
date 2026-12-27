@@ -148,7 +148,8 @@ Each of these ends the importing file with a `LOAD-ERROR`: an absolute path (`ab
 path climbing above the root (`import_outside_root`), no such file (`missing_file`), a cycle
 (`import_cycle`), nesting deeper than 1,000 (`import_depth`), an imported file whose own loading
 failed (`import_failed`; it is not read a second time), an import that names no file
-(`bad_import`).
+(`bad_import`) — a form of another shape, or a path whose bytes are no UTF-8 (`"\xff.shard"`:
+a path is a text, and the string's bytes are made one where the form is read).
 
 **The library's root.** The library is the directory `std` under a root, and a file imports
 it by a path from its own directory (`(import "../std/bytes.shard")`). A load whose root
@@ -2576,11 +2577,17 @@ evaluator, `v3/bin/load ARG…` as a native binary.
 | `--dump` | after a clean load, print the loaded program as canonical text, and nothing else |
 | `--emit DIR` | after a clean load, write the program's C text under DIR: `EMIT: DIR entry=FILE modules=N declarations=M` |
 | `--run MODULE.FN` | after a clean load, run the program from that function; only its own output is printed |
-| `--fuel N` | with `--run`: the run's step budget (default 1,000,000,000,000) |
+| `--fuel N` | with `--run`: the run's step budget (default 1,000,000,000,000). N is digits and nothing else, as for `--instance-budget`: another word is `load: a number is expected after --fuel`, exit 2 |
 | `--trace FILE` | with `--run`: write the run's effect trace to FILE |
 | `--lowered` | with `--run`: run the program's lowered form in its place |
 | `--` | ends the options; what follows is the program's arguments under `--run` |
 | anything else | a file or a directory to load, in order; it lies under the root and is spelled from the same base (else `outside_root`) |
+
+An argument is a text: one whose bytes are no UTF-8 is a usage error before anything is read
+(`load: an argument is not UTF-8`, exit 2), as it is for `prove`, `find` and every other command
+of the toolchain. What follows `--` is not the command's: the program's arguments are handed
+to it as the host gave them, bytes. A flag that takes a value and stands last, with none, is `load: a value is
+expected after FLAG`, exit 2.
 
 `--dump` wins over `--emit`, which wins over `--run`. With none of the three the output is a header
 line, one record per event in the order it happened, and a line of counts:

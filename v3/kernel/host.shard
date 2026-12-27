@@ -2,12 +2,19 @@
 ;;; toolchain's entrypoints use (externs thread a World,
 ;;; uninterpreted in proofs, performed by the host). Signatures match the
 ;;; Rust bootstrap's effect handler (rust_bootstrap/src/bin/eval.rs);
-;;; text is UTF-8 bytes as (List Int). These are the toolchain's
+;;; what crosses to the host is bytes, as (List Int). These are the toolchain's
 ;;; signatures; the library declares v3/std/host.shard's, over ByteArray, and ev.shard's
 ;;; driver reads either by the declared type.
+;;; Below the externs, the same calls for a program whose text is the library's `String`:
+;;; the arguments as texts (`args_text`), a text written (`print`, `print_line`), a file
+;;; named by a text (`read_file_at`, `read_range_at`, `write_file_at`). A file's CONTENT
+;;; stays bytes: it is input not yet read, and what reads it says where it is text.
 
-
+(import "util.shard")
+(import "../std/string")
 (use Init Bool Int List Option Prod)
+(use kernel.util)
+(use std.string)
 (type World (World Int))
 
 (extern get_args ((w World)) (Prod (List (List Int)) World))
@@ -20,3 +27,18 @@
 (extern write_line ((bytes (List Int)) (w World)) World)
 (extern write_file ((path (List Int)) (bytes (List Int)) (w World)) (Prod Bool World))
 (extern exit ((code Int) (w World)) World)
+
+;; ---- the same calls over texts ----------------------------------------------------------
+;; the command line's arguments, each a text; none where one of them is no UTF-8 — a usage
+;; error of the command that asked (docs/LAW.md §6, 43)
+(fn args_text ((w World)) (Prod (Option (List String)) World)
+  (match (get_args w)
+    ((Prod.mk args w1) (Prod.mk (texts_of_utf8? args) w1))))
+(fn print ((s String) (w World)) World (write (utf8 s) w))
+(fn print_line ((s String) (w World)) World (write_line (utf8 s) w))
+(fn read_file_at ((path String) (w World)) (Prod (Option (List Int)) World)
+  (read_file (utf8 path) w))
+(fn read_range_at ((path String) (off Int) (n Int) (w World)) (Prod (Option (List Int)) World)
+  (read_range (utf8 path) off n w))
+(fn write_file_at ((path String) (bytes (List Int)) (w World)) (Prod Bool World)
+  (write_file (utf8 path) bytes w))

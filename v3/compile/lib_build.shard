@@ -61,7 +61,7 @@
 (use ast.sexpr.SExpr)
 (use compile.claim_build.CbKit)
 (use compile.claim_build.CbLine)
-(use compile.claim_build.CbMode)
+(use std.string)
 
 ;; two libraries' kits as one, for a session that checks both directories: the first's rules
 ;; stand before the second's, and are the ones found where both name a form
@@ -95,13 +95,7 @@
 ;; `mode`: the run's way (claim_build.shard, "the proofs kept for a module"); the directory's
 ;; kept proofs stand beside its implementation, and a run asked to fill writes them
 (fn lb_check
-  ((kit CbKit)
-   (mode CbMode)
-   (kfile (List Int))
-   (s Session)
-   (md (List Int))
-   (dir (List Int))
-   (w World))
+  ((kit CbKit) (mode CbMode) (kfile (List Int)) (s Session) (md String) (dir String) (w World))
   World
   (match (cb_kept_read mode kfile w)
     ((Prod.mk kp wk)
@@ -109,39 +103,38 @@
        ((Prod.mk r w1)
         (match (cb_drive kit nil md r (lb_turns) kp 0 w1)
           ((Prod.mk (Added s1 _ rs1) w2)
-           (match (check_open s1 dir (lb_recs rs1 (write_line (utf8 "-- the view --") w2)))
+           (match (check_open s1 dir (lb_recs rs1 (print_line "-- the view --" w2)))
              ((Prod.mk r2 w3)
-              (match
-                (cb_drive kit nil md r2 (lb_turns) kp 0 (write_line (utf8 "-- the check --") w3))
+              (match (cb_drive kit nil md r2 (lb_turns) kp 0 (print_line "-- the check --" w3))
                 ((Prod.mk (Added s2 _ rs2) w4)
                  (match (cb_kept_write kp kfile md rs2 w4)
                    ((Prod.mk wrote w45)
                     (let
                       ((w5 World
-                         (write_line
-                           (append (utf8 "library ")
-                             (append md
-                               (append (utf8 ": failures of the session: ")
-                                 (append (show_int (failures s2))
-                                   (append (utf8 "; laws left pending: ")
-                                     (show_int (lb_pending rs2)))))))
+                         (print_line
+                           (String.append "library "
+                             (String.append md
+                               (String.append ": failures of the session: "
+                                 (String.append (String.ofInt (failures s2))
+                                   (String.append "; laws left pending: "
+                                     (String.ofInt (lb_pending rs2)))))))
                            (lb_recs rs2 w45))))
                       (if (bool_and wrote (bool_and (= (failures s2) 0) (= (lb_pending rs2) 0))) w5
                       (exit 1 w5))))))
                 ((Prod.mk _ w4)
-                 (exit 1 (write_line (utf8 "the check stopped: a question or an import is open") w4)))))))
+                 (exit 1 (print_line "the check stopped: a question or an import is open" w4)))))))
           ((Prod.mk _ w2)
-           (exit 1 (write_line (utf8 "the view stopped: a question or an import is open") w2)))))))))
+           (exit 1 (print_line "the view stopped: a question or an import is open" w2)))))))))
 ;; the program's file, where a path is asked for: written of the claim's theorem that states
 ;; one, where K holds it on no parameter after the link
 (fn lb_file
-  ((kit CbKit) (s Session) (md (List Int)) (rs (List Rec)) (out (Option (List Int))) (w World))
+  ((kit CbKit) (s Session) (md (List Int)) (rs (List Rec)) (out (Option String)) (w World))
   World
   (match (cb_write kit s md rs (records s) out w)
     ((Prod.mk none w1) (exit 1 w1))
     ((Prod.mk (some (Prod.mk _ none)) w1) w1)
     ((Prod.mk (some (Prod.mk _ (some _))) w1)
-     (exit 1 (write_line (utf8 "no file written: no accepted theorem of the claim states one") w1)))))
+     (exit 1 (print_line "no file written: no accepted theorem of the claim states one" w1)))))
 ;; the link's records
 (fn lb_links ((rs (List Rec)) (w World)) World
   (match rs
@@ -158,60 +151,63 @@
 ;; library's kept proofs, which its own build's fill writes
 ;; the kit a directory is checked with: its own where the build program names one for it
 ;; (`link_build_by`), the libraries' kit else
-(fn lb_kit_of ((kits (List (Prod (List Int) CbKit))) (md (List Int)) (libkit CbKit)) CbKit
+(fn lb_kit_of ((kits (List (Prod String CbKit))) (md String) (libkit CbKit)) CbKit
   (measure (struct kits))
   (match kits
     (nil libkit)
-    ((cons (Prod.mk name k) r) (if (int_list_eq name md) k (lb_kit_of r md libkit)))))
+    ((cons (Prod.mk name k) r) (if (= name md) k (lb_kit_of r md libkit)))))
 (fn lb_dirs
-  ((kits (List (Prod (List Int) CbKit)))
+  ((kits (List (Prod String CbKit)))
    (libkit CbKit)
    (mode CbMode)
    (s Session)
-   (root (List Int))
-   (dirs (List (List Int)))
+   (root String)
+   (dirs (List String))
    (pend Int)
    (w World))
   (Prod (Option (Prod Session Int)) World)
   (match dirs
     (nil (Prod.mk (some (Prod.mk s pend)) w))
     ((cons dir r)
-     (match (cb_drop (append root (utf8 "/")) dir)
-       (none (Prod.mk none (write_line (append (utf8 "not a directory under the root: ") dir) w)))
+     (match (String.dropPrefix? dir (String.append root "/"))
+       (none (Prod.mk none (print_line (String.append "not a directory under the root: " dir) w)))
        ((some rel)
-        (match (cb_kept_read mode (cb_kept_dir_path dir) w)
+        (match (cb_kept_read mode (utf8 (cb_kept_dir_path dir)) w)
           ((Prod.mk kp wk)
-           (match
-             (check_open (cb_citing s kp) dir (write_line (utf8 "-- the library's check --") wk))
+           (match (check_open (cb_citing s kp) dir (print_line "-- the library's check --" wk))
              ((Prod.mk r2 w3)
               (match
-                (cb_drive (lb_kit_of kits (cb_dots rel) libkit) nil (cb_dots rel) r2 (lb_turns) kp 0
+                (cb_drive (lb_kit_of kits (String.replace rel "/" ".") libkit) nil
+                  (String.replace rel "/" ".")
+                  r2
+                  (lb_turns)
+                  kp
+                  0
                   w3)
                 ((Prod.mk (Added s2 _ rs2) w4)
                  (lb_dirs kits libkit mode s2 root r (+ pend (lb_pending rs2)) (lb_recs rs2 w4)))
                 ((Prod.mk _ w4)
-                 (Prod.mk none
-                   (write_line (utf8 "the check stopped: a question or an import is open") w4)))))))))))))
+                 (Prod.mk none (print_line "the check stopped: a question or an import is open" w4)))))))))))))
 ;; the last claim built, the directories checked, the link, and the file where one is asked for
 (fn lb_link
   ((kit CbKit)
-   (kits (List (Prod (List Int) CbKit)))
+   (kits (List (Prod String CbKit)))
    (libkit CbKit)
    (mode CbMode)
    (kfile (List Int))
    (s Session)
-   (root (List Int))
-   (md (List Int))
-   (file (List Int))
-   (dirs (List (List Int)))
-   (out (Option (List Int)))
+   (root String)
+   (md String)
+   (file String)
+   (dirs (List String))
+   (out (Option String))
    (w World))
   World
   (match (cb_build kit mode kfile s md file w)
     ((Prod.mk none w2) (exit 1 w2))
     ((Prod.mk (some (Prod.mk s1 rs)) w2)
      (match dirs
-       (nil (lb_file kit s1 md rs out w2))
+       (nil (lb_file kit s1 (utf8 md) rs out w2))
        ((cons _ _)
         (match (lb_dirs kits libkit (cb_mode_beside mode) s1 root dirs 0 w2)
           ((Prod.mk none w4) (exit 1 w4))
@@ -219,49 +215,50 @@
            (let ((s3 Session (session_linked s2)))
              (let
                ((w5 World
-                  (write_line (counts_line s3)
-                    (lb_links (records s3) (write_line (utf8 "-- the link --") w4)))))
-               (if (bool_and (= (failures s3) 0) (= pend 0)) (lb_file kit s3 md rs out w5)
+                  (print_line (counts_line s3)
+                    (lb_links (records s3) (print_line "-- the link --" w4)))))
+               (if (bool_and (= (failures s3) 0) (= pend 0)) (lb_file kit s3 (utf8 md) rs out w5)
                (exit 1
                  (match out
                    (none w5)
                    ((some _)
-                    (write_line
-                      (utf8
-                        "no file written: a law of a library is left pending, or the session holds a failure")
+                    (print_line
+                      "no file written: a law of a library is left pending, or the session holds a failure"
                       w5))))))))))))))
-(fn lb_lib_usage ((name (List Int)) (w World)) World
+(fn lb_lib_usage ((name String) (w World)) World
   (exit 2
-    (write_line
-      (append (utf8 "usage: ")
-        (append name (utf8 " ROOT EXPORT INDEX DIR [--find | --fill] [--kept FILE]")))
+    (print_line
+      (String.append "usage: "
+        (String.append name " ROOT EXPORT INDEX DIR [--find | --fill] [--kept FILE]"))
       w)))
-(fn lib_build ((name (List Int)) (kit CbKit) (w World)) World
-  (match (get_args w)
-    ((Prod.mk (cons root (cons export (cons index rest))) w1)
+(fn lib_build ((name String) (kit CbKit) (w World)) World
+  (match (args_text w)
+    ((Prod.mk none w1) (exit 2 (print_line "build: an argument is not UTF-8" w1)))
+    ((Prod.mk (some (cons root (cons export (cons index rest)))) w1)
      (match (cb_line rest nil none none)
        ((CbLine (cons dir nil) none mode kfile)
-        (match (cb_drop (append root (utf8 "/")) dir)
-          (none (exit 2 (write_line (append (utf8 "not a directory under the root: ") dir) w1)))
+        (match (String.dropPrefix? dir (String.append root "/"))
+          (none (exit 2 (print_line (String.append "not a directory under the root: " dir) w1)))
           ((some rel)
            (match (cb_start root export index w1)
              ((Prod.mk s0 w2)
-              (lb_check kit mode (cb_kept_at kfile (cb_kept_dir_path dir)) s0 (cb_dots rel) dir w2))))))
+              (lb_check kit mode (utf8 (cb_kept_at kfile (cb_kept_dir_path dir))) s0
+                (String.replace rel "/" ".")
+                dir
+                w2))))))
        (_ (lb_lib_usage name w1))))
     ((Prod.mk _ w1) (lb_lib_usage name w1))))
-(fn lb_usage ((name (List Int)) (w World)) World
+(fn lb_usage ((name String) (w World)) World
   (exit 2
-    (write_line
-      (append (utf8 "usage: ")
-        (append name
-          (utf8
-            " ROOT EXPORT INDEX CLAIM… [DIR…] [--find | --fill] [--kept FILE] [--write PATH]")))
+    (print_line
+      (String.append "usage: "
+        (String.append name
+          " ROOT EXPORT INDEX CLAIM… [DIR…] [--find | --fill] [--kept FILE] [--write PATH]"))
       w)))
 ;; the command line's positionals: the claims — each a .shard file under the root —, then the
 ;; directories of the views the session checks and links
-(fn lb_split
-  ((root (List Int)) (xs (List (List Int))) (fs (List (List Int))) (ds (List (List Int))))
-  (Prod (List (List Int)) (List (List Int)))
+(fn lb_split ((root String) (xs (List String)) (fs (List String)) (ds (List String)))
+  (Prod (List String) (List String))
   (match xs
     (nil (Prod.mk (rev fs) (rev ds)))
     ((cons x r)
@@ -269,8 +266,7 @@
        ((some _) (lb_split root r (cons x fs) ds))
        (none (lb_split root r fs (cons x ds)))))))
 ;; the claims before the last, and the last
-(fn lb_last ((xs (List (List Int))) (acc (List (List Int))))
-  (Option (Prod (List (List Int)) (List Int)))
+(fn lb_last ((xs (List String)) (acc (List String))) (Option (Prod (List String) String))
   (match xs
     (nil none)
     ((cons x r)
@@ -278,23 +274,23 @@
        (nil (some (Prod.mk (rev acc) x)))
        ((cons _ _) (lb_last r (cons x acc)))))))
 ;; the claims before the last, each built in the session the one before left
-(fn lb_before
-  ((kit CbKit) (mode CbMode) (s Session) (root (List Int)) (files (List (List Int))) (w World))
+(fn lb_before ((kit CbKit) (mode CbMode) (s Session) (root String) (files (List String)) (w World))
   (Prod (Option Session) World)
   (match files
     (nil (Prod.mk (some s) w))
     ((cons f r)
      (match (cb_module root f)
-       (none (Prod.mk none (write_line (append (utf8 "not a .shard file under the root: ") f) w)))
+       (none (Prod.mk none (print_line (String.append "not a .shard file under the root: " f) w)))
        ((some md)
-        (match (cb_build kit mode (cb_kept_path f) s md f w)
+        (match (cb_build kit mode (utf8 (cb_kept_path f)) s md f w)
           ((Prod.mk none w1) (Prod.mk none w1))
           ((Prod.mk (some (Prod.mk s1 _)) w1) (lb_before kit mode s1 root r w1))))))))
 (fn link_build_by
-  ((name (List Int)) (kit CbKit) (kits (List (Prod (List Int) CbKit))) (libkit CbKit) (w World))
+  ((name String) (kit CbKit) (kits (List (Prod String CbKit))) (libkit CbKit) (w World))
   World
-  (match (get_args w)
-    ((Prod.mk (cons root (cons export (cons index rest))) w1)
+  (match (args_text w)
+    ((Prod.mk none w1) (exit 2 (print_line "build: an argument is not UTF-8" w1)))
+    ((Prod.mk (some (cons root (cons export (cons index rest)))) w1)
      (match (cb_line rest nil none none)
        ((CbLine pos out mode kfile)
         (match (lb_split root pos nil nil)
@@ -304,19 +300,21 @@
              ((some (Prod.mk before file))
               (match (cb_module root file)
                 (none
-                  (exit 2 (write_line (append (utf8 "not a .shard file under the root: ") file) w1)))
+                  (exit 2 (print_line (String.append "not a .shard file under the root: " file) w1)))
                 ((some md)
                  (match (cb_start root export index w1)
                    ((Prod.mk s0 w0)
                     (match (lb_before kit (cb_mode_beside mode) s0 root before w0)
                       ((Prod.mk none w2) (exit 1 w2))
                       ((Prod.mk (some s1) w2)
-                       (lb_link kit kits libkit mode (cb_kept_at kfile (cb_kept_path file)) s1 root
+                       (lb_link kit kits libkit mode (utf8 (cb_kept_at kfile (cb_kept_path file)))
+                         s1
+                         root
                          md
                          file
                          dirs
                          out
                          w2))))))))))))))
     ((Prod.mk _ w1) (lb_usage name w1))))
-(fn link_build ((name (List Int)) (kit CbKit) (libkit CbKit) (w World)) World
+(fn link_build ((name String) (kit CbKit) (libkit CbKit) (w World)) World
   (link_build_by name kit nil libkit w))

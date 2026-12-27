@@ -88,6 +88,7 @@
 (use ast.script.Tried)
 (use ast.sexpr)
 (use ast.sexpr.SExpr)
+(use std.string)
 
 ;; the names of the hint `(lemmas NAME…)`
 (fn hint_lemmas ((hints (List SExpr))) (List Symbol)
@@ -102,14 +103,15 @@
     ((cons (SSym x) r) (cons x (syms_of r)))
     ((cons _ r) (syms_of r))))
 ;; a judge's counts: the calls answered, the ways applied, how many went through, the states
-(fn judge_counts ((j TwJ)) (List Int)
-  (append (utf8 "asked=")
-    (append (show_nat (TwJ.asked j))
-      (append (utf8 " steps=")
-        (append (show_nat (TwJ.steps j))
-          (append (utf8 " passed=")
-            (append (show_nat (TwJ.passed j)) (append (utf8 " states=") (show_nat (TwJ.states j))))))))))
-(fn judge_line ((j TwJ)) (List Int) (append (utf8 "JUDGE ") (judge_counts j)))
+(fn judge_counts ((j TwJ)) String
+  (String.append "asked="
+    (String.append (String.ofInt (TwJ.asked j))
+      (String.append " steps="
+        (String.append (String.ofInt (TwJ.steps j))
+          (String.append " passed="
+            (String.append (String.ofInt (TwJ.passed j))
+              (String.append " states=" (String.ofInt (TwJ.states j))))))))))
+(fn judge_line ((j TwJ)) String (String.append "JUDGE " (judge_counts j)))
 ;; a search's own records, or why none was begun
 (fn ran_lines ((ran (Tried Search))) (List (List Int))
   (match ran
@@ -160,17 +162,17 @@
     (none (utf8 "MEASURED ?"))
     ((some (Prod.mk n ok))
      (append (utf8 "MEASURED ")
-       (append (chars_of_sym n) (append (if ok (utf8 " found ") (utf8 " none ")) tail))))))
+       (append (chars_of_sym n) (append (utf8 (if ok " found " " none ")) tail))))))
 ;; what the checker's search came to, as a record's words
 (fn checker_counts ((f CkFound)) (List Int)
   (match f
     ((CkFound lines picks st refused out)
      (append (ck_last lines)
-       (append (utf8 " picks=")
-         (append (show_nat picks)
-           (append (utf8 " lacks=")
-             (append (show_nat out)
-               (utf8
+       (utf8
+         (String.append " picks="
+           (String.append (String.ofInt picks)
+             (String.append " lacks="
+               (String.append (String.ofInt out)
                  (if refused " replay=refused"
                  (match st
                    ((some _) " replay=ok")
@@ -219,21 +221,20 @@
     (_ acc)))
 ;; what the judge's proof of a goal used, as a record's word: `uses=` and the letters a
 ;; (arithmetic), d (a decision), r (an equation by computing); `-` facts alone; `.` no proof
-(fn uses_text ((found (Option Proof)) (g Goal)) (List Int)
+(fn uses_text ((found (Option Proof)) (g Goal)) String
   (match found
-    (none (utf8 "uses=."))
+    (none "uses=.")
     ((some st)
      (match (goal_term st g)
        ((Done t)
         (match (term_marks t (Marks false false false))
           ((Marks a d r)
-           (append (utf8 "uses=")
+           (String.append "uses="
              (if (bool_or a (bool_or d r))
-               (append (if a (utf8 "a") nil) (append (if d (utf8 "d") nil) (if r (utf8 "r") nil)))
-               (utf8 "-"))))))
-       (_ (utf8 "uses=?"))))))
-(fn found_word ((found (Option Proof)) (g Goal)) (List Int)
-  (if (found_term found g) (utf8 "found") (utf8 "none")))
+               (String.append (if a "a" "") (String.append (if d "d" "") (if r "r" "")))
+               "-")))))
+       (_ "uses=?")))))
+(fn found_word ((found (Option Proof)) (g Goal)) String (if (found_term found g) "found" "none"))
 ;; a statement given to the search with the file's theorems before it, and the question
 ;; answered as a build answers it: `k` the theorems measured before this file
 (fn answer_measured ((h Hunts) (k Int) (s Session) (m Module) (p Proving) (w World))
@@ -264,7 +265,7 @@
                     (let ((f (ck_asked hc st g names (tw_depth))))
                       (measured_with s m p (found_term (checker_found f) g) (both_tail found g j f)
                         w))))
-                 (measured_with s m p (found_term found g) (judge_counts j) w)))))))))))
+                 (measured_with s m p (found_term found g) (utf8 (judge_counts j)) w)))))))))))
 ;; a question answered as a build answers it, with what a search found recorded beside it,
 ;; and the line of it
 (fn measured_with ((s Session) (m Module) (p Proving) (ok Bool) (tail (List Int)) (w World))
@@ -274,7 +275,7 @@
 ;; the words of a theorem asked of both: the judge's verdict, what its proof used, its
 ;; counts, the checker's
 ;; are two proofs of a goal one term: `-` where either is none
-(fn same_word ((a (Option Proof)) (b (Option Proof)) (g Goal)) (List Int)
+(fn same_word ((a (Option Proof)) (b (Option Proof)) (g Goal)) String
   (match a
     ((some sa)
      (match b
@@ -282,21 +283,21 @@
         (match (goal_term sa g)
           ((Done ta)
            (match (goal_term sb g)
-             ((Done tb) (if (expr_eq ta tb) (utf8 "yes") (utf8 "no")))
-             (_ (utf8 "-"))))
-          (_ (utf8 "-"))))
-       (none (utf8 "-"))))
-    (none (utf8 "-"))))
+             ((Done tb) (if (expr_eq ta tb) "yes" "no"))
+             (_ "-")))
+          (_ "-")))
+       (none "-")))
+    (none "-")))
 (fn both_tail ((found (Option Proof)) (g Goal) (j TwJ) (f CkFound)) (List Int)
   (append (utf8 "judge=")
-    (append (found_word found g)
+    (append (utf8 (found_word found g))
       (append (utf8 " ")
-        (append (uses_text found g)
+        (append (utf8 (uses_text found g))
           (append (utf8 " ")
-            (append (judge_counts j)
+            (append (utf8 (judge_counts j))
               (append (utf8 " ")
                 (append (checker_counts f)
-                  (append (utf8 " same=") (same_word found (checker_found f) g)))))))))))
+                  (utf8 (String.append " same=" (same_word found (checker_found f) g))))))))))))
 
 ;; ---- the loop ------------------------------------------------------------------------------------
 ;; a question given to the search: the theorem closed by the proof state found, or left —
@@ -312,7 +313,7 @@
       ((some hunt)
        (match (tw_hunted hunt none st gs kit (tw_budget) nil)
          ((TwFound (TwR _ found) j ran)
-          (let ((w1 (write_line (judge_line j) (print_lines (ran_lines ran) w))))
+          (let ((w1 (print_line (judge_line j) (print_lines (ran_lines ran) w))))
             (match found
               ((some st1) (theorem_close s m p (proof_quiet st1 false) w1))
               (none (theorem_leave s m p w1))))))))))
@@ -331,8 +332,8 @@
        (match (checker_found f)
          ((some st1) (theorem_close s m p (proof_quiet st1 false) w1))
          (none (theorem_leave s m p w1)))))))
-(fn same_line ((a (Option Proof)) (b (Option Proof)) (g Goal)) (List Int)
-  (append (utf8 "SAME ") (same_word a b g)))
+(fn same_line ((a (Option Proof)) (b (Option Proof)) (g Goal)) String
+  (String.append "SAME " (same_word a b g)))
 ;; the same asked of both, the two proofs compared; closed by the checker's
 (fn answer_both
   ((jh (Option TwHunt)) (ch (Option CkHunt)) (s Session) (m Module) (p Proving) (w World))
@@ -352,8 +353,8 @@
              (let
                ((f (ck_asked hc st (proving_goal p) names (tw_depth)))
                 (w1
-                  (write_line (same_line found (checker_found f) (proving_goal p))
-                    (write_line (checker_line f) (write_line (judge_line j) w)))))
+                  (print_line (same_line found (checker_found f) (proving_goal p))
+                    (write_line (checker_line f) (print_line (judge_line j) w)))))
                (match (checker_found f)
                  ((some st1) (theorem_close s m p (proof_quiet st1 false) w1))
                  (none (theorem_leave s m p w1))))))))))))
@@ -382,7 +383,7 @@
     ((Needs s m _ _)
      (match (need_load s m w)
        ((Prod.mk r1 w1) (drive h k r1 w1))))))
-(fn prove_files ((h Hunts) (measure Bool) (s Session) (files (List (List Int))) (w World))
+(fn prove_files ((h Hunts) (measure Bool) (s Session) (files (List String)) (w World))
   (Prod Session World)
   (match files
     (nil (Prod.mk s w))
@@ -393,36 +394,33 @@
           ((Prod.mk s1 w2) (prove_files h measure s1 r w2))))))))
 
 ;; ---- the command ---------------------------------------------------------------------------------
-(record PArgs (root (List Int)) (export (List Int)) (index (List Int)) (first Int) (size Int)
-  (measure Bool)
+(record PArgs (root String) (export String) (index String) (first Int) (size Int) (measure Bool)
   (mode Int)
   (budget Int)
   (show Bool)
-  (files (List (List Int))))
-(fn num_or ((v (List Int)) (d Int)) Int
-  (if (bool_and (< 0 (List.length v)) (all_digits v)) (digits_val v 0) d))
-(fn parse_args ((args (List (List Int))) (a PArgs)) PArgs
+  (files (List String)))
+(fn num_or ((v String) (d Int)) Int
+  (match (String.toNat? v)
+    ((some n) (Int.ofNat n))
+    (none d)))
+(fn parse_args ((args (List String)) (a PArgs)) PArgs
   (match args
     (nil (with PArgs a (files (rev (PArgs.files a)))))
     ((cons x (cons v r))
-     (if (int_list_eq x (utf8 "--measure")) (parse_args (cons v r) (with PArgs a (measure true)))
-     (if (int_list_eq x (utf8 "--checker")) (parse_args (cons v r) (with PArgs a (mode 1)))
-     (if (int_list_eq x (utf8 "--both")) (parse_args (cons v r) (with PArgs a (mode 2)))
-     (if (int_list_eq x (utf8 "--show")) (parse_args (cons v r) (with PArgs a (show true)))
-     (if (int_list_eq x (utf8 "--budget"))
-       (parse_args r (with PArgs a (budget (num_or v (PArgs.budget a)))))
-     (if (int_list_eq x (utf8 "--root")) (parse_args r (with PArgs a (root v)))
-     (if (int_list_eq x (utf8 "--init")) (parse_args r (with PArgs a (export v)))
-     (if (int_list_eq x (utf8 "--init-index")) (parse_args r (with PArgs a (index v)))
-     (if (int_list_eq x (utf8 "--first"))
-       (parse_args r (with PArgs a (first (num_or v (PArgs.first a)))))
-     (if (int_list_eq x (utf8 "--size"))
-       (parse_args r (with PArgs a (size (num_or v (PArgs.size a)))))
-       (parse_args (cons v r) (with PArgs a (files (cons x (PArgs.files a))))))))))))))))
+     (if (= x "--measure") (parse_args (cons v r) (with PArgs a (measure true)))
+     (if (= x "--checker") (parse_args (cons v r) (with PArgs a (mode 1)))
+     (if (= x "--both") (parse_args (cons v r) (with PArgs a (mode 2)))
+     (if (= x "--show") (parse_args (cons v r) (with PArgs a (show true)))
+     (if (= x "--budget") (parse_args r (with PArgs a (budget (num_or v (PArgs.budget a)))))
+     (if (= x "--root") (parse_args r (with PArgs a (root v)))
+     (if (= x "--init") (parse_args r (with PArgs a (export v)))
+     (if (= x "--init-index") (parse_args r (with PArgs a (index v)))
+     (if (= x "--first") (parse_args r (with PArgs a (first (num_or v (PArgs.first a)))))
+     (if (= x "--size") (parse_args r (with PArgs a (size (num_or v (PArgs.size a)))))
+     (parse_args (cons v r) (with PArgs a (files (cons x (PArgs.files a))))))))))))))))
     ((cons x nil)
-     (if (int_list_eq x (utf8 "--measure"))
-       (with PArgs a (measure true) (files (rev (PArgs.files a))))
-       (with PArgs a (files (rev (cons x (PArgs.files a)))))))))
+     (if (= x "--measure") (with PArgs a (measure true) (files (rev (PArgs.files a))))
+     (with PArgs a (files (rev (cons x (PArgs.files a)))))))))
 (fn unsolved ((rs (List Rec))) Int
   (match rs
     (nil 0)
@@ -435,7 +433,7 @@
 ;; the search over a session that holds the outline's program and nothing else; where it
 ;; cannot start, a line that says why, and every question is left
 (fn hunt_in ((a PArgs) (s0 Session) (w World)) (Prod (Option TwHunt) World)
-  (match (load_file s0 (append (PArgs.root a) (utf8 "/compile/outline.shard")) w)
+  (match (load_file s0 (String.append (PArgs.root a) "/compile/outline.shard") w)
     ((Prod.mk so w1)
      (match (tw_hunt_of so)
        ((Done h) (Prod.mk (some (tw_hunt_with h (PArgs.first a) (PArgs.size a))) w1))
@@ -447,7 +445,7 @@
   (list (Prod.mk (ck_text (utf8 "models.x86.word.w64_val")) (sym "models.x86.word.w64_val_lt"))))
 ;; the same over a session that holds the checker's program
 (fn checker_in ((a PArgs) (s0 Session) (w World)) (Prod (Option CkHunt) World)
-  (match (load_file s0 (append (PArgs.root a) (utf8 "/search/proof/check.shard")) w)
+  (match (load_file s0 (String.append (PArgs.root a) "/search/proof/check.shard") w)
     ((Prod.mk sc w1)
      (match (ck_hunt_of sc (PArgs.first a) (PArgs.size a) (PArgs.budget a) (word_bounds))
        ((Done h) (Prod.mk (some h) w1))
@@ -466,12 +464,13 @@
            ((Prod.mk ch w2) (Prod.mk (Hunts jh ch 2 false) w2)))
          (Prod.mk (Hunts jh none 0 false) w1))))))
 (fn main ((w World)) World
-  (match (get_args w)
-    ((Prod.mk args w1)
+  (match (args_text w)
+    ((Prod.mk none w1) (exit 2 (print_line "findproof: an argument is not UTF-8" w1)))
+    ((Prod.mk (some args) w1)
      (let
        ((a
           (parse_args args
-            (make PArgs (root nil) (export nil) (index nil) (first (tw_hunt_size))
+            (make PArgs (root "") (export "") (index "") (first (tw_hunt_size))
               (size (tw_hunt_size))
               (measure false)
               (mode 0)
@@ -479,8 +478,8 @@
               (show false)
               (files nil))))
         (s0 (session_start (PArgs.root a) (PArgs.export a) (PArgs.index a))))
-       (if (= (List.length (session_root s0)) 0)
-         (exit 2 (write_line (utf8 "FINDPROOF-ERROR usage: --root DIR FILE…") w1))
+       (if (= (String.utf8ByteSize (session_root s0)) 0)
+         (exit 2 (print_line "FINDPROOF-ERROR usage: --root DIR FILE…" w1))
          (match (hunts_in a s0 w1)
            ((Prod.mk h w2)
             (if (PArgs.measure a)
@@ -488,14 +487,14 @@
                 ((Prod.mk s w3)
                  (let ((ms (measured (records s))))
                    (exit (failures s)
-                     (write_line (append (utf8 "FINDPROOF: ") (counts_line s))
-                       (write_line
-                         (append (utf8 "FINDPROOF: found again ")
-                           (append (show_nat (found_count ms))
-                             (append (utf8 " of ") (show_nat (List.length ms)))))
+                     (print_line (String.append "FINDPROOF: " (counts_line s))
+                       (print_line
+                         (String.append "FINDPROOF: found again "
+                           (String.append (String.ofInt (found_count ms))
+                             (String.append " of " (String.ofNat (List.length ms)))))
                          w3))))))
               (match (prove_files h false s0 (PArgs.files a) w2)
                 ((Prod.mk s w3)
                  (let ((rs (records s)))
                    (exit (+ (failures s) (unsolved rs))
-                     (write_line (append (utf8 "FINDPROOF: ") (counts_line s)) (print_recs rs w3))))))))))))))
+                     (print_line (String.append "FINDPROOF: " (counts_line s)) (print_recs rs w3))))))))))))))

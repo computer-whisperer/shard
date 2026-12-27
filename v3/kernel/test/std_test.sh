@@ -265,6 +265,12 @@ for bad in "/tmp" "../x" ""; do
 done
 "$EVAL" direct v3/tools/load.shard --root $FAR $INIT $FAR/main.shard --std-root > "$OUT/far_lacks.txt" 2>&1; rc=$?
 checks=$((checks+1)); [ "$rc" = 2 ] && grep -qxF "load: a value is expected after --std-root" "$OUT/far_lacks.txt" || { bad "a flag that lacks its value is not refused (exit $rc)"; head -2 "$OUT/far_lacks.txt" | cut -c1-200; }
+# an argument of the command line is a text: one whose bytes are no UTF-8 is a usage error,
+# before any file is read; and a flag that takes a number refuses another word
+"$EVAL" direct v3/tools/load.shard --root $FAR $INIT "$(printf '%s/\377.shard' "$FAR")" > "$OUT/far_arg.txt" 2>&1; rc=$?
+checks=$((checks+1)); [ "$rc" = 2 ] && grep -qxF "load: an argument is not UTF-8" "$OUT/far_arg.txt" && ! grep -q '^MODULE \|^LOAD' "$OUT/far_arg.txt" || { bad "an argument that is no UTF-8 is not a usage error (exit $rc)"; head -2 "$OUT/far_arg.txt" | cut -c1-200; }
+"$EVAL" direct v3/tools/load.shard --root $FAR $INIT --fuel 12x $FAR/main.shard > "$OUT/far_num.txt" 2>&1; rc=$?
+checks=$((checks+1)); [ "$rc" = 2 ] && grep -qxF "load: a number is expected after --fuel" "$OUT/far_num.txt" || { bad "a flag that takes a number does not refuse another word (exit $rc)"; head -2 "$OUT/far_num.txt" | cut -c1-200; }
 decls=$(grep -c '^ACCEPT ' "$OUT/load.txt")
 echo "std_test: the std root — $n files, the text module, its example and its tie to Lean's text, $decls declarations accepted — loaded and linked in one process in $((e-s)) s"
 echo "std_test: $checks checks, $fail failed"

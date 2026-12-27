@@ -132,8 +132,8 @@
     (nil (VCtor (ht_nil) nil))
     ((cons x r) (VCtor (ht_cons) (list (VInt x) (ht_cells r))))))
 (fn ht_leaf () Val (VCtor (Str (ht_tree) (sym "Leaf")) nil))
-(fn ht_pol ((d Door) (fuel Int)) Policy (policy_of d false nil fuel))
-(fn ht_run_pol ((d Door) (fuel Int)) Policy (policy_of d true nil fuel))
+(fn ht_pol ((d Door) (fuel Int)) Policy (policy_of d false "" fuel))
+(fn ht_run_pol ((d Door) (fuel Int)) Policy (policy_of d true "" fuel))
 (fn ht_fuel () Int 1000000)
 (fn ht_checked ((p Prog) (f Name)) Prep (prepare p f (ht_pol Checked (ht_fuel))))
 (fn ht_assumed ((p Prog) (f Name)) Prep (prepare p f (ht_pol Assumed (ht_fuel))))
@@ -141,9 +141,9 @@
   (match r
     ((PrepNo e _) (sym_eq e reason))
     (_ false)))
-(fn ht_no_text ((r Prep) (reason Symbol) (txt (List Int))) Bool
+(fn ht_no_text ((r Prep) (reason Symbol) (txt String)) Bool
   (match r
-    ((PrepNo e m) (bool_and (sym_eq e reason) (int_list_eq m txt)))
+    ((PrepNo e m) (bool_and (sym_eq e reason) (if (= m txt) true false)))
     (_ false)))
 (fn ht_inv ((r Prep) (args (List Val))) InvRes
   (match r
@@ -157,9 +157,9 @@
   (match r
     ((InvArg j e _) (bool_and (= i j) (sym_eq e reason)))
     (_ false)))
-(fn ht_arg_text ((r InvRes) (i Int) (reason Symbol) (txt (List Int))) Bool
+(fn ht_arg_text ((r InvRes) (i Int) (reason Symbol) (txt String)) Bool
   (match r
-    ((InvArg j e m) (bool_and (= i j) (bool_and (sym_eq e reason) (int_list_eq m txt))))
+    ((InvArg j e m) (bool_and (= i j) (bool_and (sym_eq e reason) (if (= m txt) true false))))
     (_ false)))
 (fn ht_stuck ((r InvRes) (reason Symbol)) Bool
   (match r
@@ -189,7 +189,7 @@
     ((PrepOk h)
      (match (args_at h args)
        ((ArgsOk ivs) (run_loop h (enter h ivs) nil nil left w))
-       ((ArgsBad i e m) (Prod.mk (RunArg i e m) w))))
+       ((ArgsBad i e m) (Prod.mk (RunArg i e (utf8 m)) w))))
     ((PrepNo e m) (Prod.mk (RunLink e m) w))))
 (fn ht_run_spent ((r RunRes) (reason Symbol)) Bool
   (match r
@@ -247,25 +247,17 @@
        (ht_each r rest)))))
 
 (fn cases ((w World)) (Prod (List Case) World)
-  (match
-    (load_prog (utf8 "v3/pins/loader/row_types")
-      (utf8_all (list "v3/pins/loader/row_types/main.shard"))
-      w)
+  (match (load_prog "v3/pins/loader/row_types" (list "v3/pins/loader/row_types/main.shard") w)
     ((Prod.mk (Prod.mk pr _) w1)
      (match
-       (load_prog (utf8 "v3/pins/loader/handle_door")
-         (utf8_all (list "v3/pins/loader/handle_door/main.shard"))
-         w1)
+       (load_prog "v3/pins/loader/handle_door" (list "v3/pins/loader/handle_door/main.shard") w1)
        ((Prod.mk (Prod.mk ph _) w3)
         (match
-          (load_prog (utf8 "v3/pins/loader/entry")
-            (utf8_all (list "v3/pins/loader/entry/kernel/main.shard" "v3/std/string"))
+          (load_prog "v3/pins/loader/entry"
+            (list "v3/pins/loader/entry/kernel/main.shard" "v3/std/string")
             w3)
           ((Prod.mk (Prod.mk pe _) w4)
-           (match
-             (load_prog (utf8 "v3/pins/loader/entry_s")
-               (utf8_all (list "v3/pins/loader/entry_s/main.shard"))
-               w4)
+           (match (load_prog "v3/pins/loader/entry_s" (list "v3/pins/loader/entry_s/main.shard") w4)
              ((Prod.mk (Prod.mk ps _) w5)
               (let ((say (prepare pe (ht_e_fn (sym "main")) (ht_run_pol Checked (ht_fuel)))))
                 (match (ht_run say (list (VInt 21) (ht_cells (utf8 "data"))) w5)
@@ -331,31 +323,28 @@
         (utf8
           "prepare, checked: a parameter stating a type parameter states no closed type — preconditioned")
         (ht_no_text (ht_checked (ht_prog) (ht_nm (sym "first"))) (sym "preconditioned")
-          (utf8
-            "t.first: parameter 1 states (List T0): T0 is a type parameter with no type stated for it")))
+          "t.first: parameter 1 states (List T0): T0 is a type parameter with no type stated for it"))
       (Case
         (utf8 "prepare, checked: a type applied to fewer types than it takes — preconditioned")
         (ht_no_text (ht_checked (ht_prog) (ht_nm (sym "bare"))) (sym "preconditioned")
-          (utf8 "t.bare: parameter 1 states List: List takes 1 type argument(s) and is applied to 0")))
+          "t.bare: parameter 1 states List: List takes 1 type argument(s) and is applied to 0"))
       (Case (utf8 "prepare, checked: a type applied to more, and an integer's type applied to one")
         (bool_and (ht_no (ht_checked (ht_prog) (ht_nm (sym "wide"))) (sym "preconditioned"))
           (ht_no (ht_checked (ht_prog) (ht_nm (sym "intint"))) (sym "preconditioned"))))
       (Case (utf8 "prepare, checked: a type the program does not define — preconditioned")
         (ht_no_text (ht_checked (ht_prog) (ht_nm (sym "ghost"))) (sym "preconditioned")
-          (utf8 "t.ghost: parameter 1 states t.Ghost: t.Ghost is not a type the program defines")))
+          "t.ghost: parameter 1 states t.Ghost: t.Ghost is not a type the program defines"))
       (Case
         (utf8
           "prepare, checked: a Fin's bound is a value argument E dropped — preconditioned, the parameter and the type named")
         (ht_no_text (ht_checked pr (main_fn (sym "val"))) (sym "preconditioned")
-          (utf8
-            "main.val: parameter 1 states Fin: Fin's bound or predicate is a value argument E dropped, which no reading of a value restores")))
+          "main.val: parameter 1 states Fin: Fin's bound or predicate is a value argument E dropped, which no reading of a value restores"))
       (Case (utf8 "prepare, checked: a BitVec's width likewise")
         (ht_no (ht_checked pr (main_fn (sym "width"))) (sym "preconditioned")))
       (Case
         (utf8 "prepare, checked: a Fin among checked parameters — the second of three is named")
         (ht_no_text (ht_checked (ht_prog) (ht_nm (sym "at"))) (sym "preconditioned")
-          (utf8
-            "t.at: parameter 2 states Fin: Fin's bound or predicate is a value argument E dropped, which no reading of a value restores")))
+          "t.at: parameter 2 states Fin: Fin's bound or predicate is a value argument E dropped, which no reading of a value restores"))
       (Case
         (utf8
           "prepare, assumed: the same entry prepares — the caller answers for the bound — and runs: val 2 = 2")
@@ -363,21 +352,21 @@
       ;; ---- the checked door refuses an argument: its position, reason and text ----
       (Case (utf8 "checked: an argument short is argument_count at the first missing position")
         (ht_arg_text (ht_inv total (list (VInt 1))) 2 (sym "argument_count")
-          (utf8 "t.total takes 2 argument(s), got 1")))
+          "t.total takes 2 argument(s), got 1"))
       (Case (utf8 "checked: an argument over is argument_count at the first surplus")
         (ht_arg_text (ht_inv total (list (VInt 1) (ht_cells nil) (VInt 9))) 3 (sym "argument_count")
-          (utf8 "t.total takes 2 argument(s), got 3")))
+          "t.total takes 2 argument(s), got 3"))
       (Case
         (utf8
           "checked: a constructor where the parameter states Int is not_of_type, with the value's head and the type")
         (ht_arg_text (ht_inv total (list (ht_leaf) (ht_cells nil))) 1 (sym "not_of_type")
-          (utf8 "the constructor t.Tree.Leaf at Int")))
+          "the constructor t.Tree.Leaf at Int"))
       (Case (utf8 "checked: an integer where the parameter states a list")
         (ht_arg_text (ht_inv total (list (VInt 1) (VInt 2))) 2 (sym "not_of_type")
-          (utf8 "the integer 2 at (List Int)")))
+          "the integer 2 at (List Int)"))
       (Case (utf8 "checked: a constructor of another type")
         (ht_arg_text (ht_inv total (list (VInt 1) (ht_leaf))) 2 (sym "not_of_type")
-          (utf8 "the constructor t.Tree.Leaf at (List Int)")))
+          "the constructor t.Tree.Leaf at (List Int)"))
       (Case (utf8 "checked: a constructor over the wrong number of fields is field_count")
         (ht_arg (ht_inv total (list (VInt 1) (VCtor (ht_cons) (list (VInt 1))))) 2
           (sym "field_count")))
@@ -387,37 +376,37 @@
           (ht_inv total (list (VInt 1) (VCtor (ht_cons) (list (ht_leaf) (ht_cells nil)))))
           2
           (sym "not_of_type")
-          (utf8 "the constructor t.Tree.Leaf at Int")))
+          "the constructor t.Tree.Leaf at Int"))
       (Case
         (utf8
           "checked: an erased invariant read back — a negative integer where the parameter states Nat is not_a_nat, the text codec's refusal")
         (ht_arg_text (ht_inv (ht_checked (ht_prog) (ht_nm (sym "natid"))) (list (VInt -1))) 1
           (sym "not_a_nat")
-          (utf8 "-1")))
+          "-1"))
       (Case (utf8 "checked: a negative Nat deep in a list")
         (ht_arg_text
           (ht_inv (ht_checked (ht_prog) (ht_nm (sym "total_nat")))
             (list (VInt 0) (ht_cells (list 4 -7 2))))
           2
           (sym "not_a_nat")
-          (utf8 "-7")))
+          "-7"))
       (Case (utf8 "checked, the naming law: a negative Nat in Init's List")
         (ht_arg_text
           (ht_inv (ht_checked ps (main_fn (sym "total"))) (list (VInt 1) (nat_list (list 2 -3))))
           2
           (sym "not_a_nat")
-          (utf8 "-3")))
+          "-3"))
       (Case (utf8 "checked: a ByteArray's element past 255 is not_a_byte")
         (ht_arg_text
           (ht_inv (ht_checked pr (main_fn (sym "unpack"))) (list (nat_list (list 7 300))))
           1
           (sym "not_a_byte")
-          (utf8 "300")))
+          "300"))
       (Case (utf8 "checked: a UInt8 past 255 in Init's List")
         (ht_arg_text (ht_inv (ht_checked pr (main_fn (sym "pack"))) (list (nat_list (list 1 256))))
           1
           (sym "not_a_byte")
-          (utf8 "256")))
+          "256"))
       (Case
         (utf8
           "checked: a String whose bytes are not UTF-8 is not_utf8 — the validity proof the erasure dropped, read from the value")
@@ -599,20 +588,21 @@
   (match (arg_nat a)
     ((some k) k)
     (none 0)))
-(fn ht_bench ((mode (List Int)) (n Int) (d Int) (w World)) World
-  (if (int_list_eq mode (utf8 "each"))
-    (write_line (utf8 (String.append "each " (String.ofInt (ht_bench_each (ht_big d) n 0)))) w)
-  (if (int_list_eq mode (utf8 "once"))
-    (write_line
-      (utf8
-        (String.append "once "
-          (String.ofInt (ht_bench_once (ht_checked (ht_big d) (ht_nm (sym "total"))) n 0))))
+(fn ht_bench ((mode String) (n Int) (d Int) (w World)) World
+  (if (= mode "each")
+    (print_line (String.append "each " (String.ofInt (ht_bench_each (ht_big d) n 0))) w)
+  (if (= mode "once")
+    (print_line
+      (String.append "once "
+        (String.ofInt (ht_bench_once (ht_checked (ht_big d) (ht_nm (sym "total"))) n 0)))
       w)
-    (exit 2 (write_line (utf8 "handle_test: each N D | once N D") w)))))
+    (exit 2 (print_line "handle_test: each N D | once N D" w)))))
 
 (fn main ((w World)) World
-  (match (get_args w)
-    ((Prod.mk (cons mode (cons n (cons d nil))) w1) (ht_bench mode (ht_num n) (ht_num d) w1))
+  (match (args_text w)
+    ((Prod.mk none w1) (exit 2 (print_line "handle_test: an argument is not UTF-8" w1)))
+    ((Prod.mk (some (cons mode (cons n (cons d nil)))) w1)
+     (ht_bench mode (ht_num (utf8 n)) (ht_num (utf8 d)) w1))
     ((Prod.mk _ w1)
      (match (cases w1)
        ((Prod.mk cs w2) (run_cases (utf8 "handle_test") cs 0 w2))))))

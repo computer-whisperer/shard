@@ -119,14 +119,13 @@
 ;; the search's top levels read (by row), whether the export declares anything under a prefix,
 ;; and whether the replay's record stands for this export and this index (od_licence)
 (type OdIx
-  (OdIx (List Int) (List Int) IxHdr (IntMap IxRow) (IntMap (List (Prod Name Int)))
-    (IntMap (List Int))
+  (OdIx String String IxHdr (IntMap IxRow) (IntMap (List (Prod Name Int))) (IntMap (List Int))
     (IntMap (List (Prod Name Bool)))
     Bool))
-(fn odx_export ((x OdIx)) (List Int)
+(fn odx_export ((x OdIx)) String
   (match x
     ((OdIx a _ _ _ _ _ _ _) a)))
-(fn odx_index ((x OdIx)) (List Int)
+(fn odx_index ((x OdIx)) String
   (match x
     ((OdIx _ a _ _ _ _ _ _) a)))
 (fn odx_hdr ((x OdIx)) IxHdr
@@ -159,7 +158,7 @@
 (fn odx_set_pmemo ((x OdIx) (v (IntMap (List (Prod Name Bool))))) OdIx
   (match x
     ((OdIx f0 f1 f2 f3 f4 f5 _ f7) (OdIx f0 f1 f2 f3 f4 f5 v f7))))
-(fn odx0 ((export (List Int)) (index (List Int)) (h IxHdr) (licensed Bool)) OdIx
+(fn odx0 ((export String) (index String) (h IxHdr) (licensed Bool)) OdIx
   (OdIx export index h IMEmpty IMEmpty IMEmpty IMEmpty licensed))
 (fn odx_records ((x OdIx)) Int (ix_hdr_records (odx_hdr x)))
 ;; what K has been fed: the name, level and expression ids of the feed under way (a feed's
@@ -214,7 +213,7 @@
 ;; are not read here: a load cannot hash the export, and kernel/test/init_index.sh compares
 ;; them and sets a record that names other bytes aside. The record is believed as a build's
 ;; outputs are (LAW.md §4)
-(fn od_record_path ((export (List Int))) (List Int) (append export (utf8 ".replayed")))
+(fn od_record_path ((export String)) String (String.append export ".replayed"))
 (fn od_lines ((bs (List Int)) (cur (List Int)) (acc (List (List Int)))) (List (List Int))
   (measure (struct bs))
   (match bs
@@ -244,16 +243,16 @@
                (utf8 (String.append "export " (String.append (String.ofInt (ix_hdr_bytes h)) " "))))
              (od_has_line ls
                (utf8 (String.append "axioms " (String.append (String.ofInt (ix_hdr_axioms h)) " ")))))))))))
-(fn od_licence ((export (List Int)) (h IxHdr) (w World)) (Prod Bool World)
-  (match (read_file (od_record_path export) w)
+(fn od_licence ((export String) (h IxHdr) (w World)) (Prod Bool World)
+  (match (read_file_at (od_record_path export) w)
     ((Prod.mk none w1) (Prod.mk false w1))
     ((Prod.mk (some bs) w1) (Prod.mk (od_record_stands bs h) w1))))
 
 (type OdOpen (OdOpened OdIx) (OdOpenErr Symbol (List Int)))
 ;; the export and its index opened: the meta line against the pin, the index's header,
 ;; the export's size the header's; and whether the replay's record stands for them
-(fn od_open ((export (List Int)) (index (List Int)) (w World)) (Prod OdOpen World)
-  (match (read_range export 0 4096 w)
+(fn od_open ((export String) (index String) (w World)) (Prod OdOpen World)
+  (match (read_range_at export 0 4096 w)
     ((Prod.mk none w1) (Prod.mk (OdOpenErr (sym "missing_file") (utf8 "the export")) w1))
     ((Prod.mk (some bs) w1)
      (match (od_check_meta bs)
@@ -263,7 +262,8 @@
            ((Prod.mk none w2)
             (Prod.mk
               (OdOpenErr (sym "init_index_stale")
-                (append (utf8 "no index at ") (append index (utf8 " (kernel/test/init_index.sh)"))))
+                (utf8
+                  (String.append "no index at " (String.append index " (kernel/test/init_index.sh)"))))
               w2))
            ((Prod.mk (some h) w2)
             (match (ix_verify_size export (ix_hdr_bytes h) w2)
@@ -292,7 +292,11 @@
       ((some o) (Prod.mk (Prod.mk x (if (< o 0) none (some o))) w))
       (none
         (match
-          (od_search x (ix_pad (show_name nm) (ix_name_w)) 0 (- (ix_hdr_names (odx_hdr x)) 1) 0 64 w)
+          (od_search x (utf8 (ix_pad (sym_str (name_sym nm)) (ix_name_w))) 0
+            (- (ix_hdr_names (odx_hdr x)) 1)
+            0
+            64
+            w)
           ((Prod.mk (Prod.mk x1 r) w1)
            (let
              ((o Int
@@ -434,7 +438,7 @@
 ;; offset extracted, whether the offsets came out descending, the first failure
 (type OdWalk
   (OdWalk (IntMap Bool) (IntMap Bool) (IntMap Bool) (IntMap Bool) (List Int) (List OdLine) Int Bool
-    (List Int)))
+    String))
 (fn odw_pn ((x OdWalk)) (IntMap Bool)
   (match x
     ((OdWalk a _ _ _ _ _ _ _ _) a)))
@@ -461,7 +465,7 @@
     ((OdWalk _ _ _ _ _ _ _ a _) a)))
 (fn odw_bad ((x OdWalk)) (List Int)
   (match x
-    ((OdWalk _ _ _ _ _ _ _ _ a) a)))
+    ((OdWalk _ _ _ _ _ _ _ _ a) (utf8 a))))
 (fn odw_set_pn ((x OdWalk) (v (IntMap Bool))) OdWalk
   (match x
     ((OdWalk _ f1 f2 f3 f4 f5 f6 f7 f8) (OdWalk v f1 f2 f3 f4 f5 f6 f7 f8))))
@@ -486,10 +490,10 @@
 (fn odw_set_sorted ((x OdWalk) (v Bool)) OdWalk
   (match x
     ((OdWalk f0 f1 f2 f3 f4 f5 f6 _ f8) (OdWalk f0 f1 f2 f3 f4 f5 f6 v f8))))
-(fn odw_set_bad ((x OdWalk) (v (List Int))) OdWalk
+(fn odw_set_bad ((x OdWalk) (v String)) OdWalk
   (match x
     ((OdWalk f0 f1 f2 f3 f4 f5 f6 f7 _) (OdWalk f0 f1 f2 f3 f4 f5 f6 f7 v))))
-(fn odw0 () OdWalk (OdWalk IMEmpty IMEmpty IMEmpty IMEmpty nil nil 1000000000000 true nil))
+(fn odw0 () OdWalk (OdWalk IMEmpty IMEmpty IMEmpty IMEmpty nil nil 1000000000000 true ""))
 (fn odw_pending ((wk OdWalk) (kind Int) (id Int)) Bool
   (if (= kind 0) (im_has (odw_pn wk) id)
   (if (= kind 1) (im_has (odw_pl wk) id)
@@ -500,7 +504,7 @@
   (if (= kind 1) (odw_set_pl wk (im_insert (odw_pl wk) id v))
   (if (= kind 2) (odw_set_pe wk (im_insert (odw_pe wk) id v))
   (odw_set_pr wk (im_insert (odw_pr wk) id v))))))
-(fn odw_fail ((wk OdWalk) (msg (List Int))) OdWalk
+(fn odw_fail ((wk OdWalk) (msg String)) OdWalk
   (match (odw_bad wk)
     ((cons _ _) wk)
     (nil (odw_set_bad wk msg))))
@@ -685,13 +689,13 @@
         c)))))
 ;; a node line's kind and id, read without parsing
 (fn od_line_id ((line (List Int))) (Option (Prod Int Int))
-  (match (ix_id_in line (utf8 "in"))
+  (match (ix_id_in line "in")
     ((some i) (some (Prod.mk 0 i)))
     (none
-      (match (ix_id_in line (utf8 "il"))
+      (match (ix_id_in line "il")
         ((some i) (some (Prod.mk 1 i)))
         (none
-          (match (ix_id_in line (utf8 "ie"))
+          (match (ix_id_in line "ie")
             ((some i) (some (Prod.mk 2 i)))
             (none none)))))))
 
@@ -707,9 +711,8 @@
      (Prod.mk
        (Prod.mk x1
          (odw_fail wk
-           (utf8
-             (String.append "no block holds "
-               (String.append (od_kind_name kind) (String.append " id " (String.ofInt id)))))))
+           (String.append "no block holds "
+             (String.append (od_kind_name kind) (String.append " id " (String.ofInt id))))))
        w1))
     ((Prod.mk (Prod.mk x1 (some b)) w1)
      (Prod.mk (Prod.mk x1 (odw_schedule (odw_mark wk kind id true) b)) w1)))))))
@@ -741,8 +744,7 @@
        ((Prod.mk none w1)
         (Prod.mk
           (Prod.mk x
-            (odw_fail wk
-              (utf8 (String.append "a constant with no declaration: name id " (String.ofInt i)))))
+            (odw_fail wk (String.append "a constant with no declaration: name id " (String.ofInt i))))
           w1))
        ((Prod.mk (some o) w1) (od_push_consts x (od_push_rec wk done o) done r w1))))))
 (fn od_push_refs ((x OdIx) (wk OdWalk) (done OdDone) (row IxRow) (refs OdRefs) (w World))
@@ -791,8 +793,7 @@
              (Prod.mk
                (Prod.mk x
                  (Prod.mk
-                   (odw_fail wk
-                     (utf8 (String.append "a record is not JSON at byte " (String.ofInt off))))
+                   (odw_fail wk (String.append "a record is not JSON at byte " (String.ofInt off)))
                    done))
                w))
            ((JRes j _)
@@ -801,8 +802,7 @@
                 (Prod.mk
                   (Prod.mk x
                     (Prod.mk
-                      (odw_fail wk
-                        (utf8 (String.append "a malformed record at byte " (String.ofInt off))))
+                      (odw_fail wk (String.append "a malformed record at byte " (String.ofInt off)))
                       done))
                   w))
               ((some refs)
@@ -824,8 +824,7 @@
            (Prod.mk
              (Prod.mk x
                (Prod.mk
-                 (odw_fail wk
-                   (utf8 (String.append "a line without an id at byte " (String.ofInt off))))
+                 (odw_fail wk (String.append "a line without an id at byte " (String.ofInt off)))
                  done))
              w)))
          ((some (Prod.mk kind id))
@@ -835,8 +834,7 @@
                 (Prod.mk
                   (Prod.mk x
                     (Prod.mk
-                      (odw_fail wk
-                        (utf8 (String.append "a line is not JSON at byte " (String.ofInt off))))
+                      (odw_fail wk (String.append "a line is not JSON at byte " (String.ofInt off)))
                       done))
                   w))
               ((JRes j _)
@@ -854,7 +852,7 @@
 (fn od_walk ((x OdIx) (wk OdWalk) (done OdDone) (mode Int) (fuel Int) (w World))
   (Prod (Prod OdIx (Prod OdWalk OdDone)) World)
   (measure (Int.natAbs fuel))
-  (if (<= fuel 0) (Prod.mk (Prod.mk x (Prod.mk (odw_fail wk (utf8 "the block budget")) done)) w)
+  (if (<= fuel 0) (Prod.mk (Prod.mk x (Prod.mk (odw_fail wk "the block budget") done)) w)
   (match (odw_bad wk)
     ((cons _ _) (Prod.mk (Prod.mk x (Prod.mk wk done)) w))
     (nil
@@ -865,14 +863,14 @@
            ((Prod.mk (Prod.mk x1 none) w1)
             (Prod.mk
               (Prod.mk x1
-                (Prod.mk (odw_fail wk (utf8 (String.append "no record row " (String.ofInt b)))) done))
+                (Prod.mk (odw_fail wk (String.append "no record row " (String.ofInt b))) done))
               w1))
            ((Prod.mk (Prod.mk x1 (some row)) w1)
-            (match (read_range (odx_export x1) (ix_row_off row) (ix_row_len row) w1)
+            (match (read_range_at (odx_export x1) (ix_row_off row) (ix_row_len row) w1)
               ((Prod.mk none w2)
                (Prod.mk
                  (Prod.mk x1
-                   (Prod.mk (odw_fail wk (append (utf8 "cannot read ") (odx_export x1))) done))
+                   (Prod.mk (odw_fail wk (String.append "cannot read " (odx_export x1))) done))
                  w2))
               ((Prod.mk (some bs) w2)
                (match

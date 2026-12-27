@@ -137,13 +137,13 @@ record of what each declaration rests on. It is a value. A call takes one and gi
 
 ```
 (sig type Session)                                                                           ; over `Load`
-(sig fn session_start ((root (List Int)) (export (List Int)) (index (List Int))) Session)    ; `ld_start`
-(sig fn load_file ((s Session) (file (List Int)) (w World)) (Prod Session World))            ; `load_root_file`
+(sig fn session_start ((root String) (export String) (index String)) Session)                ; `ld_start`
+(sig fn load_file ((s Session) (file String) (w World)) (Prod Session World))                ; `load_root_file`
 (sig fn failures ((s Session)) Int)                                                          ; refusals and errors among the records
 (sig fn records ((s Session)) (List Rec))                                                    ; `ld_recs`
 (sig fn record_line ((r Rec)) (List Int))                                                    ; `show_rec`
-(sig fn counts_line ((s Session)) (List Int))
-(sig fn session_root ((s Session)) (List Int))
+(sig fn counts_line ((s Session)) String)
+(sig fn session_root ((s Session)) String)
 (sig fn session_citing ((s Session) (names (List Name))) Session)                            ; `Load.kit`
 (sig fn engine_kit () (List Name))
 (sig fn session_stating ((s Session)) Session)                                               ; the load's mode `stated`
@@ -153,11 +153,11 @@ record of what each declaration rests on. It is a value. A call takes one and gi
 (sig fn session_both ((s Session)) Session)                                                  ; both readings compared
 (sig fn session_unchecked ((s Session)) Session)                                             ; every fn a program alone
 (sig fn session_init_whole ((s Session)) Session)                                            ; every proof of Init checked in the session, the replay's record or none
-(sig fn session_std_root ((s Session) (dir (List Int))) Session)                             ; the library — every path that begins `std/` — read under `dir`, for a root that holds none
+(sig fn session_std_root ((s Session) (dir String)) Session)                                 ; the library — every path that begins `std/` — read under `dir`, for a root that holds none
 (sig fn init_stated ((s Session)) Int)                                                       ; the theorems of Init the session holds by statement under that record
-(sig fn init_record ((s Session)) (List Int))                                                ; the record's path; empty where none stands
-(sig fn session_kept ((s Session) (dir (List Int))) Session)                                 ; checks kept under `dir` and used again (`LANGUAGE.md` "A kept check")
-(sig fn session_proved ((s Session) (dir (List Int))) Session)                               ; records of files' checks under `dir`: a file's proofs taken as checked (`LANGUAGE.md`)
+(sig fn init_record ((s Session)) String)                                                    ; the record's path; empty where none stands
+(sig fn session_kept ((s Session) (dir String)) Session)                                     ; checks kept under `dir` and used again (`LANGUAGE.md` "A kept check")
+(sig fn session_proved ((s Session) (dir String)) Session)                                   ; records of files' checks under `dir`: a file's proofs taken as checked (`LANGUAGE.md`)
 (sig fn proved_stated ((s Session)) Int)                                                     ; the theorems of its files the session holds by statement under those records
 (sig fn proved_files ((s Session)) Int)                                                      ; the files it read by their records
 (sig fn session_linked ((s Session)) Session)                                                ; `link_load`
@@ -205,10 +205,10 @@ and holds its reading.
 (type (Added S M P)                    ; ast/records.shard
   (Added S M (List Rec))               ; read to the end: the records made
   (Wants S M P)                        ; stopped at a theorem or an obligation whose proof is `auto`
-  (Needs S M (List Int) Name))         ; stopped at an import: the path of what it names, the module's name
+  (Needs S M String Name))             ; stopped at an import: the path of what it names, the module's name
 (sig fn module_close ((s Session) (m Module)) (Tried Session))
-(sig fn file_open  ((s Session) (file (List Int)) (w World)) (Prod (Added Session Module Proving) World))
-(sig fn check_open ((s Session) (dir (List Int)) (w World)) (Prod (Added Session Module Proving) World))
+(sig fn file_open ((s Session) (file String) (w World)) (Prod (Added Session Module Proving) World))
+(sig fn check_open ((s Session) (dir String) (w World)) (Prod (Added Session Module Proving) World))
 (sig fn need_open ((s Session) (m Module) (w World)) (Prod (Added Session Module Proving) World))
 (sig fn need_met  ((s Session) (m Module) (w World)) (Prod (Added Session Module Proving) World))
 (sig fn need_load ((s Session) (m Module) (w World)) (Prod (Added Session Module Proving) World))
@@ -511,13 +511,13 @@ writes the term as source (§4.7) and builds the tree around it.
 ```
 (sig fn program_linked ((s Session) (entries (Option (List Name))) (w World))
                        (Prod Session World))                          ; `ld_reached`: what `entries` reach, linked
-(sig fn program_text ((s Session)) (List (List Int)))                 ; `dump_prog`'s lines, each as its bytes
+(sig fn program_text ((s Session)) (List String))                     ; `dump_prog`'s lines
 (sig fn facts_text ((s Session)) (List Int))                          ; `facts_lines`: the table of Init's facts
-(sig fn program_c ((s Session) (file (List Int))) (Tried Emitted))    ; `emit_prog`: the C text of a binary
+(sig fn program_c ((s Session) (file String)) (Tried Emitted))        ; `emit_prog`: the C text of a binary
 (sig fn program_run ((s Session) (entry Name) (argv (List (List Int))) (fuel Int)
-                     (trace (List Int)) (lowered Bool) (w World)) (Prod RunRes World))  ; `run_load`
+                     (trace String) (lowered Bool) (w World)) (Prod RunRes World))  ; `run_load`
 (sig fn program_value ((s Session) (f Name) (args (List Val)) (fuel Int)) (Tried EvRes))  ; `value_load`
-(sig fn name_read ((text (List Int))) (Option Name))
+(sig fn name_read ((text String)) (Option Name))
 (fn program ((s Session) (f Name)) (Option EDecl))                    ; today: `prog_find` on the session's programs
 (fn search ((s Session) (ask Ask)) FindRes)                           ; today: `find_in` (`v3/meta/finder.shard`)
 ```
@@ -826,7 +826,7 @@ function's holes (`Side`, `Auto`, `Fill`: `v3/ast/records.shard`). A program cal
 project is to keep the result, and only then.
 
 ```
-(sig fn sidecar_path ((s Session) (file (List Int))) (List Int))   ; of a file the session's records name
+(sig fn sidecar_path ((s Session) (file String)) String)           ; of a file the session's records name
 (sig fn sidecar_read ((text (List Int))) (Tried Side))
 (sig fn sidecar_text ((side Side)) (Tried (List Int)))             ; `render_sidecar`, at the schema written today
 ```

@@ -121,80 +121,85 @@
 (use ast.prog)
 (use ast.records)
 (use ast.script)
-(use ast.sexpr)
 (use kernel.host.World)
 (use ast.prog.Emitted)
 (use ast.records.Rec)
 (use ast.prog.RunRes)
 (use ast.script.Tried)
+(use std.string)
 
-(record Args (root (List Int)) (export (List Int)) (index (List Int)) (files (List (List Int)))
-  (run (Option Name))
+(record Args (root String) (export String) (index String) (files (List String)) (run (Option Name))
   (fuel Int)
-  (argv (List (List Int)))  ; the program's arguments
+  (argv (List (List Int)))  ; the program's arguments, as the host gave them
   (dump Bool)
-  (facts (List Int))  ; the file the facts are written to
+  (facts String)  ; the file the facts are written to
   (budget Int)  ; the instance budget; below 0: none given
-  (emit (List Int))  ; the emit directory
-  (trace (List Int))  ; the trace file
+  (emit String)  ; the emit directory
+  (trace String)  ; the trace file
   (state Bool)  ; the state check
   (lowered Bool)  ; the lowered run
   (both Bool)  ; the two readings' comparison
   (unchecked Bool)  ; every fn a program alone
   (link Bool)  ; the link after the files
-  (kept (List Int))  ; the directory of kept checks; empty: none
-  (proved (List Int))  ; the directory of the records of files' checks; empty: none
+  (kept String)  ; the directory of kept checks; empty: none
+  (proved String)  ; the directory of the records of files' checks; empty: none
   (whole Bool)  ; Init's proofs checked by this load, the replay's record or none
-  (stdroot (Option (List Int)))  ; the library's root; None: the load's own
-  (lacks (List Int)))  ; a flag that takes a value and was given none; empty: no such flag
-(fn parse_args ((args (List (List Int))) (a Args)) Args
+  (stdroot (Option String))  ; the library's root; None: the load's own
+  (lacks String)  ; a flag that takes a value and was given none; empty: no such flag
+  (notnum String))  ; a flag that takes a number and was given another word; empty: no such flag
+(fn parse_args ((args (List String)) (a Args)) Args
   (measure (struct args))
   (match args
     (nil (with Args a (files (rev (Args.files a)))))
     ((cons x r)
-     (if (int_list_eq x (utf8 "--")) (with Args a (files (rev (Args.files a))) (argv r))
-     (if (int_list_eq x (utf8 "--state")) (parse_args r (with Args a (state true)))
-     (if (int_list_eq x (utf8 "--both")) (parse_args r (with Args a (both true)))
-     (if (int_list_eq x (utf8 "--unchecked")) (parse_args r (with Args a (unchecked true)))
-     (if (int_list_eq x (utf8 "--link")) (parse_args r (with Args a (link true)))
-     (if (int_list_eq x (utf8 "--init-whole")) (parse_args r (with Args a (whole true)))
-     (if (int_list_eq x (utf8 "--dump")) (parse_args r (with Args a (dump true)))
-     (if (int_list_eq x (utf8 "--lowered")) (parse_args r (with Args a (lowered true)))
+     (if (= x "--state") (parse_args r (with Args a (state true)))
+     (if (= x "--both") (parse_args r (with Args a (both true)))
+     (if (= x "--unchecked") (parse_args r (with Args a (unchecked true)))
+     (if (= x "--link") (parse_args r (with Args a (link true)))
+     (if (= x "--init-whole") (parse_args r (with Args a (whole true)))
+     (if (= x "--dump") (parse_args r (with Args a (dump true)))
+     (if (= x "--lowered") (parse_args r (with Args a (lowered true)))
      (if (valued_flag x)
        (match r
          ((cons v r2) (parse_args r2 (flag_value a x v)))
          (nil (parse_args nil (with Args a (lacks x)))))
-       (parse_args r (with Args a (files (cons x (Args.files a)))))))))))))))))
+       (parse_args r (with Args a (files (cons x (Args.files a))))))))))))))))
 ;; the flags that take the argument after them
-(fn valued_flag ((x (List Int))) Bool
-  (bool_or (int_list_eq x (utf8 "--root"))
-    (bool_or (int_list_eq x (utf8 "--init"))
-      (bool_or (int_list_eq x (utf8 "--init-index"))
-        (bool_or (int_list_eq x (utf8 "--run"))
-          (bool_or (int_list_eq x (utf8 "--fuel"))
-            (bool_or (int_list_eq x (utf8 "--emit"))
-              (bool_or (int_list_eq x (utf8 "--instance-budget"))
-                (bool_or (int_list_eq x (utf8 "--trace"))
-                  (bool_or (int_list_eq x (utf8 "--facts"))
-                    (bool_or (int_list_eq x (utf8 "--kept"))
-                      (bool_or (int_list_eq x (utf8 "--proved")) (int_list_eq x (utf8 "--std-root"))))))))))))))
-(fn flag_value ((a Args) (x (List Int)) (v (List Int))) Args
-  (if (int_list_eq x (utf8 "--root")) (with Args a (root v))
-  (if (int_list_eq x (utf8 "--init")) (with Args a (export v))
-  (if (int_list_eq x (utf8 "--init-index")) (with Args a (index v))
-  (if (int_list_eq x (utf8 "--run")) (with Args a (run (name_read v)))
-  (if (int_list_eq x (utf8 "--fuel")) (with Args a (fuel (digits_val v 0)))
-  (if (int_list_eq x (utf8 "--emit")) (with Args a (emit v))
-  (if (int_list_eq x (utf8 "--instance-budget")) (with Args a (budget (digits_val v 0)))
-  (if (int_list_eq x (utf8 "--facts")) (with Args a (facts v))
-  (if (int_list_eq x (utf8 "--kept")) (with Args a (kept v))
-  (if (int_list_eq x (utf8 "--proved")) (with Args a (proved v))
-  (if (int_list_eq x (utf8 "--std-root")) (with Args a (stdroot (some v)))
+(fn valued_flag ((x String)) Bool
+  (bool_or (String.beq x "--root")
+    (bool_or (String.beq x "--init")
+      (bool_or (String.beq x "--init-index")
+        (bool_or (String.beq x "--run")
+          (bool_or (String.beq x "--fuel")
+            (bool_or (String.beq x "--emit")
+              (bool_or (String.beq x "--instance-budget")
+                (bool_or (String.beq x "--trace")
+                  (bool_or (String.beq x "--facts")
+                    (bool_or (String.beq x "--kept")
+                      (bool_or (String.beq x "--proved") (String.beq x "--std-root")))))))))))))
+(fn flag_value ((a Args) (x String) (v String)) Args
+  (if (= x "--root") (with Args a (root v))
+  (if (= x "--init") (with Args a (export v))
+  (if (= x "--init-index") (with Args a (index v))
+  (if (= x "--run") (with Args a (run (name_read v)))
+  (if (= x "--fuel") (flag_number a x v)
+  (if (= x "--emit") (with Args a (emit v))
+  (if (= x "--instance-budget") (flag_number a x v)
+  (if (= x "--facts") (with Args a (facts v))
+  (if (= x "--kept") (with Args a (kept v))
+  (if (= x "--proved") (with Args a (proved v))
+  (if (= x "--std-root") (with Args a (stdroot (some v)))
   (with Args a (trace v))))))))))))))
+;; --fuel N, --instance-budget N: a number is digits and nothing else (`String.toNat?`)
+(fn flag_number ((a Args) (x String) (v String)) Args
+  (match (String.toNat? v)
+    (none (with Args a (notnum x)))
+    ((some n)
+     (if (= x "--fuel") (with Args a (fuel (Int.ofNat n))) (with Args a (budget (Int.ofNat n)))))))
 
 ;; the fuel of a run where the command line names none
 (fn default_fuel () Int 1000000000000)
-(fn load_files ((s Session) (files (List (List Int))) (w World)) (Prod Session World)
+(fn load_files ((s Session) (files (List String)) (w World)) (Prod Session World)
   (measure (struct files))
   (match files
     (nil (Prod.mk s w))
@@ -208,57 +213,72 @@
     (nil w)
     ((cons x r) (print_recs r (write_line (record_line x) w)))))
 
+;; the command's own arguments end at a `--`: what follows is the program's, handed to it as
+;; the host gave them — a program's arguments are bytes, on every engine
+(fn own_args ((args (List (List Int))) (acc (List (List Int))))
+  (Prod (List (List Int)) (List (List Int)))
+  (measure (struct args))
+  (match args
+    (nil (Prod.mk (rev acc) nil))
+    ((cons x r) (if (int_list_eq x (utf8 "--")) (Prod.mk (rev acc) r) (own_args r (cons x acc))))))
+;; the command's own arguments are texts: one that is no UTF-8 is a usage error
 (fn main ((w World)) World
   (match (get_args w)
-    ((Prod.mk args w1)
-     (let
-       ((a
-          (parse_args args
-            (make Args (root nil) (export nil) (index nil) (files nil) (run none)
-              (fuel (default_fuel))
-              (argv nil)
-              (dump false)
-              (facts nil)
-              (budget -1)
-              (emit nil)
-              (trace nil)
-              (state false)
-              (lowered false)
-              (both false)
-              (unchecked false)
-              (link false)
-              (kept nil)
-              (proved nil)
-              (whole false)
-              (stdroot none)
-              (lacks nil)))))
-       (let ((s0 (load_flags a (session_start (Args.root a) (Args.export a) (Args.index a)))))
-         (if (< 0 (List.length (Args.lacks a)))
-           (exit 2 (write_line (append (utf8 "load: a value is expected after ") (Args.lacks a)) w1))
-         (if (= (List.length (session_root s0)) 0)
-           (exit 2 (write_line (utf8 "load: --root DIR is required") w1))
-           ;; a flag the session refused, before any file is read: the library's root
-           (if (< 0 (failures s0)) (exit 2 (print_recs (records s0) w1))
-           (if (kept_misused a)
-             (exit 2
-               (write_line
-                 (utf8
-                   "load: --kept is a plain checked load's: not with --link, --state, --both, --unchecked or --facts")
-                 w1))
-           (if (proved_misused a)
-             (exit 2
-               (write_line
-                 (utf8
-                   "load: --proved is a plain checked load's: not with --kept, --state, --both, --unchecked or --facts")
-                 w1))
-           (if (Args.dump a) (main_dump s0 (Args.files a) (Args.facts a) w1)
-           (if (< 0 (List.length (Args.emit a))) (main_emit s0 (Args.files a) (Args.emit a) w1)
-           (match (Args.run a)
-             (none (main_records s0 (Args.files a) (Args.facts a) (Args.link a) w1))
-             ((some entry)
-              (main_run s0 (Args.files a) entry (Args.argv a) (Args.fuel a) (Args.trace a)
-                (Args.lowered a)
-                w1)))))))))))))))
+    ((Prod.mk raw w0)
+     (match (own_args raw nil)
+       ((Prod.mk mine argv)
+        (match (texts_of_utf8? mine)
+          (none (exit 2 (print_line "load: an argument is not UTF-8" w0)))
+          ((some args) (main_args args argv w0))))))))
+(fn main_args ((args (List String)) (argv (List (List Int))) (w1 World)) World
+  (let
+    ((a
+       (parse_args args
+         (make Args (root "") (export "") (index "") (files nil) (run none) (fuel (default_fuel))
+           (argv argv)
+           (dump false)
+           (facts "")
+           (budget -1)
+           (emit "")
+           (trace "")
+           (state false)
+           (lowered false)
+           (both false)
+           (unchecked false)
+           (link false)
+           (kept "")
+           (proved "")
+           (whole false)
+           (stdroot none)
+           (lacks "")
+           (notnum "")))))
+    (let ((s0 (load_flags a (session_start (Args.root a) (Args.export a) (Args.index a)))))
+      (if (< 0 (String.utf8ByteSize (Args.lacks a)))
+        (exit 2 (print_line (String.append "load: a value is expected after " (Args.lacks a)) w1))
+      (if (< 0 (String.utf8ByteSize (Args.notnum a)))
+        (exit 2 (print_line (String.append "load: a number is expected after " (Args.notnum a)) w1))
+      (if (= (String.utf8ByteSize (session_root s0)) 0)
+        (exit 2 (print_line "load: --root DIR is required" w1))
+        ;; a flag the session refused, before any file is read: the library's root
+        (if (< 0 (failures s0)) (exit 2 (print_recs (records s0) w1))
+        (if (kept_misused a)
+          (exit 2
+            (print_line
+              "load: --kept is a plain checked load's: not with --link, --state, --both, --unchecked or --facts"
+              w1))
+        (if (proved_misused a)
+          (exit 2
+            (print_line
+              "load: --proved is a plain checked load's: not with --kept, --state, --both, --unchecked or --facts"
+              w1))
+        (if (Args.dump a) (main_dump s0 (Args.files a) (Args.facts a) w1)
+        (if (< 0 (String.utf8ByteSize (Args.emit a))) (main_emit s0 (Args.files a) (Args.emit a) w1)
+        (match (Args.run a)
+          (none (main_records s0 (Args.files a) (Args.facts a) (Args.link a) w1))
+          ((some entry)
+           (main_run s0 (Args.files a) entry (Args.argv a) (Args.fuel a) (Args.trace a)
+             (Args.lowered a)
+             w1))))))))))))))
 ;; the session under the command's --instance-budget, --state, --both, --unchecked,
 ;; --init-whole, --proved, --std-root and --kept
 (fn load_flags ((a Args) (s Session)) Session
@@ -268,62 +288,64 @@
      (s3 (if (Args.both a) (session_both s2) s2))
      (s4 (if (Args.unchecked a) (session_unchecked s3) s3))
      (s5 (if (Args.whole a) (session_init_whole s4) s4))
-     (s6 (if (< 0 (List.length (Args.proved a))) (session_proved s5 (Args.proved a)) s5))
+     (s6 (if (< 0 (String.utf8ByteSize (Args.proved a))) (session_proved s5 (Args.proved a)) s5))
      (s8 Session
        (match (Args.stdroot a)
          ((some d) (session_std_root s6 d))
          (none s6))))
-    (if (< 0 (List.length (Args.kept a))) (session_kept s8 (Args.kept a)) s8)))
+    (if (< 0 (String.utf8ByteSize (Args.kept a))) (session_kept s8 (Args.kept a)) s8)))
 ;; what a load that checks took of Init by statement, said once before the counts: how many
 ;; theorems, and the replay's record their proofs were checked under. Nothing where none was
 (fn print_init ((s Session) (w World)) World
   (print_proved s
     (if (< 0 (init_stated s))
-      (write_line
-        (append (utf8 "INIT: ")
-          (append (show_nat (init_stated s))
-            (append (utf8 " theorems by statement, their proofs checked by the replay (")
-              (append (init_record s) (utf8 ")")))))
+      (print_line
+        (String.append "INIT: "
+          (String.append (String.ofInt (init_stated s))
+            (String.append " theorems by statement, their proofs checked by the replay ("
+              (String.append (init_record s) ")"))))
         w)
       w)))
 ;; what a load took of its FILES by statement under the records of their checks (--proved),
 ;; said once before the counts. Nothing where none was
 (fn print_proved ((s Session) (w World)) World
   (if (< 0 (proved_files s))
-    (write_line
-      (append (utf8 "FILES: ")
-        (append (show_nat (proved_stated s))
-          (append (utf8 " theorems of ")
-            (append (show_nat (proved_files s))
-              (utf8 " files by statement, their proofs checked when the files' records were written")))))
+    (print_line
+      (String.append "FILES: "
+        (String.append (String.ofInt (proved_stated s))
+          (String.append " theorems of "
+            (String.append (String.ofInt (proved_files s))
+              " files by statement, their proofs checked when the files' records were written"))))
       w)
     w))
 ;; --proved beside a flag that asks for what a record of a file's check does not hold
 (fn proved_misused ((a Args)) Bool
-  (bool_and (< 0 (List.length (Args.proved a)))
-    (bool_or (< 0 (List.length (Args.kept a)))
+  (bool_and (< 0 (String.utf8ByteSize (Args.proved a)))
+    (bool_or (< 0 (String.utf8ByteSize (Args.kept a)))
       (bool_or (Args.state a)
-        (bool_or (Args.both a) (bool_or (Args.unchecked a) (< 0 (List.length (Args.facts a)))))))))
+        (bool_or (Args.both a)
+          (bool_or (Args.unchecked a) (< 0 (String.utf8ByteSize (Args.facts a)))))))))
 ;; --kept beside a flag that asks for what a kept check does not hold
 (fn kept_misused ((a Args)) Bool
-  (bool_and (< 0 (List.length (Args.kept a)))
+  (bool_and (< 0 (String.utf8ByteSize (Args.kept a)))
     (bool_or (Args.link a)
       (bool_or (Args.state a)
-        (bool_or (Args.both a) (bool_or (Args.unchecked a) (< 0 (List.length (Args.facts a)))))))))
+        (bool_or (Args.both a)
+          (bool_or (Args.unchecked a) (< 0 (String.utf8ByteSize (Args.facts a)))))))))
 ;; a load that refused something or met an error: its records and counts, and exit 2
 (fn failed_load ((s Session) (w World)) World
   (exit 2
-    (write_line (append (utf8 "LOAD: ") (counts_line s)) (print_init s (print_recs (records s) w)))))
+    (print_line (String.append "LOAD: " (counts_line s)) (print_init s (print_recs (records s) w)))))
 
 ;; the files loaded, and where the load is clean what `entries` reach linked (None: every
 ;; program): the implementation behind each view a program about to leave still stands at,
 ;; checked on its own (the view's `program_linked`) — no command line names its directory
-(fn linked_files ((s0 Session) (files (List (List Int))) (entries (Option (List Name))) (w World))
+(fn linked_files ((s0 Session) (files (List String)) (entries (Option (List Name))) (w World))
   (Prod Session World)
   (match (load_files s0 files w)
     ((Prod.mk s w1) (if (< 0 (failures s)) (Prod.mk s w1) (program_linked s entries w1)))))
 ;; a clean load, then the canonical text of the program it yielded
-(fn main_dump ((s0 Session) (files (List (List Int))) (facts (List Int)) (w World)) World
+(fn main_dump ((s0 Session) (files (List String)) (facts String) (w World)) World
   (match (linked_files s0 files none w)
     ((Prod.mk s w2)
      (if (< 0 (failures s)) (failed_load s w2)
@@ -331,38 +353,39 @@
 ;; under --facts FILE: what the reading of programs asks K about the constants of Init the
 ;; closure's files cite, written to FILE — the table the Rust bootstrap reads an ordinary
 ;; closure by
-(fn write_facts ((s Session) (file (List Int)) (w World)) World
-  (if (= (List.length file) 0) w
-  (match (write_file file (facts_text s) w)
+(fn write_facts ((s Session) (file String) (w World)) World
+  (if (= (String.utf8ByteSize file) 0) w
+  (match (write_file_at file (facts_text s) w)
     ((Prod.mk true w1) w1)
-    ((Prod.mk false w1) (exit 2 (write_line (append (utf8 "FACTS: cannot write ") file) w1))))))
-(fn print_lines ((ls (List (List Int))) (w World)) World
+    ((Prod.mk false w1) (exit 2 (print_line (String.append "FACTS: cannot write " file) w1))))))
+(fn print_lines ((ls (List String)) (w World)) World
   (measure (struct ls))
   (match ls
     (nil w)
-    ((cons x r) (print_lines r (write_line x w)))))
+    ((cons x r) (print_lines r (print_line x w)))))
 ;; a clean load, then the closure's C text written under DIR; `main` is the first file's
-(fn main_emit ((s0 Session) (files (List (List Int))) (dir (List Int)) (w World)) World
+(fn main_emit ((s0 Session) (files (List String)) (dir String) (w World)) World
   (match (linked_files s0 files none w)
     ((Prod.mk s w2)
      (if (< 0 (failures s)) (failed_load s w2)
      (match
        (program_c s
          (match files
-           (nil nil)
+           (nil "")
            ((cons f _) f)))
        ((Refused _ msg) (exit 2 (write_line (append (utf8 "EMIT: ") msg) w2)))
        ((Done (Emitted fs entry nmod ndecl))
         (match (write_under dir fs w2)
-          ((Prod.mk (some p) w3) (exit 2 (write_line (append (utf8 "EMIT: cannot write ") p) w3)))
+          ((Prod.mk (some p) w3) (exit 2 (print_line (String.append "EMIT: cannot write " p) w3)))
           ((Prod.mk none w3)
-           (write_line
-             (append (utf8 "EMIT: ")
-               (append dir
-                 (append (utf8 " entry=")
-                   (append entry
-                     (append (utf8 " modules=")
-                       (append (show_nat nmod) (append (utf8 " declarations=") (show_nat ndecl))))))))
+           (print_line
+             (String.append "EMIT: "
+               (String.append dir
+                 (String.append " entry="
+                   (String.append entry
+                     (String.append " modules="
+                       (String.append (String.ofInt nmod)
+                         (String.append " declarations=" (String.ofInt ndecl))))))))
              (print_kept (records s) w3))))))))))
 ;; the REACH and KEPT records of a load: each directory linked by reach, and what became of
 ;; each directory's check under --kept, which a build says before its EMIT line
@@ -374,25 +397,24 @@
     ((cons (RReach d) r) (print_kept r (write_line (record_line (RReach d)) w)))
     ((cons _ r) (print_kept r w))))
 ;; every file written under DIR; the first path that cannot be written
-(fn write_under ((dir (List Int)) (fs (List (Prod (List Int) (List Int)))) (w World))
-  (Prod (Option (List Int)) World)
+(fn write_under ((dir String) (fs (List (Prod String (List Int)))) (w World))
+  (Prod (Option String) World)
   (measure (struct fs))
   (match fs
     (nil (Prod.mk none w))
     ((cons (Prod.mk name text) r)
-     (let ((path (append dir (cons 47 name))))
-       (match (write_file path text w)
+     (let ((path (String.append dir (String.append "/" name))))
+       (match (write_file_at path text w)
          ((Prod.mk true w2) (write_under dir r w2))
          ((Prod.mk false w2) (Prod.mk (some path) w2)))))))
 ;; the records and the counts; the exit code is refused + errors; a clean load's facts under
 ;; --facts
-(fn main_records ((s0 Session) (files (List (List Int))) (facts (List Int)) (lnk Bool) (w World))
-  World
-  (match (load_files s0 files (write_line (append (utf8 "LOAD root=") (session_root s0)) w))
+(fn main_records ((s0 Session) (files (List String)) (facts String) (lnk Bool) (w World)) World
+  (match (load_files s0 files (print_line (String.append "LOAD root=" (session_root s0)) w))
     ((Prod.mk sr w2)
      (let ((s Session (if lnk (session_linked sr) sr)))
        (exit (failures s)
-         (write_line (append (utf8 "LOAD: ") (counts_line s))
+         (print_line (String.append "LOAD: " (counts_line s))
            (print_init s
              (print_recs (records s) (if (< 0 (failures s)) w2 (write_facts s facts w2))))))))))
 ;; a clean load, then the program run from the entry — under --lowered its restricted form in
@@ -402,11 +424,11 @@
 ;; evidence binder, a proposition field — is refused `RUN: link preconditioned`
 (fn main_run
   ((s0 Session)
-   (files (List (List Int)))
+   (files (List String))
    (entry Name)
    (argv (List (List Int)))
    (fuel Int)
-   (trace (List Int))
+   (trace String)
    (low Bool)
    (w World))
   World
@@ -416,22 +438,23 @@
      (match (program_run s entry argv fuel trace low w2)
        ((Prod.mk RunOk w3) w3)
        ((Prod.mk (RunOut n) w3)
-        (exit 3 (write_line (append (utf8 "RUN: out of fuel in ") (show_name n)) w3)))
+        (exit 3 (print_line (String.append "RUN: out of fuel in " (sym_str (name_sym n))) w3)))
        ((Prod.mk (RunExhausted r n) w3)
         (exit 3
-          (write_line
-            (append (utf8 "RUN: exhausted ")
-              (append (chars_of_sym r) (append (utf8 " in ") (show_name n))))
+          (print_line
+            (String.append "RUN: exhausted "
+              (String.append (sym_str r) (String.append " in " (sym_str (name_sym n)))))
             w3)))
        ((Prod.mk (RunStuck r n) w3)
         (exit 4
-          (write_line
-            (append (utf8 "RUN: stuck ")
-              (append (chars_of_sym r) (append (utf8 " in ") (show_name n))))
+          (print_line
+            (String.append "RUN: stuck "
+              (String.append (sym_str r) (String.append " in " (sym_str (name_sym n)))))
             w3)))
        ((Prod.mk (RunLink e m) w3)
         (exit 5
-          (write_line (append (utf8 "RUN: link ") (append (chars_of_sym e) (append (utf8 ": ") m)))
+          (print_line
+            (String.append "RUN: link " (String.append (sym_str e) (String.append ": " m)))
             w3)))
        ((Prod.mk (RunArg i r txt) w3)
         (exit 6

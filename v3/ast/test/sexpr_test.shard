@@ -37,16 +37,16 @@
   (match (read_expr src (read_budget))
     ((SOk x _) (show_sexpr x))
     (SEnd (utf8 "<end>"))
-    ((SErr e _) (append (utf8 "ERR ") (chars_of_sym e)))))
+    ((SErr e _) (utf8 (String.append "ERR " (sym_str e))))))
 (fn same ((a (List Int)) (b (List Int))) Bool (int_list_eq a b))
 ;; k copies of a text joined
-(fn copies ((k Int) (t (List Int))) (List Int)
+(fn copies ((k Int) (t String)) String
   (measure (Int.natAbs k))
-  (if (< k 1) nil (append t (copies (- k 1) t))))
+  (if (< k 1) "" (String.append t (copies (- k 1) t))))
 (fulfills copies.dec_1 (by (intro p h) (apply natAbs_pred (arith))))
 ;; 70 ASCII bytes, then 80 characters of two bytes each with no ASCII between them, then more
-(fn long_text () (List Int)
-  (append (copies 35 (utf8 "ab")) (append (copies 80 (utf8 "αβ")) (copies 40 (utf8 "c₁ ")))))
+(fn long_text () String
+  (String.append (copies 35 "ab") (String.append (copies 80 "αβ") (copies 40 "c₁ "))))
 ;; the mark and then each number, as sym_of_chars spells bytes that are no text
 (fn spelled ((bs (List Int))) Symbol (sym_append (sym "�") (numbers bs)))
 (fn numbers ((bs (List Int))) Symbol
@@ -103,14 +103,14 @@
     (Case (utf8 "a symbol of characters past ASCII reads") (same (rt (utf8 "α₁")) (utf8 "α₁")))
     ;; a symbol of bytes a printer built (sym_of_chars): the text, or the bytes spelled out
     (Case (utf8 "built bytes that are UTF-8 are their own symbol")
-      (same (chars_of_sym (sym_of_chars (utf8 "x.α₁ y"))) (utf8 "x.α₁ y")))
+      (same (chars_of_sym (sym "x.α₁ y")) (utf8 "x.α₁ y")))
     (Case (utf8 "so is a text of several pieces, with characters past ASCII across where one ends")
-      (same (chars_of_sym (sym_of_chars (long_text))) (long_text)))
+      (same (chars_of_sym (sym (long_text))) (utf8 (long_text))))
     (Case (utf8 "built bytes that are no UTF-8 are spelled out after the mark")
       (same (chars_of_sym (sym_of_chars (list 97 255))) (utf8 "� 97 255")))
     (Case (utf8 "in a later piece too")
-      (same (chars_of_sym (sym_of_chars (append (long_text) (list 255))))
-        (chars_of_sym (spelled (append (long_text) (list 255))))))
+      (same (chars_of_sym (sym_of_chars (append (utf8 (long_text)) (list 255))))
+        (chars_of_sym (spelled (append (utf8 (long_text)) (list 255))))))
     (Case (utf8 "a number that is no byte is spelled as it is")
       (same (chars_of_sym (sym_of_chars (list 300 -1))) (utf8 "� 300 -1")))
     (Case
@@ -201,41 +201,42 @@
   (match xs
     (nil n)
     ((cons x r) (unwritten_in r (if (unwritten x) (+ n 1) n)))))
-(fn counts_line ((files Int) (forms Int) (unread Int)) (List Int)
-  (append (utf8 "sexpr_test: ")
-    (append (show_int files)
-      (append (utf8 " files, ")
-        (append (show_int forms)
-          (append (utf8 " forms written and read back, ")
-            (append (show_int unread) (utf8 " files that do not read"))))))))
-(fn written_back ((fs (List (List Int))) (files Int) (forms Int) (unread Int) (fails Int) (w World))
+(fn counts_line ((files Int) (forms Int) (unread Int)) String
+  (String.append "sexpr_test: "
+    (String.append (String.ofInt files)
+      (String.append " files, "
+        (String.append (String.ofInt forms)
+          (String.append " forms written and read back, "
+            (String.append (String.ofInt unread) " files that do not read")))))))
+(fn written_back ((fs (List String)) (files Int) (forms Int) (unread Int) (fails Int) (w World))
   World
   (measure (struct fs))
   (match fs
-    (nil (exit fails (write_line (counts_line files forms unread) w)))
+    (nil (exit fails (print_line (counts_line files forms unread) w)))
     ((cons f r)
-     (match (read_file f w)
+     (match (read_file_at f w)
        ((Prod.mk none w1)
         (written_back r (+ files 1) forms unread (+ fails 1)
-          (write_line (append (utf8 "FAIL no such file: ") f) w1)))
+          (print_line (String.append "FAIL no such file: " f) w1)))
        ((Prod.mk (some bs) w1)
         (match (read_all bs)
           ((RAErr _ _)
            (written_back r (+ files 1) forms (+ unread 1) fails
-             (write_line (append (utf8 "UNREAD ") f) w1)))
+             (print_line (String.append "UNREAD " f) w1)))
           ((RAOk xs)
            (let ((bad (unwritten_in xs 0)))
              (if (< 0 bad)
                (written_back r (+ files 1) (+ forms (- (List.length xs) bad)) unread (+ fails 1)
-                 (write_line
-                   (append (utf8 "FAIL ")
-                     (append f (append (utf8 ": forms with no line: ") (show_int bad))))
+                 (print_line
+                   (String.append "FAIL "
+                     (String.append f (String.append ": forms with no line: " (String.ofInt bad))))
                    w1))
                (written_back r (+ files 1) (+ forms (List.length xs)) unread fails w1))))))))))
 
 (fn main ((w World)) World
-  (match (get_args w)
-    ((Prod.mk args w1)
+  (match (args_text w)
+    ((Prod.mk none w1) (exit 2 (print_line "sexpr_test: an argument is not UTF-8" w1)))
+    ((Prod.mk (some args) w1)
      (match args
        (nil (run_cases (utf8 "sexpr_test") (append (cases) (writer_cases)) 0 w1))
        (_ (written_back args 0 0 0 0 w1))))))

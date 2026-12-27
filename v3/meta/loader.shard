@@ -119,52 +119,38 @@
 (use std.string)
 
 ;; ---- paths ---------------------------------------------------------------------------
-;; a path as its components on `/`
-(fn split_path ((bs (List Int)) (cur (List Int)) (acc (List (List Int)))) (List (List Int))
-  (measure (struct bs))
-  (match bs
-    (nil (rev (cons (rev cur) acc)))
-    ((cons c r)
-     (if (= c 47) (split_path r nil (cons (rev cur) acc)) (split_path r (cons c cur) acc)))))
 ;; normalized: empty and `.` components dropped, `..` pops; None if `..` would climb above the start
-(fn norm_parts ((parts (List (List Int))) (acc (List (List Int)))) (Option (List (List Int)))
+(fn norm_parts ((parts (List String)) (acc (List String))) (Option (List String))
   (measure (struct parts))
   (match parts
     (nil (some (rev acc)))
     ((cons p r)
-     (if (int_list_eq p nil) (norm_parts r acc)
-     (if (int_list_eq p (utf8 ".")) (norm_parts r acc)
-     (if (int_list_eq p (utf8 ".."))
+     (if (= p "") (norm_parts r acc)
+     (if (= p ".") (norm_parts r acc)
+     (if (= p "..")
        (match acc
          (nil none)
          ((cons _ a2) (norm_parts r a2)))
        (norm_parts r (cons p acc))))))))
-(fn parts_of ((bs (List Int))) (Option (List (List Int))) (norm_parts (split_path bs nil nil) nil))
-(fn join_path ((parts (List (List Int)))) (List Int)
-  (measure (struct parts))
-  (match parts
-    (nil nil)
-    ((cons p nil) p)
-    ((cons p r) (append p (cons 47 (join_path r))))))
-(fn dir_of ((parts (List (List Int)))) (List (List Int))
+;; a path's components on `/`, normalized
+(fn parts_of ((p String)) (Option (List String)) (norm_parts (String.splitOn p "/") nil))
+;; the path of its components
+(fn join_path ((parts (List String))) String (String.intercalate "/" parts))
+(fn dir_of ((parts (List String))) (List String)
   (measure (struct parts))
   (match parts
     (nil nil)
     ((cons _ nil) nil)
     ((cons p r) (cons p (dir_of r)))))
 ;; the rest of `parts` after the prefix `pre`, or None
-(fn strip_parts ((pre (List (List Int))) (parts (List (List Int)))) (Option (List (List Int)))
+(fn strip_parts ((pre (List String)) (parts (List String))) (Option (List String))
   (measure (struct pre))
   (match pre
     (nil (some parts))
     ((cons p pr)
      (match parts
-       ((cons q qr) (if (int_list_eq p q) (strip_parts pr qr) none))
+       ((cons q qr) (if (= p q) (strip_parts pr qr) none))
        (nil none)))))
-(fn strip_suffix ((suf (List Int)) (bs (List Int))) (Option (List Int))
-  (if (< (List.length bs) (List.length suf)) none
-  (let ((n (- (List.length bs) (List.length suf))))
-    (if (int_list_eq (List.drop n bs) suf) (some (List.take n bs)) none))))
 
 ;; the module path of a root-relative file: `.shard` dropped from the last
 ;; component, each component one name component. A path whose last
@@ -172,76 +158,67 @@
 ;; `DIR/mod.req.shard` and the dir form `DIR/mod.req/mod.req.shard` are
 ;; DIR's view and carry DIR's path (MPView); other files under `mod.req/`
 ;; are refused.
-(type ModPath (MPOk Name) (MPView Name) (MPDir) (MPBad (List Int)))
-(fn module_of ((parts (List (List Int)))) ModPath (module_rest Anon parts))
-(fn module_rest ((m Name) (parts (List (List Int)))) ModPath
+(type ModPath (MPOk Name) (MPView Name) (MPDir) (MPBad String))
+(fn module_of ((parts (List String))) ModPath (module_rest Anon parts))
+(fn module_rest ((m Name) (parts (List String))) ModPath
   (measure (* 2 (List.length parts)))
   (match parts
-    (nil (MPBad (utf8 "empty path")))
+    (nil (MPBad "empty path"))
     ((cons p nil)
-     (if (int_list_eq p (utf8 "mod.req.shard"))
+     (if (= p "mod.req.shard")
        (match m
-         (Anon (MPBad (utf8 "a view at the root: no directory")))
+         (Anon (MPBad "a view at the root: no directory"))
          (_ (MPView m)))
-       (match (strip_suffix (utf8 ".shard") p)
+       (match (String.dropSuffix? p ".shard")
          (none
-           (if (int_list_eq p (utf8 "mod.req"))
-             (MPBad (utf8 "mod.req/ names the dir form's directory, not a module"))
-             MPDir))
-         ((some stem) (module_comp m stem nil)))))
+           (if (= p "mod.req") (MPBad "mod.req/ names the dir form's directory, not a module")
+           MPDir))
+         ((some stem) (module_comp m stem)))))
     ((cons p (cons q nil))
-     (if (bool_and (int_list_eq p (utf8 "mod.req")) (int_list_eq q (utf8 "mod.req.shard")))
+     (if (bool_and (String.beq p "mod.req") (String.beq q "mod.req.shard"))
        (match m
-         (Anon (MPBad (utf8 "a view at the root: no directory")))
+         (Anon (MPBad "a view at the root: no directory"))
          (_ (MPView m)))
        (module_step m p (list q))))
     ((cons p r) (module_step m p r))))
-(fn module_step ((m Name) (p (List Int)) (r (List (List Int)))) ModPath
+(fn module_step ((m Name) (p String) (r (List String))) ModPath
   (measure (+ (* 2 (List.length r)) 1))
-  (if (int_list_eq p (utf8 "mod.req"))
-    (MPBad
-      (utf8 "a file under mod.req/ other than mod.req.shard: mod.req/ holds the view file alone"))
-    (match (module_comp m p nil)
+  (if (= p "mod.req")
+    (MPBad "a file under mod.req/ other than mod.req.shard: mod.req/ holds the view file alone")
+    (match (module_comp m p)
       ((MPOk m2) (module_rest m2 r))
       (x x))))
 ;; a directory's module path: each component one name component
-(fn dir_module ((parts (List (List Int)))) ModPath (dir_module_go Anon parts))
-(fn dir_module_go ((m Name) (parts (List (List Int)))) ModPath
+(fn dir_module ((parts (List String))) ModPath (dir_module_go Anon parts))
+(fn dir_module_go ((m Name) (parts (List String))) ModPath
   (measure (struct parts))
   (match parts
     (nil
       (match m
-        (Anon (MPBad (utf8 "empty path")))
+        (Anon (MPBad "empty path"))
         (_ (MPOk m))))
     ((cons p r)
-     (if (int_list_eq p (utf8 "mod.req"))
-       (MPBad (utf8 "mod.req/ is the dir form's directory, not a module"))
-       (match (module_comp m p nil)
-         ((MPOk m2) (dir_module_go m2 r))
-         (x x))))))
+     (if (= p "mod.req") (MPBad "mod.req/ is the dir form's directory, not a module")
+     (match (module_comp m p)
+       ((MPOk m2) (dir_module_go m2 r))
+       (x x))))))
 ;; the view file of a directory module, dir form first, then flat
-(fn view_candidates ((dir (List (List Int)))) (List (List (List Int)))
-  (list (append dir (utf8_all (list "mod.req" "mod.req.shard")))
-    (append dir (utf8_all (list "mod.req.shard")))))
+(fn view_candidates ((dir (List String))) (List (List String))
+  (list (append dir (list "mod.req" "mod.req.shard")) (append dir (list "mod.req.shard"))))
 ;; the implementation file: DIR/BASE.shard, BASE being DIR's last component
-(fn impl_file ((dir (List (List Int)))) (Option (List (List Int)))
+(fn impl_file ((dir (List String))) (Option (List String))
   (match (rev dir)
     (nil none)
-    ((cons base _) (some (append dir (list (append base (utf8 ".shard"))))))))
+    ((cons base _) (some (append dir (list (String.append base ".shard")))))))
 ;; one component; a dot inside it would split a citation, so it is refused
-(fn module_comp ((m Name) (comp (List Int)) (seen (List Int))) ModPath
-  (measure (struct comp))
-  (match comp
-    (nil
-      (match (name_push m (rev seen))
-        (none (MPBad (utf8 "empty component")))
-        ((some n)
-         (if (bool_and (name_eq m Anon) (name_eq n (n1 (sym "Init"))))
-           (MPBad (utf8 "Init is the import's prefix, never a module"))
-           (MPOk n)))))
-    ((cons c r)
-     (if (= c 46) (MPBad (append (utf8 "a dot in a file name: ") (rev_onto seen comp)))
-     (module_comp m r (cons c seen))))))
+(fn module_comp ((m Name) (comp String)) ModPath
+  (if (String.contains comp ".") (MPBad (String.append "a dot in a file name: " comp))
+  (match (name_push m comp)
+    (none (MPBad "empty component"))
+    ((some n)
+     (if (bool_and (name_eq m Anon) (name_eq n (n1 (sym "Init"))))
+       (MPBad "Init is the import's prefix, never a module")
+       (MPOk n))))))
 (fulfills module_rest.dec_1
   (by
     (intro m parts p q h hb)
@@ -262,7 +239,7 @@
 ;; beside the closure — the prefix its declarations take and the prefixes its `use` lines
 ;; opened —, for a reader that comes back to the module after its file is read
 ;; (`loaded_scope`: code written to stand in it is read as it will be read there)
-(record Loaded (path Name) (file (List Int)) (hash Int) (closure (List Name)) (fork (Option ForkPt))
+(record Loaded (path Name) (file String) (hash Int) (closure (List Name)) (fork (Option ForkPt))
   (ok Bool)
   (ident Name)
   (opened (List Open)))
@@ -272,7 +249,7 @@
 ;; What its reading left waiting goes with it — its fns parked on a name below them, which
 ;; the end of the next file's forms would read as that file's own (flush_parked). Every file
 ;; that was importing it fails with it (import_failed), so nothing still being read waits
-(fn ld_add_failed ((l Load) (mp Name) (rel (List (List Int)))) Load
+(fn ld_add_failed ((l Load) (mp Name) (rel (List String))) Load
   (ld_add_mod (ld_forget_all (ld_with_parked l nil))
     (make Loaded (path mp) (file (join_path rel)) (hash 0) (closure nil) (fork none) (ok false)
       (ident mp)
@@ -285,7 +262,7 @@
 ;; the Init load: none given; the export
 ;; and its index the driver named, opened at the first need; opened — the export and index
 ;; handle, the records the load's environment holds, and the base a re-rooted load starts from
-(type InitSt (InitNone) (InitPaths (List Int) (List Int)) (InitSt OdIx OdDone InitBase))
+(type InitSt (InitNone) (InitPaths String String) (InitSt OdIx OdDone InitBase))
 
 ;; the caches the load keeps beside its checked environment, each of a function of what the
 ;; environment holds of a declaration: K's closures of axioms, and the declarations' parts of
@@ -359,8 +336,8 @@
 (fn ld_unasked ((l Load)) Load (with Load l (asked none)))
 ;; an import a reading stopped at: the root-relative path it names — a file, a view, a
 ;; directory —, and the forms that stand below it
-(type Needed (Needed (List (List Int)) (List SExpr)))
-(fn ld_need ((l Load) (rel (List (List Int))) (below (List SExpr))) Load
+(type Needed (Needed (List String) (List SExpr)))
+(fn ld_need ((l Load) (rel (List String)) (below (List SExpr))) Load
   (with Load l (needs (some (Needed rel below)))))
 (fn ld_unneeded ((l Load)) Load (with Load l (needs none)))
 ;; root, environment, the memos, modules, the Init load, declaration →
@@ -381,15 +358,14 @@
 ;; were read in. The linked table is made of the two where a program leaves the load
 ;; (ld_linked)
 (type Impl (Impl (List EDecl) ESt))
-(record Load (root (List (List Int))) (env CheckedEnv) (memo Memos) (mods (List Loaded))
-  (init InitSt)
+(record Load (root (List String)) (env CheckedEnv) (memo Memos) (mods (List Loaded)) (init InitSt)
   (tbl (IntMap (List (Prod Name Name))))
   (inits (IntMap (List (Prod Name Int))))  ; declaration → ordinal for every declaration of Lean's library the load knows: imported, or spelled by a file that no line of it opens it for and not fetched (init_spelled)
   (stated (IntMap (List Name)))  ; the theorems of Init the environment holds as AXIOMS of their statements, by name: what a load took without its proof (init_fetch). K names one on whatever rests on it; the policy permits it in a load that reads programs alone and in no other (ld_stated)
   (taken (IntMap (List (Prod Name Int))))  ; those of them a load that CHECKS took under the replay's record, each with its closure as Lean's oracle lists it — a mask of the three standard axioms (index.shard) —, which a record states in the theorem's place (stated_out). One taken with no record asked is not here
   (ntaken Int)  ; how many `taken` holds: what a command says a load took by statement
   (whole Bool)  ; the driver's --init-whole: the load takes no theorem of Init by its statement — every proof it names is checked here (ld_init_mode)
-  (stdroot (Option (List (List Int))))  ; the driver's --std-root: the directory the library is read under — every path of the load that begins `std/` — where the load's root holds none (root_path); None: the load's root
+  (stdroot (Option (List String)))  ; the driver's --std-root: the directory the library is read under — every path of the load that begins `std/` — where the load's root holds none (root_path); None: the load's root
   (missed (List (List Int)))  ; the words of the refusals recorded since the reading of the present declaration began that may name a constant of Init the load has not fetched (settle_missed)
   (beyond (List Int))  ; the ordinals of the records of Init the load fetched after its first declaration: its own environment holds them and the base does not (ld_reroot starts without them)
   (mode Symbol)  ; what a reading of a proof reports besides (reader.shard): off — nothing; goals — each block's goals written back as source and counted, the writer's gate; stated — each written proof's statement shown to whoever holds the reading, the engine's count. None says who answers an `auto`: whoever holds the reading does
@@ -423,16 +399,16 @@
   (states (Option (IntMap (List (Prod Name Int)))))  ; the state's check (thread.shard): None in a plain load; under the driver's --state the modes of the functions judged so far
   (asked (Option Asking))  ; the question the reading stopped at: an `auto` whose proof is for whoever holds the reading to give — a build's loop from the file's sidecar (mod_follow, check_follow), a program that holds the reading itself (api.shard). load_forms returns with it set and the forms below it unread (Load.later); None everywhere else
   (needs (Option Needed))  ; the import the reading stopped at (load_forms), for whoever holds the reading to have loaded; None everywhere else
-  (keep (List Int))  ; the directory the load's kept checks are read from and written to (the view's `session_kept`, the driver's --kept); empty: the load keeps none and uses none
+  (keep String)  ; the directory the load's kept checks are read from and written to (the view's `session_kept`, the driver's --kept); empty: the load keeps none and uses none
   (src KcSrc)  ; where the load's files are read from (ld_read): the host; the host with each read noted, in a check that may be kept; the files of a record
   (rested (List KcOf))  ; the kept checks the load rests on, newest first (kc_take)
-  (pdir (List Int))  ; the directory the records of files' checks are read from and written to (the view's `session_proved`, the driver's --proved); empty: the load takes no file's proofs as checked
+  (pdir String)  ; the directory the records of files' checks are read from and written to (the view's `session_proved`, the driver's --proved); empty: the load takes no file's proofs as checked
   (seen (List PvFile))  ; under --proved: every read the load made of the tree, the last first, each by its path, its size and SHA-256, or as absent (ld_read)
   (ptaken (IntMap (List (Prod Name Int))))  ; the theorems of FILES the load took by their statements under such a record, each with the mask of the three axioms the record gives it (stated_out); a re-rooted load starts with none
   (nproved Int)  ; how many `ptaken` holds
   (pfiles Int)  ; how many files the load read so
   (start (Option Load)))  ; the fresh start the load's kept checks begin from, made at the first of them (kc_start)
-(fn load0 ((root (List (List Int)))) Load
+(fn load0 ((root (List String))) Load
   (make Load (root root) (env (env_empty)) (memo (memos_empty)) (mods nil) (init InitNone)
     (tbl IMEmpty)
     (inits IMEmpty)
@@ -474,10 +450,10 @@
     (states none)
     (asked none)
     (needs none)
-    (keep nil)
+    (keep "")
     (src KcHost)
     (rested nil)
-    (pdir nil)
+    (pdir "")
     (seen nil)
     (ptaken IMEmpty)
     (nproved 0)
@@ -492,7 +468,7 @@
 ;; closures of those it took under the replay's record; the new load checks (load0) as the
 ;; old one was asked to (Load.whole), finds the library as it did
 ;; (Load.stdroot), and its policy permits none of them (ld_stated)
-(fn ld_reroot ((l Load) (root (List (List Int)))) Load
+(fn ld_reroot ((l Load) (root (List String))) Load
   (match (Load.init l)
     ((InitSt x _ (InitBase env done inits))
      (with Load (load0 root) (env env) (init (InitSt x done (InitBase env done inits)))
@@ -529,7 +505,7 @@
 ;; a block's goals written back (RDWritten) —: its record, and the plain RDOk. `under` is the
 ;; obligation a discharge's theorem proves — the sidecar's entry bears its name — and Anon for
 ;; a theorem, entered under its own; `file` is the file the proof stands in
-(fn rd_plain ((l Load) (sc Scope) (file (List Int)) (under Name) (rd RDecl)) (Prod Load RDecl)
+(fn rd_plain ((l Load) (sc Scope) (file String) (under Name) (rd RDecl)) (Prod Load RDecl)
   (match rd
     ((RDSolved n k steps ds)
      (Prod.mk
@@ -602,7 +578,7 @@
 ;; closure is its own closure's (stated_out)
 (fn ld_stated ((l Load)) (IntMap (List Name)) (if (Load.unchecked l) (Load.stated l) IMEmpty))
 (fn ld_with_whole ((l Load)) Load (with Load l (whole true)))
-(fn ld_with_stdroot ((l Load) (dir (List (List Int)))) Load (with Load l (stdroot (some dir))))
+(fn ld_with_stdroot ((l Load) (dir (List String))) Load (with Load l (stdroot (some dir))))
 ;; how a load takes Init's theorems (initload.shard od_load's mode): 1 every theorem by its
 ;; statement — a load that reads programs alone, which passes a file's own proofs over too;
 ;; 2 a theorem by its statement where the replay's record stands for the export and the
@@ -616,10 +592,10 @@
     (_ 0)))))
 ;; the replay's record the load goes by: its path, where the load opened an export whose
 ;; record stands; empty otherwise
-(fn ld_init_record ((l Load)) (List Int)
+(fn ld_init_record ((l Load)) String
   (match (Load.init l)
-    ((InitSt x _ _) (if (odx_licensed x) (od_record_path (odx_export x)) nil))
-    (_ nil)))
+    ((InitSt x _ _) (if (odx_licensed x) (od_record_path (odx_export x)) ""))
+    (_ "")))
 ;; the sidecar FILE.auto.shard beside a file — a module's file, or the implementation file of
 ;; a view, read where its check begins (check_impl) —: its entries (sidecar.shard), the proofs
 ;; for the file's `auto`s and the code for its fns' holes; absent = no entries; a sidecar that
@@ -641,7 +617,7 @@
 ;; from the record's files, and a path the record does not hold is noted and answered as no
 ;; file (kc_plain refuses such a reading). Lean's export is not read here: it is the index's
 ;; to read by ranges, and a record names it by the index's header
-(fn ld_read ((l Load) (rel (List Int)) (w World)) (Prod (Prod Load (Option (List Int))) World)
+(fn ld_read ((l Load) (rel String) (w World)) (Prod (Prod Load (Option (List Int))) World)
   (match (ld_read_src l rel w)
     ((Prod.mk (Prod.mk l1 r) w1)
      (Prod.mk
@@ -651,8 +627,8 @@
 ;; checks — no kept checks beside it, not the reading of programs alone, not both readings,
 ;; not the state's check, no prover's session (as a kept check asks: kc_applies)
 (fn pv_on ((l Load)) Bool
-  (bool_and (< 0 (List.length (Load.pdir l)))
-    (bool_and (= (List.length (Load.keep l)) 0)
+  (bool_and (< 0 (String.utf8ByteSize (Load.pdir l)))
+    (bool_and (= (String.utf8ByteSize (Load.keep l)) 0)
       (bool_and (bool_not (Load.unchecked l))
         (bool_and (bool_not (Load.both l))
           (bool_and (sym_eq (Load.mode l) (sym "off"))
@@ -663,19 +639,17 @@
 ;; what such a load holds before it reads a file: the base every file sees is the loader's own
 ;; text and no file of the tree (base_source), named by the path its records name, with no
 ;; sidecar
-(fn pv_seen0 ((dir (List Int))) (List PvFile)
-  (match dir
-    (nil nil)
-    ((cons _ _)
-     (list (pv_seen (join_path (base_rel)) (some (base_source)))
-       (pv_seen (append (drop_shard_suffix (join_path (base_rel))) (utf8 ".auto.shard")) none)))))
-(fn ld_read_src ((l Load) (rel (List Int)) (w World)) (Prod (Prod Load (Option (List Int))) World)
+(fn pv_seen0 ((dir String)) (List PvFile)
+  (if (= dir "") nil
+  (list (pv_seen (join_path (base_rel)) (some (base_source)))
+    (pv_seen (String.append (drop_shard_suffix (join_path (base_rel))) ".auto.shard") none))))
+(fn ld_read_src ((l Load) (rel String) (w World)) (Prod (Prod Load (Option (List Int))) World)
   (match (Load.src l)
     (KcHost
-      (match (read_file (root_path l rel) w)
+      (match (read_file_at (root_path l rel) w)
         ((Prod.mk r w1) (Prod.mk (Prod.mk l r) w1))))
     ((KcLog rs)
-     (match (read_file (root_path l rel) w)
+     (match (read_file_at (root_path l rel) w)
        ((Prod.mk r w1)
         (Prod.mk (Prod.mk (with Load l (src (KcLog (cons (KcFile rel r) rs)))) r) w1))))
     ((KcHeld fs strays)
@@ -688,16 +662,16 @@
 ;; spelling, its module's name and everything said of it are as they were: the library is
 ;; `std` in every load, wherever its files lie. Every read of the load and every path it
 ;; shows of a file goes through here
-(fn root_path ((l Load) (rel (List Int))) (List Int)
+(fn root_path ((l Load) (rel String)) String
   (under_path
     (match (Load.stdroot l)
-      ((some d) (if (std_path rel) d (Load.root l)))
+      ((some d) (if (std_path (utf8 rel)) d (Load.root l)))
       (none (Load.root l)))
     rel))
-(fn under_path ((root (List (List Int))) (rel (List Int))) (List Int)
+(fn under_path ((root (List String)) (rel String)) String
   (match root
     (nil rel)
-    (_ (append (join_path root) (cons 47 rel)))))
+    (_ (String.append (join_path root) (String.append "/" rel)))))
 (fn std_path ((rel (List Int))) Bool
   (if (int_list_eq rel (utf8 "std")) true
   (match (starts_with_lit (utf8 "std/") rel)
@@ -709,10 +683,10 @@
 (fn sided_forms ((s Sided)) (List SExpr)
   (match s
     ((Sided _ fs) fs)))
-(fn read_sidecar ((l0 Load) (ident Name) (rel (List (List Int))) (forms (List SExpr)) (w World))
+(fn read_sidecar ((l0 Load) (ident Name) (rel (List String)) (forms (List SExpr)) (w World))
   (Prod (Prod Load Sided) World)
-  (let ((path (root_path l0 (append (drop_shard_suffix (join_path rel)) (utf8 ".auto.shard")))))
-    (match (ld_read l0 (append (drop_shard_suffix (join_path rel)) (utf8 ".auto.shard")) w)
+  (let ((path (root_path l0 (String.append (drop_shard_suffix (join_path rel)) ".auto.shard"))))
+    (match (ld_read l0 (String.append (drop_shard_suffix (join_path rel)) ".auto.shard") w)
       ((Prod.mk (Prod.mk l none) w1) (Prod.mk (Prod.mk l (Sided nil forms)) w1))
       ((Prod.mk (Prod.mk l (some src)) w1)
        (match (read_all src)
@@ -721,8 +695,8 @@
             (Prod.mk
               (ld_rec l
                 (RLoadErr (join_path rel) (sym "sidecar_malformed")
-                  (append path
-                    (utf8
+                  (utf8
+                    (String.append path
                       (String.append ": "
                         (String.append (sym_str e) (String.append " at byte " (String.ofInt off))))))))
               (Sided nil forms))
@@ -734,7 +708,7 @@
                (Prod.mk
                  (ld_rec l
                    (RLoadErr (join_path rel) (sym "sidecar_malformed")
-                     (append path (utf8 (String.append ": " m)))))
+                     (utf8 (String.append path (String.append ": " m)))))
                  (Sided nil forms))
                w1))
             ((Prod.mk (some (Prod.mk (Prod.mk schema recon) rest)) _)
@@ -743,8 +717,8 @@
                  (Prod.mk
                    (ld_rec l
                      (RLoadErr (join_path rel) (sym "sidecar_schema")
-                       (append path
-                         (utf8
+                       (utf8
+                         (String.append path
                            (String.append ": schema "
                              (String.append (String.ofInt schema)
                                (String.append " is past this loader's "
@@ -764,7 +738,7 @@
                     (Prod.mk
                       (ld_rec l
                         (RLoadErr (join_path rel) (sym "sidecar_malformed")
-                          (append path (utf8 (String.append ": " m)))))
+                          (utf8 (String.append path (String.append ": " m)))))
                       (Sided nil forms))
                     w1))))))))))))
 ;; the code a sidecar holds for the file's fns, each entry put into the form it was made for
@@ -801,7 +775,7 @@
     (none ident)))
 ;; the reports of a sidecar read — an older schema; at the current schema, another
 ;; reconstruction version —: reports, never refusals, the entries standing on replay
-(fn sidecar_reports ((l Load) (file (List Int)) (schema Int) (recon Int) (side Side)) Load
+(fn sidecar_reports ((l Load) (file String) (schema Int) (recon Int) (side Side)) Load
   (match (side_autos side)
     (nil l)
     (_
@@ -1041,8 +1015,7 @@
 ;; whether it is the implementation file of a view (its
 ;; forms stand after the view's declarations), the names of Init under its identity, which
 ;; none of its declarations may take
-(record Fx (module Name) (ident Name) (parts (List (List Int))) (opened (List Open))
-  (vis (List Name))
+(record Fx (module Name) (ident Name) (parts (List String)) (opened (List Open)) (vis (List Name))
   (trusts (List Name))
   (hash Int)
   (view Bool)
@@ -1054,7 +1027,7 @@
   (proved (List PvThm))  ; the file is read BY STATEMENT under the record of its check (pv_try): the theorems the record names
   (pok (List Name)))  ; under --proved, in a file read whole: its theorem forms that read as one theorem and nothing more — what a record of this reading may name (decl_done)
 ;; a file's context as its reading begins: nothing opened, itself alone visible
-(fn fx_start ((mp Name) (ip Name) (rel (List (List Int))) (view Bool) (autos (List Auto))) Fx
+(fn fx_start ((mp Name) (ip Name) (rel (List String)) (view Bool) (autos (List Auto))) Fx
   (make Fx (module mp) (ident ip) (parts rel) (opened nil) (vis (list mp)) (trusts nil)
     (hash (hash_name mp))
     (view view)
@@ -1075,7 +1048,7 @@
 ;; the prefix the file's declarations take: its module, or the sealed directory's for a file
 ;; directly inside one (the K seal: one module across the directory's files)
 (fn fx_private ((f Fx)) Bool (bool_not (name_eq (Fx.ident f) (Fx.module f))))
-(fn fx_file ((f Fx)) (List Int) (join_path (Fx.parts f)))
+(fn fx_file ((f Fx)) String (join_path (Fx.parts f)))
 (fn fx_open ((f Fx) (o Open)) Fx (with Fx f (opened (append (Fx.opened f) (list o)))))
 ;; an import of a module that sees `mods`: the importer sees them too
 (fn fx_see ((f Fx) (mods (List Name))) Fx (with Fx f (vis (names_union (Fx.vis f) mods))))
@@ -1084,7 +1057,7 @@
 (fn fx_add_bin ((f Fx) (s SExpr)) Fx (with Fx f (bins (append (Fx.bins f) (list s)))))
 ;; the fork's file context for the implementation: the view's after its directives, as no
 ;; view, under the implementation file with its own sidecar's entries
-(fn fx_as_impl ((f Fx) (ifile (List (List Int))) (autos (List Auto))) Fx
+(fn fx_as_impl ((f Fx) (ifile (List String)) (autos (List Auto))) Fx
   (with Fx f (view false) (impl true) (parts ifile) (autos autos)))
 ;; LEAN'S LIBRARY IS OPEN IN NO FILE BUT BY ITS LINES: a name of it is cited in full,
 ;; `Init.NAME`, or bare under a `use` of `Init` — `(use Init Nat List)`, `(use Init)` — which
@@ -1101,7 +1074,7 @@
 
 ;; ---- the forms -------------------------------------------------------------------------
 (type Form
-  (FImportFile (List Int))
+  (FImportFile String)
   (FUse Name (List Symbol))
   (FTrusts (List Name))
   (FDecl)
@@ -1116,7 +1089,10 @@
     (_ FDecl)))
 (fn import_form ((args (List SExpr))) Form
   (match args
-    ((cons (SStr p) nil) (FImportFile p))
+    ((cons (SStr bs) nil)
+     (match (text_of_utf8? bs)
+       ((some p) (FImportFile p))
+       (none (FBad (sym "bad_import") "(import \"FILE\"): the path is no UTF-8"))))
     ((cons (SSym i) _)
      (if (sym_eq i (sym "Init"))
        (FBad (sym "bad_import")
@@ -1239,9 +1215,7 @@
   (match ks
     (nil (list (Prod.mk k n)))
     ((cons (Prod.mk kx nx) r)
-     (if (dm_bytes_lt (String.toUTF8 kx) (String.toUTF8 k))
-       (cons (Prod.mk kx nx) (nsort_insert k n r))
-       (cons (Prod.mk k n) ks)))))
+     (if (text_lt kx k) (cons (Prod.mk kx nx) (nsort_insert k n r)) (cons (Prod.mk k n) ks)))))
 ;; the axioms of a closure the file's policy lacks; a view parameter is a
 ;; parameter of the load: permitted, named on the record. So is a theorem of Init that a load
 ;; which reads programs alone took by its statement (STATED: ld_stated, empty in a load that
@@ -3095,7 +3069,7 @@
                                              prog))
                                          d)
                                        (RInstance name (demand_template d)
-                                         (utf8_all (shape_records (demand_shapes d)))
+                                         (shape_records (demand_shapes d))
                                          (decls_declare (Load.env l3) eqs)))))
                                   (match
                                     (build_demands (both_instance l4 f1 d prog lifted)
@@ -3176,7 +3150,7 @@
                                          (decl_infos prog))
                                        prog))
                                    d)
-                                 (RInstance name c (utf8_all (shape_records (demand_shapes d))) nil))))
+                                 (RInstance name c (shape_records (demand_shapes d)) nil))))
                             (match
                               (build_demands (both_instance l2 f1 d prog lifted) f1 name demands 64)
                               ((Prod.mk l3 none) (Prod.mk l3 none))
@@ -3239,9 +3213,7 @@
       (with Load
         (ld_with_e l1 (es_add_decl (es_register_all (Load.etab l1) (Fx.module f) (decl_infos d)) d))
         (einstances (cons ed (Load.einstances l1))))
-      (RInstance (edemand_name ed) (edemand_template ed)
-        (utf8_all (eshape_records (edemand_shapes ed)))
-        nil))))
+      (RInstance (edemand_name ed) (edemand_template ed) (eshape_records (edemand_shapes ed)) nil))))
 (fn assoc_edemand ((n Name) (ds (List EDemand))) (Option EDemand)
   (measure (struct ds))
   (match ds
@@ -3321,7 +3293,7 @@
 ;; whose signature has no L reading; CsNone — not a function at all
 (type CalleeState (CsPark) (CsTyped Callee) (CsRunnable) (CsNone))
 (fn callee_state ((l Load) (sc Scope) (m (List Int))) CalleeState
-  (match (name_of_bytes m nil Anon)
+  (match (name_of_bytes m)
     (none CsNone)
     ((some n) (callee_hits l n (only_values (eresolve (Load.etab l) sc n))))))
 (fn callee_hits ((l Load) (written Name) (hs (List EHit))) CalleeState
@@ -4204,7 +4176,7 @@
     (bool_or (= c 40)
       (bool_or (= c 41)
         (bool_or (= c 58) (bool_or (= c 44) (bool_or (= c 59) (bool_or (= c 34) (= c 96)))))))))
-(fn init_err ((l Load) (file (List Int)) (reason Symbol) (detail (List Int))) Load
+(fn init_err ((l Load) (file String) (reason Symbol) (detail (List Int))) Load
   (ld_rec l (RLoadErr file reason detail)))
 ;; a file prepared after its leading directives: the export opened (a load given none ends
 ;; the file here, `init_unavailable`), the names of Init under its identity, which none of
@@ -4362,7 +4334,7 @@
   (match ws
     (nil nil)
     ((cons t r)
-     (match (name_of_bytes t nil Anon)
+     (match (name_of_bytes t)
        ((some n)
         (let ((k (init_strip_at n))) (cons k (append (scope_candidates sc k) (words_names sc r)))))
        (none (words_names sc r))))))
@@ -4418,7 +4390,7 @@
 (fn init_strip_at ((t Name)) Name
   (match (starts_with_lit (utf8 "@") (show_name t))
     ((some r)
-     (match (name_of_bytes r nil Anon)
+     (match (name_of_bytes r)
        ((some n) n)
        (none t)))
     (none t)))
@@ -4515,8 +4487,7 @@
     ((InitSt x done base)
      (match (od_load x (Load.env l) done ords mode w)
        ((Prod.mk (OdLoadErr x1 e m) w1)
-        (Prod.mk (Prod.mk (init_err (ld_with_init l (InitSt x1 done base)) (utf8 "Init") e m) none)
-          w1))
+        (Prod.mk (Prod.mk (init_err (ld_with_init l (InitSt x1 done base)) "Init" e m) none) w1))
        ((Prod.mk (OdLoaded x1 run1 done1 cs n sts) w1)
         (let
           ((l1 (ld_add_stated (ld_add_inits (ld_with_env l (run_env run1) (Load.memo l)) cs) sts)))
@@ -4573,7 +4544,7 @@
 ;; what K accepted of each (its hash) — compared with the load's own reading of the same
 ;; file, as a fork's modules are (forks_agree) —; and the tables its programs were read by
 ;; (--facts)
-(record KcOf (dir (List Int)) (mods (List Loaded)) (cited Cited))
+(record KcOf (dir String) (mods (List Loaded)) (cited Cited))
 (fn ld_cited ((l Load)) (List Cited)
   (cons (cited_of l) (append (cited_each (Load.linked l)) (kc_cited (Load.rested l)))))
 (fn cited_of ((l Load)) Cited (Cited (Load.etab l) (Load.env l) (ld_cited_init l) (Load.stated l)))
@@ -4607,8 +4578,8 @@
 
 ;; the load a driver starts from: the export and its index named (`--init EXPORT --init-index
 ;; INDEX`), opened at the first file (init_opened); neither named: no file loads
-(fn ld_start ((rootp (List (List Int))) (export (List Int)) (index (List Int))) Load
-  (if (= (List.length export) 0) (load0 rootp)
+(fn ld_start ((rootp (List String)) (export String) (index String)) Load
+  (if (= (String.utf8ByteSize export) 0) (load0 rootp)
   (ld_with_init (load0 rootp) (InitPaths export index))))
 
 ;; ---- files and modules -----------------------------------------------------------------------
@@ -4683,22 +4654,23 @@
 ;; a file named on the command line: under the root, spelled from the same base as the root
 ;; — or, where the library's root is given, under that at `std/…`, the path the library's
 ;; files have on the host (named_rel) —; then what the root read twice compared (forks_agree)
-(fn load_root_file ((l Load) (file (List Int)) (w World)) (Prod Load World)
+(fn load_root_file ((l Load) (file String) (w World)) (Prod Load World)
   (match (load_root l file w)
     ((Prod.mk l1 w1) (Prod.mk (forks_agree l l1) w1))))
-(fn load_root ((l Load) (file (List Int)) (w World)) (Prod Load World)
+(fn load_root ((l Load) (file String) (w World)) (Prod Load World)
   (match (parts_of file)
     (none (Prod.mk (ld_rec l (RLoadErr file (sym "bad_path") (utf8 ""))) w))
     ((some parts)
      (match (named_rel l parts)
-       (none (Prod.mk (ld_rec l (RLoadErr file (sym "outside_root") (join_path (Load.root l)))) w))
+       (none
+         (Prod.mk (ld_rec l (RLoadErr file (sym "outside_root") (utf8 (join_path (Load.root l))))) w))
        ((some rel)
         (match (module_of rel)
           (MPDir (load_dir_checked l rel (import_depth) w))
           (_ (load_need l (NeedImport rel) (import_depth) w))))))))
 ;; the root-relative parts of a path named to the load: the path under the root; or, of one
 ;; that is not under it, under the library's root where that begins `std/…`
-(fn named_rel ((l Load) (parts (List (List Int)))) (Option (List (List Int)))
+(fn named_rel ((l Load) (parts (List String))) (Option (List String))
   (match (strip_parts (Load.root l) parts)
     ((some rel) (some rel))
     (none
@@ -4706,8 +4678,7 @@
         (none none)
         ((some d)
          (match (strip_parts d parts)
-           ((some (cons a (cons b r)))
-            (if (int_list_eq a (utf8 "std")) (some (cons a (cons b r))) none))
+           ((some (cons a (cons b r))) (if (= a "std") (some (cons a (cons b r))) none))
            (_ none)))))))
 
 ;; ---- a module's reading ------------------------------------------------------------------------
@@ -4751,7 +4722,7 @@
 ;;
 ;; what a reading stopped for, which the load must hold before it goes on: the module an import
 ;; names by its root-relative path — a file, a view, a directory —, or the base
-(type Need (NeedImport (List (List Int))) (NeedBase))
+(type Need (NeedImport (List String)) (NeedBase))
 ;; A module being read, a value beside the load: its file context; the leading directives and
 ;; the declarations it has been given, as written (what its `use` lines are judged against when
 ;; it joins the load); the records its forms declared, which a `make` or a `with` in a later
@@ -4850,14 +4821,15 @@
     (bool_and (pv_on l)
       (bool_and (ModSt.file ms)
         (bool_and (bool_not (Fx.view f)) (bool_and (bool_not (Fx.impl f)) (bool_not (fx_private f))))))))
-(fn pv_path ((l Load) (m Name)) (List Int)
-  (append (Load.pdir l) (cons 47 (append (show_name m) (utf8 ".checked")))))
-(fn pv_export ((l Load)) (List Int)
+(fn pv_path ((l Load) (m Name)) String
+  (String.append (Load.pdir l) (String.append "/" (String.append (sym_str (name_sym m)) ".checked"))))
+(fn pv_export ((l Load)) String
   (match (Load.init l)
     ((InitSt x _ _)
-     (append (show_int (ix_hdr_records (odx_hdr x))) (cons 32 (show_int (ix_hdr_bytes (odx_hdr x))))))
-    (_ nil)))
-(fn pv_holds ((fs (List PvFile)) (p (List Int))) Bool
+     (String.append (String.ofInt (ix_hdr_records (odx_hdr x)))
+       (String.append " " (String.ofInt (ix_hdr_bytes (odx_hdr x))))))
+    (_ "")))
+(fn pv_holds ((fs (List PvFile)) (p String)) Bool
   (match (pv_find fs p)
     ((some (some _)) true)
     (_ false)))
@@ -4866,7 +4838,7 @@
 (fn pv_stands ((l Load) (f Fx) (r PvRec)) Bool
   (bool_and (int_list_eq (PvRec.module r) (show_name (Fx.module f)))
     (bool_and (< 0 (List.length (PvRec.export r)))
-      (bool_and (int_list_eq (PvRec.export r) (pv_export l))
+      (bool_and (int_list_eq (PvRec.export r) (utf8 (pv_export l)))
         (bool_and (= (PvRec.budget r) (Load.budget l))
           (bool_and (pv_holds (PvRec.files r) (fx_file f)) (pv_same (PvRec.files r) (Load.seen l))))))))
 ;; before a file's first declaration: where its record stands, the file is read by statement
@@ -4876,7 +4848,7 @@
   (if (bool_not (pv_file_ok l ms)) (Prod.mk (Prod.mk l ms) w)
   (match (init_opened l w)
     ((Prod.mk (Prod.mk l1 _) w1)
-     (match (read_file (pv_path l1 (Fx.module (ModSt.fx ms))) w1)
+     (match (read_file_at (pv_path l1 (Fx.module (ModSt.fx ms))) w1)
        ((Prod.mk none w2) (Prod.mk (Prod.mk l1 ms) w2))
        ((Prod.mk (some bs) w2)
         (match (pv_parse bs)
@@ -4950,12 +4922,12 @@
               ((some (some id))
                (match
                  (pv_find (Load.seen l)
-                   (append (drop_shard_suffix (Loaded.file ld)) (utf8 ".auto.shard")))
+                   (String.append (drop_shard_suffix (Loaded.file ld)) ".auto.shard"))
                  ((some sid)
                   (pv_files l r
                     (cons (PvFile (Loaded.file ld) (some id))
                       (cons
-                        (PvFile (append (drop_shard_suffix (Loaded.file ld)) (utf8 ".auto.shard"))
+                        (PvFile (String.append (drop_shard_suffix (Loaded.file ld)) ".auto.shard")
                           sid)
                         acc))))
                  (none none)))
@@ -4976,13 +4948,15 @@
                (none (Prod.mk (Prod.mk l ms) w))
                ((some fs)
                 (match
-                  (write_file (pv_path l (Fx.module (ModSt.fx ms)))
+                  (write_file_at (pv_path l (Fx.module (ModSt.fx ms)))
                     (pv_text
-                      (pv_rec (show_name (Fx.module (ModSt.fx ms))) (pv_export l) (Load.budget l) fs
+                      (pv_rec (show_name (Fx.module (ModSt.fx ms))) (utf8 (pv_export l))
+                        (Load.budget l)
+                        fs
                         ts))
                     w)
                   ((Prod.mk _ w1) (Prod.mk (Prod.mk l ms) w1)))))))))))))
-(fn ld_with_pdir ((l Load) (dir (List Int))) Load (with Load l (pdir dir) (seen (pv_seen0 dir))))
+(fn ld_with_pdir ((l Load) (dir String)) Load (with Load l (pdir dir) (seen (pv_seen0 dir))))
 ;; the list's demand of Init, its taken names, its realize heads. The E count is taken after
 ;; the imports and the base: the list's own declarations from here (rec_threads). A view's
 ;; fork point is the load as it stands now, outside the module's reading: the loader's state
@@ -5107,7 +5081,7 @@
     ((Prod.mk (Prod.mk l1 (some ms)) w1)
      (match (mod_follow l1 ms (- fuel 1) (read_steps) w1)
        ((Prod.mk (Prod.mk l2 _) w2) (Prod.mk l2 w2)))))))
-(fn need_file ((nd Need)) (List Int)
+(fn need_file ((nd Need)) String
   (match nd
     ((NeedImport rel) (join_path rel))
     (NeedBase (join_path (base_rel)))))
@@ -5133,23 +5107,26 @@
          w)
        (match (module_of rel)
          ((MPBad m)
-          (Prod.mk (Prod.mk (ld_rec l (RLoadErr (join_path rel) (sym "bad_module_name") m)) none) w))
+          (Prod.mk
+            (Prod.mk (ld_rec l (RLoadErr (join_path rel) (sym "bad_module_name") (utf8 m))) none)
+            w))
          (MPDir (dir_open l rel fuel w))
          ((MPView mp) (path_open l rel mp true fuel w))
          ((MPOk mp) (path_open l rel mp false fuel w)))))))
 ;; a root-relative file as the module `mp`, a view when `view`: once — a module the load holds
 ;; under this file, loaded or failed, is not read again, and the importer reads which —; a
 ;; cycle refused
-(fn path_open ((l Load) (rel (List (List Int))) (mp Name) (view Bool) (fuel Int) (w World))
+(fn path_open ((l Load) (rel (List String)) (mp Name) (view Bool) (fuel Int) (w World))
   (Prod (Prod Load (Option ModSt)) World)
   (match (ld_find_mod (Load.mods l) mp)
     ((some m)
-     (if (int_list_eq (Loaded.file m) (join_path rel)) (Prod.mk (Prod.mk l none) w)
+     (if (= (Loaded.file m) (join_path rel)) (Prod.mk (Prod.mk l none) w)
      (Prod.mk
        (Prod.mk
          (ld_rec l
            (RLoadErr (join_path rel) (sym "module_collision")
-             (append (show_name mp) (append (utf8 " is already ") (Loaded.file m)))))
+             (utf8
+               (String.append (sym_str (name_sym mp)) (String.append " is already " (Loaded.file m))))))
          none)
        w)))
     (none
@@ -5165,7 +5142,8 @@
            (Prod.mk
              (Prod.mk
                (ld_rec la
-                 (RLoadErr (join_path rel) (sym "missing_file") (root_path la (join_path rel))))
+                 (RLoadErr (join_path rel) (sym "missing_file")
+                   (utf8 (root_path la (join_path rel)))))
                none)
              w1))
           ((Prod.mk (Prod.mk la (some src)) w1) (text_open la rel mp view src w1))))))))
@@ -5183,11 +5161,11 @@
 ;; is not asked for it, as it is not asked for the base: the session loads the module as a
 ;; build does and the reading goes on (mod_texted; ck_texted, below with the check; api.shard
 ;; `stood`, `checked`)
-(fn text_asked ((l Load) (rel (List (List Int))) (forms (List SExpr))) Bool
+(fn text_asked ((l Load) (rel (List String)) (forms (List SExpr))) Bool
   (if (text_own rel) false (decls_have_str forms)))
-(fn text_own ((rel (List (List Int)))) Bool
+(fn text_own ((rel (List String))) Bool
   (match rel
-    ((cons a (cons b _)) (bool_and (int_list_eq a (utf8 "std")) (int_list_eq b (utf8 "string"))))
+    ((cons a (cons b _)) (bool_and (String.beq a "std") (String.beq b "string")))
     (_ false)))
 (fn decls_have_str ((forms (List SExpr))) Bool
   (measure (struct forms))
@@ -5197,16 +5175,16 @@
      (match (form_of s)
        (FDecl (if (has_str s) true (decls_have_str r)))
        (_ (decls_have_str r))))))
-(fn text_given ((l Load) (rel (List (List Int))) (forms (List SExpr))) (List SExpr)
+(fn text_given ((l Load) (rel (List String)) (forms (List SExpr))) (List SExpr)
   (if (text_asked l rel forms) (cons (text_import rel) forms) forms))
-(fn text_seen ((l Load) (rel (List (List Int))) (forms (List SExpr)) (f Fx)) Fx
+(fn text_seen ((l Load) (rel (List String)) (forms (List SExpr)) (f Fx)) Fx
   (if (text_asked l rel forms) (fx_see f (list (text_marker))) f))
 ;; forms added to a module that does not see the text module yet: are they asked?
 (fn text_added ((l Load) (f Fx) (forms (List SExpr))) Bool
   (if (mem_name (text_marker) (Fx.vis f)) false (text_asked l (Fx.parts f) forms)))
 ;; is the import `rel` the text module's, in a reading that was given it for a literal?
-(fn text_need ((f Fx) (rel (List (List Int)))) Bool
-  (bool_and (mem_name (text_marker) (Fx.vis f)) (int_list_eq (join_path rel) (utf8 "std/string"))))
+(fn text_need ((f Fx) (rel (List String))) Bool
+  (bool_and (mem_name (text_marker) (Fx.vis f)) (if (= (join_path rel) "std/string") true false)))
 ;; a module's reading stopped at that import: the module loaded as a build loads one, and the
 ;; reading gone on to its next stop
 (fn mod_texted ((r (Prod (Prod Load ModSt) World))) (Prod (Prod Load ModSt) World)
@@ -5220,20 +5198,20 @@
           (Prod.mk (Prod.mk l ms) w)))
        (_ (Prod.mk (Prod.mk l ms) w))))))
 ;; (import "../…/std/string"): from the file's own directory to the root's
-(fn text_import ((rel (List (List Int)))) SExpr
-  (SList (list (SSym (sym "import")) (SStr (text_up rel (utf8 "std/string"))))))
-(fn text_up ((rel (List (List Int))) (acc (List Int))) (List Int)
+(fn text_import ((rel (List String))) SExpr
+  (SList (list (SSym (sym "import")) (SStr (utf8 (text_up rel "std/string"))))))
+(fn text_up ((rel (List String)) (acc String)) String
   (measure (struct rel))
   (match rel
     (nil acc)
     ((cons _ nil) acc)
-    ((cons _ r) (text_up r (append (utf8 "../") acc)))))
+    ((cons _ r) (text_up r (String.append "../" acc)))))
 ;; a module's text as the module `mp`: a file's that path_open read, or the base's
 ;; (base.shard), which no file holds. The text read, its record forms expanded, the prefix its
 ;; declarations take found, its leading directives split off, its sidecar read — and its first
 ;; stages run (mod_list). A text that does not read or expand is its file's record and no
 ;; module
-(fn text_open ((l Load) (rel (List (List Int))) (mp Name) (view Bool) (src (List Int)) (w World))
+(fn text_open ((l Load) (rel (List String)) (mp Name) (view Bool) (src (List Int)) (w World))
   (Prod (Prod Load (Option ModSt)) World)
   (match (read_all src)
     ((RAErr e off)
@@ -5298,34 +5276,35 @@
         w))
     ((some stems)
      (let ((rel (with_shard stems)))
-       (if (base_reserved (utf8_all rel))
+       (if (base_reserved rel)
          (Prod.mk
            (Refused (sym "reserved_module")
              (utf8 "the module `shard` is the system's own: the base every file sees"))
            w)
-         (match (module_of (utf8_all rel))
+         (match (module_of rel)
            ((MPOk _)
             (match (ld_find_mod (Load.mods l) mp)
               ((some m)
                (Prod.mk
                  (Refused (sym "module_collision")
-                   (append (show_name mp) (append (utf8 " is already ") (Loaded.file m))))
+                   (utf8
+                     (String.append (sym_str (name_sym mp))
+                       (String.append " is already " (Loaded.file m)))))
                  w))
               (none
-                (match (sealed_above l nil (utf8_all rel) w)
+                (match (sealed_above l nil rel w)
                   ((Prod.mk (Prod.mk _ (some d)) w1)
                    (Prod.mk
                      (Refused (sym "private_module")
-                       (append (show_name mp)
-                         (append (utf8 " is inside the sealed directory ")
-                           (append (join_path d)
-                             (utf8 " — a module made in memory is named outside it")))))
+                       (utf8
+                         (String.append (sym_str (name_sym mp))
+                           (String.append " is inside the sealed directory "
+                             (String.append (join_path d)
+                               " — a module made in memory is named outside it")))))
                      w1))
                   ((Prod.mk (Prod.mk la none) w1)
-                   (Prod.mk
-                     (Done (Prod.mk la (mod_new (fx_start mp mp (utf8_all rel) false nil) false)))
-                     w1))))))
-           ((MPBad m) (Prod.mk (Refused (sym "bad_module_name") m) w))
+                   (Prod.mk (Done (Prod.mk la (mod_new (fx_start mp mp rel false nil) false))) w1))))))
+           ((MPBad m) (Prod.mk (Refused (sym "bad_module_name") (utf8 m)) w))
            (_ (Prod.mk (Refused (sym "bad_module_name") (show_name mp)) w))))))))
 ;; the depth an import among the module's forms is followed to: a root file's
 (fn mod_fuel () Int (- (import_depth) 1))
@@ -5503,7 +5482,7 @@
 ;; the prefix a file's declarations take: its own module, or the sealed directory's for a file
 ;; directly inside a directory that has a view (one module across the directory's files; the
 ;; view and the implementation already carry it)
-(fn sealed_ident ((l Load) (rel (List (List Int))) (mp Name) (view Bool) (w World))
+(fn sealed_ident ((l Load) (rel (List String)) (mp Name) (view Bool) (w World))
   (Prod (Prod Load Name) World)
   (if view (Prod.mk (Prod.mk l mp) w)
   (let ((d (dir_of rel)))
@@ -6213,18 +6192,19 @@
 
 ;; ---- directory modules ------------------------------------------------------------------
 ;; (import "DIR"): the view — DIR/mod.req/mod.req.shard, else DIR/mod.req.shard —, opened
-(fn dir_open ((l Load) (dir (List (List Int))) (fuel Int) (w World))
+(fn dir_open ((l Load) (dir (List String)) (fuel Int) (w World))
   (Prod (Prod Load (Option ModSt)) World)
   (match (dir_module dir)
     ((MPOk mp) (view_open l dir mp (view_candidates dir) fuel w))
     ((MPBad m)
-     (Prod.mk (Prod.mk (ld_rec l (RLoadErr (join_path dir) (sym "bad_module_name") m)) none) w))
+     (Prod.mk (Prod.mk (ld_rec l (RLoadErr (join_path dir) (sym "bad_module_name") (utf8 m))) none)
+       w))
     (_
       (Prod.mk
         (Prod.mk (ld_rec l (RLoadErr (join_path dir) (sym "bad_module_name") (utf8 ""))) none)
         w))))
 (fn view_open
-  ((l Load) (dir (List (List Int))) (mp Name) (cands (List (List (List Int)))) (fuel Int) (w World))
+  ((l Load) (dir (List String)) (mp Name) (cands (List (List String))) (fuel Int) (w World))
   (Prod (Prod Load (Option ModSt)) World)
   (measure (struct cands))
   (match cands
@@ -6233,8 +6213,9 @@
         (Prod.mk
           (ld_rec l
             (RLoadErr (join_path dir) (sym "missing_interface")
-              (append (utf8 "no mod.req.shard (nor mod.req/mod.req.shard) in ")
-                (root_path l (join_path dir)))))
+              (utf8
+                (String.append "no mod.req.shard (nor mod.req/mod.req.shard) in "
+                  (root_path l (join_path dir))))))
           none)
         w))
     ((cons c r)
@@ -6245,7 +6226,7 @@
 ;; the loader given DIR itself: the view, then the implementation checked
 ;; against it in a fork from the view's fork point — the one its module keeps, whether this
 ;; root loaded the view or a consumer did earlier
-(fn load_dir_checked ((l Load) (dir (List (List Int))) (fuel Int) (w World)) (Prod Load World)
+(fn load_dir_checked ((l Load) (dir (List String)) (fuel Int) (w World)) (Prod Load World)
   (match (dir_open l dir fuel w)
     ((Prod.mk (Prod.mk l1 none) w1) (dir_checked l1 dir w1))
     ((Prod.mk (Prod.mk l1 (some ms)) w1)
@@ -6253,12 +6234,12 @@
        ((Prod.mk (Prod.mk l2 _) w2) (dir_checked l2 dir w2))))))
 ;; the view is read: its implementation checked in a fork of this load — or, in a load that
 ;; keeps checks, by the kept check of the directory (kc_check)
-(fn dir_checked ((l Load) (dir (List (List Int))) (w World)) (Prod Load World)
+(fn dir_checked ((l Load) (dir (List String)) (w World)) (Prod Load World)
   (match (stored_fork l dir)
     (none (check_impl l dir none w))
     ((some fp) (if (kc_applies l) (kc_check l dir w) (check_impl l dir (some fp) w)))))
 ;; the fork point a view's module keeps
-(fn stored_fork ((l Load) (dir (List (List Int)))) (Option ForkPt)
+(fn stored_fork ((l Load) (dir (List String))) (Option ForkPt)
   (match (dir_module dir)
     ((MPOk mp)
      (match (ld_find_mod (Load.mods l) mp)
@@ -6289,11 +6270,11 @@
 ;; discharged so far, the fork's file context, the implementation file, the view's, the
 ;; view's forms entire, and the main line's environment, where the parameters are parameters
 (record Im (view (List SExpr)) (impl (List SExpr)) (done (List (Prod Symbol Name))) (fx Fx)
-  (file (List (List Int)))
-  (vparts (List (List Int)))
+  (file (List String))
+  (vparts (List String))
   (all (List SExpr))
   (main CheckedEnv))
-(fn im_file ((i Im)) (List Int) (join_path (Im.file i)))
+(fn im_file ((i Im)) String (join_path (Im.file i)))
 ;; the fork's file context for a form of the implementation file, and for a form of the view
 ;; replayed: a record names the file its form stands in, and an import resolves from there
 (fn im_fx_impl ((i Im)) Fx (with Fx (Im.fx i) (parts (Im.file i))))
@@ -6330,7 +6311,7 @@
 (type CkForm (CkForm Load Im SExpr Int))
 ;; the import a directive stopped at: whether the directive is the view's, the file context
 ;; there, the root-relative path, the forms below
-(type CkStop (CkStop Bool Fx (List (List Int)) (List SExpr)))
+(type CkStop (CkStop Bool Fx (List String) (List SExpr)))
 ;; the check beside the fork: its state (Im); what it does next — `view`: the view's next
 ;; form; `decl`: the view declaration of `decl`; `seek`: the implementation's next form, for
 ;; the parameter of `seek`; `rest`: the implementation's next form, the view's forms done;
@@ -6344,7 +6325,7 @@
   (make Ck (im i) (phase (sym "view")) (decl none) (seek none) (form none) (stop none)))
 (fn ck_to ((ck Ck) (p Symbol)) Ck (with Ck ck (phase p)))
 ;; the path of the import the check is stopped at
-(fn ck_need ((ck Ck)) (Option (List (List Int)))
+(fn ck_need ((ck Ck)) (Option (List String))
   (match (Ck.stop ck)
     ((some (CkStop _ _ rel _)) (some rel))
     (none none)))
@@ -6634,7 +6615,7 @@
 ;; THE IMPLEMENTATION'S CHECK is a reading in a fork of the load, from the view's fork point:
 ;; opened (ck_open), run to its end by the build's loop (check_follow), and its records and
 ;; programs taken into the main line (check_close)
-(fn check_impl ((l1 Load) (dir (List (List Int))) (fp (Option ForkPt)) (w1 World)) (Prod Load World)
+(fn check_impl ((l1 Load) (dir (List String)) (fp (Option ForkPt)) (w1 World)) (Prod Load World)
   (match (ck_open l1 dir fp w1)
     ((Prod.mk (Prod.mk l2 none) w2) (Prod.mk l2 w2))
     ((Prod.mk (Prod.mk l2 (some (Prod.mk lf ck))) w2)
@@ -6644,7 +6625,7 @@
 ;; record forms expanded, its sidecar read, its heads registered, its own demand of Init
 ;; fetched. None: there is no check to run — a module that is no view's, or an implementation
 ;; that cannot be opened, whose records are the main line's from here
-(fn ck_open ((l0 Load) (dir (List (List Int))) (fp (Option ForkPt)) (w1 World))
+(fn ck_open ((l0 Load) (dir (List String)) (fp (Option ForkPt)) (w1 World))
   (Prod (Prod Load (Option (Prod Load Ck))) World)
   (match fp
     (none (Prod.mk (Prod.mk l0 none) w1))
@@ -6661,7 +6642,7 @@
              (Prod.mk
                (ld_rec l1
                  (RLoadErr (join_path ifile) (sym "missing_implementation")
-                   (root_path l1 (join_path ifile))))
+                   (utf8 (root_path l1 (join_path ifile)))))
                none)
              w2))
           ((Prod.mk (Prod.mk l1 (some src)) w2)
@@ -6778,7 +6759,7 @@
 ;; both readings, programs alone, a prover's session — checks in its fork as ever
 ;; (kc_applies), and the link refuses a load that rests on a kept check (kc_unlinked).
 (fn kc_applies ((l Load)) Bool
-  (bool_and (< 0 (List.length (Load.keep l)))
+  (bool_and (< 0 (String.utf8ByteSize (Load.keep l)))
     (bool_and (bool_not (Load.unchecked l))
       (bool_and (bool_not (Load.both l))
         (bool_and (sym_eq (Load.mode l) (sym "off"))
@@ -6786,7 +6767,7 @@
             (match (Load.states l)
               (none true)
               ((some _) false))))))))
-(fn ld_with_keep ((l Load) (dir (List Int))) Load (with Load l (keep dir)))
+(fn ld_with_keep ((l Load) (dir String)) Load (with Load l (keep dir)))
 ;; THE FRESH START of a load's checks of a directory on its own — a kept check's, and that of
 ;; a directory linked by reach (LINK BY REACH) —: the load's root, the export it opened, its
 ;; instance budget and the library's root, with the toolchain's kit fetched from the export
@@ -6818,39 +6799,38 @@
   (with Load lb (unchecked true) (src (KcHeld fs nil))))
 (fn ld_failures ((l Load)) Int (load_failures (rec_counts (ld_recs l) (zero_counts))))
 ;; the record's file: DIR's module name under the load's directory of records
-(fn kc_file ((l Load) (dir (List (List Int)))) (List Int)
-  (append (Load.keep l)
-    (utf8
-      (String.append "/"
-        (String.append
-          (match (dir_module dir)
-            ((MPOk mp) (sym_str (name_sym mp)))
-            (_ "_"))
-          ".kept")))))
+(fn kc_file ((l Load) (dir (List String))) String
+  (String.append (Load.keep l)
+    (String.append "/"
+      (String.append
+        (match (dir_module dir)
+          ((MPOk mp) (sym_str (name_sym mp)))
+          (_ "_"))
+        ".kept"))))
 ;; the export a load runs on, as its index's header names it: its records and its bytes
 (fn kc_export ((l Load)) (Prod Int Int)
   (match (Load.init l)
     ((InitSt x _ _) (Prod.mk (ix_hdr_records (odx_hdr x)) (ix_hdr_bytes (odx_hdr x))))
     (_ (Prod.mk 0 0))))
-(fn kc_fits ((l Load) (dir (List (List Int))) (k KcRec)) Bool
+(fn kc_fits ((l Load) (dir (List String)) (k KcRec)) Bool
   (match (kc_export l)
     ((Prod.mk n b)
-     (bool_and (int_list_eq (KcRec.dir k) (join_path dir))
+     (bool_and (if (= (KcRec.dir k) (join_path dir)) true false)
        (bool_and (= (KcRec.records k) n)
          (bool_and (= (KcRec.bytes k) b) (= (KcRec.budget k) (Load.budget l))))))))
 ;; every file of a record against the host: the first path that is not what the record holds
 ;; — other bytes, a file where there was none, none where there was one
-(fn kc_same ((l Load) (fs (List KcFile)) (w World)) (Prod (Option (List Int)) World)
+(fn kc_same ((l Load) (fs (List KcFile)) (w World)) (Prod (Option String) World)
   (measure (struct fs))
   (match fs
     (nil (Prod.mk none w))
     ((cons (KcFile p b) r)
-     (match (read_file (root_path l p) w)
+     (match (read_file_at (root_path l p) w)
        ((Prod.mk now w1) (if (kc_bytes_eq b now) (kc_same l r w1) (Prod.mk (some p) w1)))))))
-(fn kc_check ((l0 Load) (dir (List (List Int))) (w0 World)) (Prod Load World)
+(fn kc_check ((l0 Load) (dir (List String)) (w0 World)) (Prod Load World)
   (match (kc_start l0 w0)
     ((Prod.mk (Prod.mk l lb) w)
-     (match (read_file (kc_file l dir) w)
+     (match (read_file_at (kc_file l dir) w)
        ((Prod.mk none w1) (kc_fresh l lb dir (utf8 "no record") w1))
        ((Prod.mk (some bs) w1)
         (match (kc_parse bs)
@@ -6860,19 +6840,19 @@
              (kc_fresh l lb dir (utf8 "the record is of another directory, export or budget") w1)
              (match (kc_same l (KcRec.files k) w1)
                ((Prod.mk (some p) w2)
-                (kc_fresh l lb dir (append p (utf8 " is not what the record holds")) w2))
+                (kc_fresh l lb dir (utf8 (String.append p " is not what the record holds")) w2))
                ((Prod.mk none w2) (kc_use l lb dir k w2)))))))))))
 ;; a directory checked in the load `l0`, a fresh one: its view read, its implementation
 ;; checked against it in a fork, what the two read twice compared — a root's whole course.
 ;; The load as it ends, and how many records it held when the view was read: those after
 ;; are the check's
-(fn kc_run ((l0 Load) (dir (List (List Int))) (w World)) (Prod (Prod Load Int) World)
+(fn kc_run ((l0 Load) (dir (List String)) (w World)) (Prod (Prod Load Int) World)
   (match (dir_open l0 dir (import_depth) w)
     ((Prod.mk (Prod.mk l1 none) w1) (kc_ran l0 l1 dir w1))
     ((Prod.mk (Prod.mk l1 (some ms)) w1)
      (match (mod_follow l1 ms (- (import_depth) 1) (read_steps) w1)
        ((Prod.mk (Prod.mk l2 _) w2) (kc_ran l0 l2 dir w2))))))
-(fn kc_ran ((l0 Load) (l Load) (dir (List (List Int))) (w World)) (Prod (Prod Load Int) World)
+(fn kc_ran ((l0 Load) (l Load) (dir (List String)) (w World)) (Prod (Prod Load Int) World)
   (match (check_impl l dir (stored_fork l dir) w)
     ((Prod.mk l1 w1) (Prod.mk (Prod.mk (forks_agree l0 l1) (List.length (Load.recs l))) w1))))
 ;; the fork of a plain reading that can stand for a check's programs: nothing refused, no file
@@ -6888,7 +6868,7 @@
     ((KcHeld _ nil) true)
     ((KcHeld _ _) false)
     (_ true)))
-(fn kc_use ((l Load) (lb Load) (dir (List (List Int))) (k KcRec) (w World)) (Prod Load World)
+(fn kc_use ((l Load) (lb Load) (dir (List String)) (k KcRec) (w World)) (Prod Load World)
   (match (kc_run (kc_reader lb (KcRec.files k)) dir w)
     ((Prod.mk (Prod.mk lu _) w1)
      (match (kc_plain lu)
@@ -6904,8 +6884,7 @@
        (none (kc_fresh l lb dir (utf8 "the record's files do not read as programs") w1))))))
 ;; the directory checked on its own, from the fresh start `lb`. `why` is why no record stood
 ;; for it
-(fn kc_fresh ((l Load) (lb Load) (dir (List (List Int))) (why (List Int)) (w World))
-  (Prod Load World)
+(fn kc_fresh ((l Load) (lb Load) (dir (List String)) (why (List Int)) (w World)) (Prod Load World)
   (match (kc_run (with Load lb (src (KcLog nil))) dir w)
     ((Prod.mk (Prod.mk lc nv) w1)
      (let ((lines (kc_lines_of lc nv)))
@@ -6916,7 +6895,8 @@
               (Prod.mk (kc_take l dir took (kc_mods_of lc lf) lines (sym "failed") nil) w1)
               (match (kc_made l lb dir lc lf lines w1)
                 ((Prod.mk (some reason) w2)
-                 (Prod.mk (kc_take l dir took (kc_mods_of lc lf) lines (sym "unkept") reason) w2))
+                 (Prod.mk (kc_take l dir took (kc_mods_of lc lf) lines (sym "unkept") (utf8 reason))
+                   w2))
                 ((Prod.mk none w2)
                  (Prod.mk (kc_take l dir took (kc_mods_of lc lf) lines (sym "checked") why) w2))))))
          (_
@@ -6933,23 +6913,21 @@
 (fn kc_made
   ((l Load)
    (lb Load)
-   (dir (List (List Int)))
+   (dir (List String))
    (lc Load)
    (lf Load)
    (lines (List (Prod Int (List Int))))
    (w World))
-  (Prod (Option (List Int)) World)
+  (Prod (Option String) World)
   (match (kc_once (rev (kc_noted (Load.src lc))) nil)
-    ((KcTwice p) (Prod.mk (some (append p (utf8 " changed while it was checked"))) w))
+    ((KcTwice p) (Prod.mk (some (String.append p " changed while it was checked")) w))
     ((KcOnce files)
      (if (bool_not (bool_and (kc_paths_plain files) (kc_recs_plain lines)))
-       (Prod.mk (some (utf8 "a path or a record of the check holds a line break")) w)
+       (Prod.mk (some "a path or a record of the check holds a line break") w)
        (match (kc_run (kc_reader lb files) dir w)
          ((Prod.mk (Prod.mk lu _) w1)
           (match (kc_plain lu)
-            (none
-              (Prod.mk (some (utf8 "the files it read do not read as programs without the check"))
-                w1))
+            (none (Prod.mk (some "the files it read do not read as programs without the check") w1))
             ((some fu)
              (match (kc_order (Load.etab lf) (Load.etab fu))
                ((Prod.mk (some m) _) (Prod.mk (some m) w1))
@@ -6957,7 +6935,7 @@
                 (match (kc_export lc)
                   ((Prod.mk n b)
                    (match
-                     (write_file (kc_file l dir)
+                     (write_file_at (kc_file l dir)
                        (kc_text
                          (kc_rec (join_path dir) n b (Load.budget lc)
                            (kc_mods_text (kc_mods_of lc lf))
@@ -6967,7 +6945,7 @@
                        w1)
                      ((Prod.mk true w2) (Prod.mk none w2))
                      ((Prod.mk false w2)
-                      (Prod.mk (some (append (utf8 "cannot write ") (kc_file l dir))) w2)))))))))))))))
+                      (Prod.mk (some (String.append "cannot write " (kc_file l dir))) w2)))))))))))))))
 (fn kc_noted ((s KcSrc)) (List KcFile)
   (match s
     ((KcLog rs) rs)
@@ -7013,7 +6991,7 @@
 ;; record; the check's lines
 (fn kc_take
   ((l Load)
-   (dir (List (List Int)))
+   (dir (List String))
    (lf (Option (Prod Load (List EDecl))))
    (mods (List Loaded))
    (lines (List (Prod Int (List Int))))
@@ -7024,7 +7002,7 @@
 ;; the load resting on a check made on its own: the programs of the check's fork held as a
 ;; fork's are (ld_took), and the check noted (Load.rested) with the modules it read
 (fn kc_rested
-  ((l Load) (dir (List (List Int))) (lf (Option (Prod Load (List EDecl)))) (mods (List Loaded)))
+  ((l Load) (dir (List String)) (lf (Option (Prod Load (List EDecl)))) (mods (List Loaded)))
   Load
   (match lf
     (none l)
@@ -7058,18 +7036,17 @@
 ;; and its place there noted: the order differs where a function calls one written below it,
 ;; which the check declares first. None where every declaration of each is one of the other,
 ;; once, and the holes are the same; else the first declaration that is not, as a sentence
-(fn kc_order ((a ESt) (b ESt)) (Prod (Option (List Int)) (List Int))
+(fn kc_order ((a ESt) (b ESt)) (Prod (Option String) (List Int))
   (if (bool_not (= (List.length (es_decls a)) (List.length (es_decls b))))
-    (Prod.mk (some (utf8 "read as programs alone, the declarations are not as many as the check's"))
-      nil)
+    (Prod.mk (some "read as programs alone, the declarations are not as many as the check's") nil)
   (if (bool_not (holes_same (es_holes a) (es_holes b)))
-    (Prod.mk (some (utf8 "read as programs alone, the holes are not the check's")) nil)
+    (Prod.mk (some "read as programs alone, the holes are not the check's") nil)
     (match (kc_places a (es_decls a) b (kc_placed (es_decls b) 0 IMEmpty) nil)
       ((Prod.mk (some n) _)
        (Prod.mk
          (some
-           (append (utf8 "read as a program alone, ")
-             (utf8 (String.append (sym_str (name_sym n)) " is not the program the check gave"))))
+           (String.append "read as a program alone, "
+             (String.append (sym_str (name_sym n)) " is not the program the check gave")))
          nil))
       ((Prod.mk none order) (Prod.mk none order))))))
 ;; declarations by identity, each with its place in the list
@@ -7168,11 +7145,11 @@
 ;; checked at all, so a load that only proves reads no implementation.
 ;;
 ;; a module's directory: its path's parts from the root
-(fn mod_dir ((n Name) (acc (List (List Int)))) (List (List Int))
+(fn mod_dir ((n Name) (acc (List String))) (List String)
   (measure (struct n))
   (match n
     (Anon acc)
-    ((Str p c) (mod_dir p (cons (chars_of_sym c) acc)))
+    ((Str p c) (mod_dir p (cons (sym_str c) acc)))
     ((Num p _) (mod_dir p acc))))
 (fn edecl_names ((ds (List EDecl))) (List Name)
   (measure (struct ds))
@@ -7229,7 +7206,7 @@
 ;; programs, the modules it read, the lines it printed — a kept check's fresh run (kc_fresh)
 ;; with no record made. A check that did not pass leaves its errors among the lines, which
 ;; are errors of this load; one that could not begin and recorded none is `reach_unchecked`
-(fn own_check ((l Load) (lb Load) (dir (List (List Int))) (w World)) (Prod Load World)
+(fn own_check ((l Load) (lb Load) (dir (List String)) (w World)) (Prod Load World)
   (match (kc_run lb dir w)
     ((Prod.mk (Prod.mk lc nv) w1)
      (let ((lines (kc_lines_of lc nv)))
@@ -7249,7 +7226,7 @@
              w1)))))))
 ;; a directory within reach, checked and taken: REACH, then the check — the kept one in a
 ;; load that keeps checks, with its KEPT record; else run here
-(fn reach_take ((l0 Load) (dir (List (List Int))) (w0 World)) (Prod Load World)
+(fn reach_take ((l0 Load) (dir (List String)) (w0 World)) (Prod Load World)
   (let ((l (ld_rec l0 (RReach (join_path dir)))))
     (if (kc_applies l) (kc_check l dir w0)
     (match (kc_start l w0)
@@ -7349,8 +7326,7 @@
                       (Prod.mk
                         (ld_rec l
                           (RImplErr n (sym "fulfills_unknown")
-                            (utf8
-                              "no such requirement in the view, and no obligation of a measured fn of the implementation")))
+                            "no such requirement in the view, and no obligation of a measured fn of the implementation"))
                         im)))))
                 ((some (SList (cons _ rargs)))
                  ;; a load that reads programs alone passes a requirement's proof over, as it
@@ -7425,8 +7401,7 @@
       (_
         (ld_rec l
           (RImplErr n (sym "impl_type")
-            (utf8
-              "the implementation's structure is no type of a program: a field of it is a function, or at a type that is none")))))
+            "the implementation's structure is no type of a program: a field of it is a function, or at a type that is none"))))
     (check_arity l im n sig)))
 ;; (sig type (NAME T…)) against the implementation's (type (NAME T…) …): the parameter count
 ;; — of the admitted inductive, or of the E-only type where the fields cite a built-in with no
@@ -7445,14 +7420,12 @@
             (if (same_in_fork l im n) (ld_rec l (RDischarge n (sym "type")))
             (ld_rec l
               (RImplErr n (sym "impl_type")
-                (utf8
-                  "the implementation's type has not the kind the view's sig type gives the parameter"))))
+                "the implementation's type has not the kind the view's sig type gives the parameter")))
             (ld_rec l
               (RImplErr n (sym "impl_type_arity")
-                (utf8
-                  (String.append "the view's "
-                    (String.append (String.ofInt want)
-                      (String.append ", the implementation's " (String.ofInt np)))))))))
+                (String.append "the view's "
+                  (String.append (String.ofInt want)
+                    (String.append ", the implementation's " (String.ofInt np))))))))
          (none l))))
     (_ l)))
 (fn impl_type_arity ((env CheckedEnv) (es ESt) (n Name)) (Option Int)
@@ -7489,8 +7462,7 @@
                     (Prod.mk
                       (ld_rec l
                         (RImplErr n (sym "impl_signature")
-                          (utf8
-                            "the implementation's definition has not the type the view's signature gives the parameter")))
+                          "the implementation's definition has not the type the view's signature gives the parameter"))
                       (im_mark im (sym "fn") n))))
                  (none
                    (match (admit_param l (im_fx_view im) d k a)
@@ -7501,13 +7473,12 @@
             (Prod.mk
               (ld_rec l
                 (RImplErr n (sym "impl_signature")
-                  (utf8 "the implementation's E signature differs from the view's")))
+                  "the implementation's E signature differs from the view's"))
               (im_mark im (sym "fn") n))))
          (_
            (Prod.mk
              (ld_rec l
-               (RImplErr n (sym "impl_signature")
-                 (utf8 "the implementation declares no fn of that name")))
+               (RImplErr n (sym "impl_signature") "the implementation declares no fn of that name"))
              (im_mark im (sym "fn") n)))))
       ((COk _) (Prod.mk l im))
       ((COkT _ _ _) (Prod.mk l im)))))
@@ -7551,8 +7522,7 @@
                (ld_rec l2
                  (if (same_in_fork l2 im n) (RDischarge n (sym "proved"))
                  (RImplErr n (sym "impl_statement")
-                   (utf8
-                     "what the implementation proved is not the statement the view gives its consumers: the requirement reads differently under the implementation's opened names"))))
+                   "what the implementation proved is not the statement the view gives its consumers: the requirement reads differently under the implementation's opened names")))
                (im_mark (im_with_fx im (mix_recs (im_fx_impl im) recs)) (sym "requirement") n))))))))
     (_ (Prod.mk l im))))
 
@@ -7688,42 +7658,43 @@
 ;; (import "PATH"): relative to the importing file's directory, under the root. The
 ;; root-relative path it names, where the importer may import it; None: refused, the record
 ;; says why
-(fn import_file ((l0 Load) (f Fx) (p (List Int)) (w World))
-  (Prod (Prod Load (Option (List (List Int)))) World)
-  (match (starts_with_lit (utf8 "/") p)
-    ((some _)
-     (Prod.mk (Prod.mk (ld_rec l0 (RLoadErr (fx_file f) (sym "absolute_import") p)) none) w))
-    (none
-      (match (norm_parts (append (dir_of (Fx.parts f)) (split_path p nil nil)) nil)
-        (none
-          (Prod.mk (Prod.mk (ld_rec l0 (RLoadErr (fx_file f) (sym "import_outside_root") p)) none) w))
-        ((some rel)
-         (match (sealed_above l0 (dir_of (Fx.parts f)) (seal_target rel) w)
-           ((Prod.mk (Prod.mk l (some d)) w1)
+(fn import_file ((l0 Load) (f Fx) (p String) (w World))
+  (Prod (Prod Load (Option (List String))) World)
+  (if (String.startsWith p "/")
+    (Prod.mk (Prod.mk (ld_rec l0 (RLoadErr (fx_file f) (sym "absolute_import") (utf8 p))) none) w)
+    (match (norm_parts (append (dir_of (Fx.parts f)) (String.splitOn p "/")) nil)
+      (none
+        (Prod.mk
+          (Prod.mk (ld_rec l0 (RLoadErr (fx_file f) (sym "import_outside_root") (utf8 p))) none)
+          w))
+      ((some rel)
+       (match (sealed_above l0 (dir_of (Fx.parts f)) (seal_target rel) w)
+         ((Prod.mk (Prod.mk l (some d)) w1)
+          (Prod.mk
             (Prod.mk
-              (Prod.mk
-                (ld_rec l
-                  (RLoadErr (fx_file f) (sym "private_module")
-                    (append (join_path rel)
-                      (append (utf8 " is inside the sealed directory ")
-                        (append (join_path d) (utf8 " — import the directory"))))))
-                none)
-              w1))
-           ((Prod.mk (Prod.mk l none) w1)
-            (match (module_of rel)
-              ((MPOk _)
-               (if (bool_and (Fx.view f) (parts_under (dir_of rel) (view_dir (Fx.parts f))))
+              (ld_rec l
+                (RLoadErr (fx_file f) (sym "private_module")
+                  (utf8
+                    (String.append (join_path rel)
+                      (String.append " is inside the sealed directory "
+                        (String.append (join_path d) " — import the directory"))))))
+              none)
+            w1))
+         ((Prod.mk (Prod.mk l none) w1)
+          (match (module_of rel)
+            ((MPOk _)
+             (if (bool_and (Fx.view f) (parts_under (dir_of rel) (view_dir (Fx.parts f))))
+               (Prod.mk
                  (Prod.mk
-                   (Prod.mk
-                     (ld_rec l
-                       (RLoadErr (fx_file f) (sym "req_scope")
-                         (append (join_path rel)
-                           (utf8
-                             ": a view imports directory modules, Init and plain files outside its own directory, never its implementation's"))))
-                     none)
-                   w1)
-                 (Prod.mk (Prod.mk l (some rel)) w1)))
-              (_ (Prod.mk (Prod.mk l (some rel)) w1))))))))))
+                   (ld_rec l
+                     (RLoadErr (fx_file f) (sym "req_scope")
+                       (utf8
+                         (String.append (join_path rel)
+                           ": a view imports directory modules, Init and plain files outside its own directory, never its implementation's"))))
+                   none)
+                 w1)
+               (Prod.mk (Prod.mk l (some rel)) w1)))
+            (_ (Prod.mk (Prod.mk l (some rel)) w1)))))))))
 ;; The sealed-directory rule: what lies inside a directory that has a view —
 ;; DIR/mod.req.shard or DIR/mod.req/mod.req.shard — is private to that directory: a file, and
 ;; a directory module nested in it with its own view. Each is importable from a file under DIR
@@ -7732,22 +7703,21 @@
 ;; importer's own directory and its ancestors are never sealed against it.
 ;; what an import path names for the rule: a file, a directory module, or — for a view file
 ;; named directly — the directory the view belongs to
-(fn seal_target ((rel (List (List Int)))) (List (List Int))
+(fn seal_target ((rel (List String))) (List String)
   (match (module_of rel)
     ((MPView _) (view_dir rel))
     (_ rel)))
 ;; the directory a view belongs to: its own, or the one above `mod.req/` for the dir form
-(fn view_dir ((parts (List (List Int)))) (List (List Int))
+(fn view_dir ((parts (List String))) (List String)
   (let ((d (dir_of parts)))
     (match (rev d)
-      ((cons last above) (if (int_list_eq last (utf8 "mod.req")) (rev above) d))
+      ((cons last above) (if (= last "mod.req") (rev above) d))
       (nil d))))
-(fn sealed_above ((l Load) (importer (List (List Int))) (target (List (List Int))) (w World))
-  (Prod (Prod Load (Option (List (List Int)))) World)
+(fn sealed_above ((l Load) (importer (List String)) (target (List String)) (w World))
+  (Prod (Prod Load (Option (List String))) World)
   (sealed_go l importer nil target w))
-(fn sealed_go
-  ((l Load) (importer (List (List Int))) (acc (List (List Int))) (rest (List (List Int))) (w World))
-  (Prod (Prod Load (Option (List (List Int)))) World)
+(fn sealed_go ((l Load) (importer (List String)) (acc (List String)) (rest (List String)) (w World))
+  (Prod (Prod Load (Option (List String))) World)
   (measure (struct rest))
   (match rest
     (nil (Prod.mk (Prod.mk l none) w))
@@ -7759,17 +7729,17 @@
          ((Prod.mk (Prod.mk la true) w1) (Prod.mk (Prod.mk la (some d)) w1))
          ((Prod.mk (Prod.mk la false) w1) (sealed_go la importer d r w1))))))))
 ;; `a` is `d` or below it
-(fn parts_under ((a (List (List Int))) (d (List (List Int)))) Bool
+(fn parts_under ((a (List String)) (d (List String))) Bool
   (measure (struct d))
   (match d
     (nil true)
     ((cons x r)
      (match a
-       ((cons y s) (if (int_list_eq x y) (parts_under s r) false))
+       ((cons y s) (if (= x y) (parts_under s r) false))
        (nil false)))))
-(fn has_view ((l Load) (d (List (List Int))) (w World)) (Prod (Prod Load Bool) World)
+(fn has_view ((l Load) (d (List String)) (w World)) (Prod (Prod Load Bool) World)
   (view_any l (view_candidates d) w))
-(fn view_any ((l Load) (cands (List (List (List Int)))) (w World)) (Prod (Prod Load Bool) World)
+(fn view_any ((l Load) (cands (List (List String))) (w World)) (Prod (Prod Load Bool) World)
   (measure (struct cands))
   (match cands
     (nil (Prod.mk (Prod.mk l false) w))
@@ -7780,17 +7750,20 @@
 ;; an import whose module was to be loaded (a need met): the importer sees what the module
 ;; sees; a module that failed, or is not there — its file missing, a cycle, a name no module
 ;; has —, fails the importer
-(fn import_met ((l Load) (f Fx) (rel (List (List Int)))) (Prod Load (Option Fx))
+(fn import_met ((l Load) (f Fx) (rel (List String))) (Prod Load (Option Fx))
   (match (import_target rel)
     ((some mp)
      (match (ld_find_mod (Load.mods l) mp)
        ((some m)
         (if (Loaded.ok m) (Prod.mk l (some (fx_see f (Loaded.closure m))))
-        (Prod.mk (ld_rec l (RLoadErr (fx_file f) (sym "import_failed") (join_path rel))) none)))
-       (none (Prod.mk (ld_rec l (RLoadErr (fx_file f) (sym "import_failed") (join_path rel))) none))))
-    (none (Prod.mk (ld_rec l (RLoadErr (fx_file f) (sym "import_failed") (join_path rel))) none))))
+        (Prod.mk (ld_rec l (RLoadErr (fx_file f) (sym "import_failed") (utf8 (join_path rel)))) none)))
+       (none
+         (Prod.mk (ld_rec l (RLoadErr (fx_file f) (sym "import_failed") (utf8 (join_path rel))))
+           none))))
+    (none
+      (Prod.mk (ld_rec l (RLoadErr (fx_file f) (sym "import_failed") (utf8 (join_path rel)))) none))))
 ;; the module an import path names: a file's path, a view's directory, a directory's
-(fn import_target ((rel (List (List Int)))) (Option Name)
+(fn import_target ((rel (List String))) (Option Name)
   (match (module_of rel)
     ((MPOk mp) (some mp))
     ((MPView mp) (some mp))
@@ -7842,9 +7815,9 @@
 (record Lk (el CheckedEnv) (main CheckedEnv) (forks (List CheckedEnv))
   (impl (IntMap (List (Prod Name CheckedEnv))))  ; a discharged parameter → its fork's environment
   (busy (IntMap (List Name)))  ; the constants entering: asked for, their citations not all in
-  (bad (Option (Prod Name (Prod Symbol (List Int))))))  ; the first constant that did not enter, and why
+  (bad (Option (Prod Name (Prod Symbol String)))))  ; the first constant that did not enter, and why
 (fn link_fuel () Int 1000000000)
-(fn lk_fail ((lk Lk) (n Name) (e Symbol) (m (List Int))) Lk
+(fn lk_fail ((lk Lk) (n Name) (e Symbol) (m String)) Lk
   (with Lk lk (bad (some (Prod.mk n (Prod.mk e m))))))
 (fn impl_env ((m (IntMap (List (Prod Name CheckedEnv)))) (n Name)) (Option CheckedEnv)
   (match (im_find m (name_key n))
@@ -8005,14 +7978,12 @@
 ;; a constant's declaration into the linked environment: K's check, and its refusal the link's
 (fn link_admit ((lk Lk) (env CheckedEnv) (i ConstantInfo)) Lk
   (match (link_decl env i)
-    (none
-      (lk_fail lk (ci_name i) (sym "link_shape")
-        (utf8 "no declaration is rebuilt from this constant")))
+    (none (lk_fail lk (ci_name i) (sym "link_shape") "no declaration is rebuilt from this constant"))
     ((some d)
      (match (check (Lk.el lk) (st_init) d)
        ((Accepted e2) (with Lk lk (el e2)))
-       ((Rejected reason subject) (lk_fail lk subject (reason_of reason) nil))
-       ((Exhausted res site) (lk_fail lk (ci_name i) (exhausted_sym res site) nil))))))
+       ((Rejected reason subject) (lk_fail lk subject (reason_of reason) ""))
+       ((Exhausted res site) (lk_fail lk (ci_name i) (exhausted_sym res site) ""))))))
 (fn link_frames ((ns (List Name)) (rest (List (Prod Name Bool)))) (List (Prod Name Bool))
   (measure (struct ns))
   (match ns
@@ -8023,7 +7994,7 @@
 ;; constant met at a first turn while it is entering is a circle.
 (fn link_walk ((lk Lk) (stack (List (Prod Name Bool))) (fuel Int)) Lk
   (measure (Int.natAbs fuel))
-  (if (< fuel 1) (lk_fail lk Anon (sym "link_fuel") nil)
+  (if (< fuel 1) (lk_fail lk Anon (sym "link_fuel") "")
   (match (Lk.bad lk)
     ((some _) lk)
     (none
@@ -8034,16 +8005,14 @@
            ((some _) (link_walk lk rest (- fuel 1)))
            (none
              (match (link_find lk n)
-               (none
-                 (lk_fail lk n (sym "link_unknown") (utf8 "no environment of the load holds it")))
+               (none (lk_fail lk n (sym "link_unknown") "no environment of the load holds it"))
                ((some (Prod.mk env i))
                 (if (bool_not (name_eq (link_head i) n))
                   (link_walk lk (cons (Prod.mk (link_head i) false) rest) (- fuel 1))
                 (if ready (link_walk (link_admit lk env i) rest (- fuel 1))
                 (if (names_have (Lk.busy lk) n)
                   (lk_fail lk n (sym "link_cycle")
-                    (utf8
-                      "it is cited by what it rests on: implementations proved from each other's parameters"))
+                    "it is cited by what it rests on: implementations proved from each other's parameters")
                   (link_walk (with Lk lk (busy (names_add (Lk.busy lk) n)))
                     (link_frames (link_cites env i) (cons (Prod.mk n true) rest))
                     (- fuel 1)))))))))))))))
@@ -8141,7 +8110,7 @@
 ;; main line proved by their linked proofs (link_proved), the rest by their accounts
 (fn link_record ((l Load) (lk Lk) (ax AxMemo) (n Name)) (Prod Lk (Prod AxMemo Rec))
   (match (axioms_of (Lk.el lk) ax n)
-    ((Prod.mk ax1 none) (Prod.mk lk (Prod.mk ax1 (RLinkErr n (sym "closure_bound") nil))))
+    ((Prod.mk ax1 none) (Prod.mk lk (Prod.mk ax1 (RLinkErr n (sym "closure_bound") ""))))
     ((Prod.mk ax1 (some axs0))
      (match
        (link_proved l lk ax1
@@ -8173,8 +8142,9 @@
             (link_targets
               (ld_rec l
                 (RLinkErr n e
-                  (append (utf8 "at ")
-                    (append (show_name at) (if (= (List.length m) 0) nil (append (utf8 " — ") m))))))
+                  (String.append "at "
+                    (String.append (sym_str (name_sym at))
+                      (if (= (String.utf8ByteSize m) 0) "" (String.append " — " m))))))
               lk1
               ax
               r))
@@ -8247,11 +8217,11 @@
   (measure (struct x))
   (match x
     ((RModule m file h cl)
-     (append (utf8 "MODULE ")
-       (append (show_name m)
-         (append (utf8 " file=")
-           (append file
-             (utf8
+     (utf8
+       (String.append "MODULE "
+         (String.append (sym_str (name_sym m))
+           (String.append " file="
+             (String.append file
                (String.append " hash="
                  (String.append (String.ofInt h) (String.append " sees=" (show_names_c cl))))))))))
     ((RUnused m ps)
@@ -8285,8 +8255,10 @@
        (String.append "DISCHARGE "
          (String.append (sym_str (name_sym n)) (String.append " " (sym_str k))))))
     ((RImplErr n e m)
-     (append (utf8 "IMPL-ERROR ")
-       (append (show_name n) (append (utf8 " ") (append (chars_of_sym e) (append (utf8 ": ") m))))))
+     (utf8
+       (String.append "IMPL-ERROR "
+         (String.append (sym_str (name_sym n))
+           (String.append " " (String.append (sym_str e) (String.append ": " m)))))))
     ((RImplRec y) (append (utf8 "IMPL ") (show_rec y)))
     ((RLink n axs ps)
      (utf8
@@ -8295,8 +8267,10 @@
            (String.append " axioms="
              (String.append (show_names_c axs) (String.append " params=" (show_names_c ps))))))))
     ((RLinkErr n e m)
-     (append (utf8 "LINK-ERROR ")
-       (append (show_name n) (append (utf8 " ") (append (chars_of_sym e) (append (utf8 ": ") m))))))
+     (utf8
+       (String.append "LINK-ERROR "
+         (String.append (sym_str (name_sym n))
+           (String.append " " (String.append (sym_str e) (String.append ": " m)))))))
     ((RRefuse n r)
      (utf8
        (String.append "REFUSE "
@@ -8344,10 +8318,10 @@
                      (_ (String.append " pending=" (show_names_c roots))))))))))))
     ((RReadErr file e m)
      (append (utf8 "READ-ERROR ")
-       (append file (append (utf8 " ") (append (chars_of_sym e) (append (utf8 ": ") m))))))
+       (append (utf8 file) (append (utf8 " ") (append (chars_of_sym e) (append (utf8 ": ") m))))))
     ((RLoadErr file e m)
      (append (utf8 "LOAD-ERROR ")
-       (append file (append (utf8 " ") (append (chars_of_sym e) (append (utf8 ": ") m))))))
+       (append (utf8 file) (append (utf8 " ") (append (chars_of_sym e) (append (utf8 ": ") m))))))
     ((RProved n _ _ k steps)
      (append (utf8 "PROVED ")
        (append (show_name n)
@@ -8355,15 +8329,15 @@
            (append (utf8 (req_show k))
              (append (utf8 " (by ") (append (show_sexprs steps) (utf8 ")"))))))))
     ((RSidecar file schema cur)
-     (append (utf8 "SIDECAR ")
-       (append file
-         (utf8
+     (utf8
+       (String.append "SIDECAR "
+         (String.append file
            (String.append " schema="
              (String.append (String.ofInt schema) (String.append " current=" (String.ofInt cur))))))))
     ((RRecon file v cur)
-     (append (utf8 "RECON ")
-       (append file
-         (utf8
+     (utf8
+       (String.append "RECON "
+         (String.append file
            (String.append " version="
              (String.append (if (< v 0) "-" (String.ofInt v))
                (String.append " current=" (String.ofInt cur))))))))
@@ -8445,28 +8419,30 @@
      (append (utf8 "BAD-BIN ")
        (append (show_name n) (append (utf8 " ") (append (chars_of_sym k) (append (utf8 ": ") m))))))))
     ((RInstance n c shapes eqs)
-     (append (utf8 "INSTANCE ")
-       (append (show_name n)
-         (append (utf8 " of=")
-           (append (show_name c)
-             (append (utf8 " shapes=")
-               (append (join_commas shapes) (utf8 (String.append " equations=" (show_names_c eqs))))))))))
-    ((RReach dir) (append (utf8 "REACH ") dir))
+     (utf8
+       (String.append "INSTANCE "
+         (String.append (sym_str (name_sym n))
+           (String.append " of="
+             (String.append (sym_str (name_sym c))
+               (String.append " shapes="
+                 (String.append (join_commas shapes)
+                   (String.append " equations=" (show_names_c eqs))))))))))
+    ((RReach dir) (utf8 (String.append "REACH " dir)))
     ((RKept dir k m)
      (append (utf8 "KEPT ")
-       (append dir
+       (append (utf8 dir)
          (append (utf8 " ")
            (append (chars_of_sym k)
              (match m
                (nil (utf8 ""))
                (_ (append (utf8 ": ") m))))))))
     ((RKeptRec line _) line)))
-(fn join_commas ((ss (List (List Int)))) (List Int)
+(fn join_commas ((ss (List String))) String
   (measure (struct ss))
   (match ss
-    (nil nil)
+    (nil "")
     ((cons s nil) s)
-    ((cons s r) (append s (cons 44 (join_commas r))))))
+    ((cons s r) (String.append s (String.append "," (join_commas r))))))
 
 ;; counts: modules accepted runnable refused pending realized defined errors
 (fn rec_counts ((rs (List Rec)) (acc (List Int))) (List Int)

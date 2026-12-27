@@ -283,6 +283,14 @@ tok dot bad_universe_suffix '(fn f () Init.Nat (g . h))\n'
 tok brace stray_brace '(fn f () Init.Nat })\n'
 tok string unterminated_string '(fn f () Init.Nat "abc\n'
 tok symbol bad_symbol '(fn f\377 () Init.Nat 0)\n'
+# an import's path is a text: a string token whose bytes are no UTF-8 names no file, and both
+# readers refuse the form for it (the loader: `LOAD-ERROR FILE bad_import: …`)
+printf '(import "\\xff.shard")\n(fn f () Init.Nat 1)\n' > "$T/imp.shard"
+checks=$((checks+1))
+"$EVAL" direct v3/tools/load.shard --root "$T" $INIT "$T/imp.shard" > "$d/L" 2>&1; lrc=$?
+"$RUST" dump --root "$T" --facts "$d/facts" "$T/imp.shard" > "$d/R" 2> "$d/E"; rc=$?
+if [ "$lrc" != 0 ] && [ "$rc" != 0 ] && grep -qF 'bad_import: (import "FILE"): the path is no UTF-8' "$d/L" && grep -qF '(import "FILE"): the path is no UTF-8' "$d/E"; then echo "plain_test: imp.shard: an import whose path is no UTF-8 is refused by both"
+else echo "plain_test: imp.shard: the loader exits $lrc, the reader $rc"; grep -m1 'ERROR' "$d/L"; head -1 "$d/E"; failed=$((failed+1)); fi
 # a byte that is no UTF-8 in a comment is no part of what is read
 printf '; \377\n(fn f () Init.Nat 5) ; \376\n' > "$T/comment.shard"
 checks=$((checks+1))

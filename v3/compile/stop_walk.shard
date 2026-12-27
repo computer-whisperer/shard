@@ -79,6 +79,7 @@
 (use compile.walk.TwOpen)
 (use compile.walk.TwOut)
 (use compile.keys.TwR)
+(use std.string)
 
 ;; ---- a function read ------------------------------------------------------------------------------------
 ;; a term whose head is the constant of that dotted name
@@ -136,10 +137,10 @@
 ;; the one place a function matches at, an argument of a type by name (a list, a number, a
 ;; tree of the meaning's own: the split reads its cases from the type, walk.shard `tw_arms`)
 ;; — -1 where it matches at none —, or why the function has no shape a fact is made of
-(type StShape (StShape Int) (StBad (List Int)))
+(type StShape (StShape Int) (StBad String))
 (fn st_shape ((ds (List Expr)) (eqs (List StEq))) StShape
   (match eqs
-    (nil (StBad (utf8 "the session holds no equation of it")))
+    (nil (StBad "the session holds no equation of it"))
     (_
       (match (st_splits eqs 0 (List.length ds))
         (nil (StShape -1))
@@ -148,9 +149,9 @@
            ((some d)
             (match (get_app_fn d)
               ((Const _ _ _) (StShape j))
-              (_ (StBad (utf8 "it matches on an argument whose type is not a type by name")))))
-           (none (StBad (utf8 "an equation has a pattern the type has no parameter for")))))
-        (_ (StBad (utf8 "it matches on more than one argument")))))))
+              (_ (StBad "it matches on an argument whose type is not a type by name"))))
+           (none (StBad "an equation has a pattern the type has no parameter for"))))
+        (_ (StBad "it matches on more than one argument"))))))
 
 ;; ---- a function that counts -------------------------------------------------------------------------------
 ;; A function with no pattern that calls itself is one under a measure (walk.shard "a count").
@@ -206,17 +207,17 @@
        (_ (st_changed ps calls r n))))))
 ;; the place counted on and the places the measure speaks of, or why the function has no
 ;; fact made
-(type StCount (StCount Int (List Int)) (StNoCount (List Int)))
+(type StCount (StCount Int (List Int)) (StNoCount String))
 (fn st_count ((st Proof) (f Symbol) (n Int) (eqs (List StEq))) StCount
   (match eqs
     ((cons (StEq ps rhs) nil)
      (match (tw_measure st f (st_marks 0 n))
-       (none (StNoCount (utf8 "its measure is not one number of its arguments")))
+       (none (StNoCount "its measure is not one number of its arguments"))
        ((some m)
         (match (st_changed ps (st_calls_of rhs (tw_name f) 0 nil) (st_spoken m 0 n) n)
           ((cons x nil) (StCount x (st_spoken m 0 n)))
-          (_ (StNoCount (utf8 "its measure does not count on one argument alone")))))))
-    (_ (StNoCount (utf8 "it calls itself in more than one equation")))))
+          (_ (StNoCount "its measure does not count on one argument alone"))))))
+    (_ (StNoCount "it calls itself in more than one equation"))))
 ;; the elements of a list at the places given, and the others
 (fn st_among ((i Int) (ks (List Int))) Bool
   (match ks
@@ -312,9 +313,9 @@
 ;; a fact — the function, the functions of the list its equations call, the theorem's name
 ;; and its form —; a note of why none is stated; or nothing, of a function that is not one of
 ;; a World
-(type StOne (StFact Symbol (List Symbol) Symbol SExpr) (StNote (List Int)) (StSkip))
-(fn st_why ((f Symbol) (why (List Int))) (List Int)
-  (append (utf8 "no fact stated of ") (append (chars_of_sym f) (append (utf8 ": ") why))))
+(type StOne (StFact Symbol (List Symbol) Symbol SExpr) (StNote String) (StSkip))
+(fn st_why ((f Symbol) (why String)) String
+  (String.append "no fact stated of " (String.append (sym_str f) (String.append ": " why))))
 (fn st_stops
   ((st Proof) (f Symbol) (fns (List Symbol)) (ds (List Expr)) (ns (List Symbol)) (eqs (List StEq)))
   StOne
@@ -323,14 +324,14 @@
       ((StBad why) (StNote (st_why f why)))
       ((StShape j)
        (match (st_binders st ds ns)
-         (none (StNote (st_why f (utf8 "a parameter's type is not a closed term with a source"))))
+         (none (StNote (st_why f "a parameter's type is not a closed term with a source")))
          ((some bs)
           (if (bool_and (= j -1) (st_any_mentions eqs (tw_name f)))
             (match (st_count st f (List.length ds) eqs)
               ((StNoCount why) (StNote (st_why f why)))
               ((StCount x outs)
                (match (st_sym_at ns x)
-                 (none (StNote (st_why f (utf8 "its measure does not count on one argument alone"))))
+                 (none (StNote (st_why f "its measure does not count on one argument alone")))
                  ((some xn)
                   (StFact f (st_calls eqs f fns) (st_fact_name f (utf8 "_stops"))
                     (st_theorem (st_fact_name f (utf8 "_stops")) (st_pick bs outs 0)
@@ -341,7 +342,7 @@
               (st_theorem (st_fact_name f (utf8 "_stops")) (st_at bs j)
                 (st_stops_stmt f ns (st_but bs j))
                 (st_hint (st_any_mentions eqs (tw_name f)) (st_sym_at ns j)))))))))
-    (StNote (st_why f (utf8 "it does not take one World")))))
+    (StNote (st_why f "it does not take one World"))))
 ;; the word the equations give: each right side a pair written out, the first of each the
 ;; same closed term
 (fn st_word ((eqs (List StEq)) (v (Option Expr))) (Option Expr)
@@ -358,7 +359,7 @@
          (_ none))
        none))))
 (fn st_status ((st Proof) (f Symbol) (ds (List Expr)) (ns (List Symbol)) (eqs (List StEq))) StOne
-  (if (< 1 (st_worlds ds)) (StNote (st_why f (utf8 "it takes more than one World")))
+  (if (< 1 (st_worlds ds)) (StNote (st_why f "it takes more than one World"))
   (match (st_shape ds eqs)
     ((StBad why) (StNote (st_why f why)))
     ((StShape j)
@@ -366,11 +367,10 @@
        (none (StSkip))
        ((some v)
         (match (term_source st v)
-          ((Refused _ _) (StNote (st_why f (utf8 "the word it gives has no source"))))
+          ((Refused _ _) (StNote (st_why f "the word it gives has no source")))
           ((Done vs)
            (match (st_binders st ds ns)
-             (none
-               (StNote (st_why f (utf8 "a parameter's type is not a closed term with a source"))))
+             (none (StNote (st_why f "a parameter's type is not a closed term with a source")))
              ((some bs)
               (StFact f nil (st_fact_name f (utf8 "_status"))
                 (st_theorem (st_fact_name f (utf8 "_status")) (st_at bs j)
@@ -441,7 +441,7 @@
     (nil nil)
     ((cons (StFact _ _ n _) r) (cons n (st_made_names r)))
     ((cons _ r) (st_made_names r))))
-(fn st_notes ((xs (List StOne))) (List (List Int))
+(fn st_notes ((xs (List StOne))) (List String)
   (match xs
     (nil nil)
     ((cons (StNote why) r) (cons why (st_notes r)))
@@ -450,7 +450,7 @@
 ;; ---- what a build calls: the facts stated -------------------------------------------------------------------
 ;; the theorems to read, in order; their names, as written; a note for each function of a
 ;; World no fact is stated of
-(type StMade (StMade (List SExpr) (List Symbol) (List (List Int))))
+(type StMade (StMade (List SExpr) (List Symbol) (List String)))
 (fn st_ordered ((xs (List StOne))) (List StOne)
   (st_order xs (st_stated xs) nil (+ (List.length xs) 1)))
 (fn stop_forms ((st Proof) (fns (List Symbol))) StMade

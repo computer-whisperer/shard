@@ -31,9 +31,11 @@
 (use kernel.name)
 (use kernel.util)
 (use kernel.name.Name)
+(use std.string)
+(use kernel.sym)
 
 (fn pv_version () Int 1)
-(type PvFile (PvFile (List Int) (Option (Prod Int (List Int)))))
+(type PvFile (PvFile String (Option (Prod Int (List Int)))))
 (type PvThm (PvThm Name Int Int (List Int) (List Name)))
 (record PvRec (module (List Int)) (export (List Int)) (budget Int) (files (List PvFile))
   (thms (List PvThm)))
@@ -45,16 +47,16 @@
 ;; ---- a file's identity -----------------------------------------------------------------------------
 (fn pv_id ((bs (List Int))) (Prod Int (List Int))
   (Prod.mk (Int.ofNat (List.length bs)) (sha_hex (sha256 bs))))
-(fn pv_seen ((rel (List Int)) (r (Option (List Int)))) PvFile
+(fn pv_seen ((rel String) (r (Option (List Int)))) PvFile
   (match r
     (none (PvFile rel none))
     ((some bs) (PvFile rel (some (pv_id bs))))))
 ;; what a load read at a path, the last reading first; nothing where it read no such path
-(fn pv_find ((fs (List PvFile)) (p (List Int))) (Option (Option (Prod Int (List Int))))
+(fn pv_find ((fs (List PvFile)) (p String)) (Option (Option (Prod Int (List Int))))
   (measure (struct fs))
   (match fs
     (nil none)
-    ((cons (PvFile q r) rest) (if (int_list_eq q p) (some r) (pv_find rest p)))))
+    ((cons (PvFile q r) rest) (if (= q p) (some r) (pv_find rest p)))))
 (fn pv_id_eq ((a (Option (Prod Int (List Int)))) (b (Option (Prod Int (List Int))))) Bool
   (match a
     (none
@@ -83,20 +85,22 @@
 ;; ---- the text --------------------------------------------------------------------------------------
 (fn pv_file_line ((f PvFile)) (List Int)
   (match f
-    ((PvFile p none) (append (utf8 "absent ") p))
+    ((PvFile p none) (utf8 (String.append "absent " p)))
     ((PvFile p (some (Prod.mk n d)))
-     (append (utf8 "file ") (append (show_int n) (cons 32 (append d (cons 32 p))))))))
+     (append (utf8 "file ") (append (show_int n) (cons 32 (append d (utf8 (String.append " " p)))))))))
 (fn pv_names_onto ((ns (List Name)) (acc (List Int))) (List Int)
   (measure (struct ns))
   (match ns
     (nil acc)
-    ((cons n r) (pv_names_onto r (append acc (cons 32 (show_name n)))))))
+    ((cons n r) (pv_names_onto r (append acc (utf8 (String.append " " (sym_str (name_sym n)))))))))
 (fn pv_thm_line ((t PvThm)) (List Int)
   (match t
     ((PvThm n h c k _)
      (append (utf8 "thm ")
        (append (show_int h)
-         (cons 32 (append (show_int c) (cons 32 (append k (cons 32 (show_name n)))))))))))
+         (cons 32
+           (append (show_int c)
+             (cons 32 (append k (utf8 (String.append " " (sym_str (name_sym n)))))))))))))
 (fn pv_files_onto ((fs (List PvFile)) (acc (List (List Int)))) (List (List Int))
   (measure (struct fs))
   (match fs
@@ -172,17 +176,22 @@
          ((some n) (some (with PvRec r (budget n))))
          (none none))
      (if (int_list_eq w (utf8 "absent"))
-       (some (with PvRec r (files (cons (PvFile rest none) (PvRec.files r)))))
+       (match (text_of_utf8? rest)
+         ((some p) (some (with PvRec r (files (cons (PvFile p none) (PvRec.files r))))))
+         (none none))
      (if (int_list_eq w (utf8 "file"))
        (match (pv_word rest nil)
          ((Prod.mk size r1)
           (match (pv_word r1 nil)
-            ((Prod.mk digest path)
+            ((Prod.mk digest pbs)
              (match (pv_number size)
                ((some n)
-                (some
-                  (with PvRec r
-                    (files (cons (PvFile path (some (Prod.mk n digest))) (PvRec.files r))))))
+                (match (text_of_utf8? pbs)
+                  ((some path)
+                   (some
+                     (with PvRec r
+                       (files (cons (PvFile path (some (Prod.mk n digest))) (PvRec.files r))))))
+                  (none none)))
                (none none))))))
      (if (int_list_eq w (utf8 "thm"))
        (match (pv_word rest nil)
@@ -195,7 +204,7 @@
                   ((some h)
                    (match (pv_number mask)
                      ((some c)
-                      (match (name_of_bytes name nil Anon)
+                      (match (name_of_bytes name)
                         ((some n)
                          (if (bool_and (bool_not (< c 0)) (< c 8))
                            (some (with PvRec r (thms (cons (PvThm n h c key nil) (PvRec.thms r)))))
@@ -216,12 +225,12 @@
   (measure (struct bs))
   (match bs
     (nil
-      (match (name_of_bytes (rev cur) nil Anon)
+      (match (name_of_bytes (rev cur))
         ((some n) (some (rev (cons n acc))))
         (none none)))
     ((cons b r)
      (if (= b 32)
-       (match (name_of_bytes (rev cur) nil Anon)
+       (match (name_of_bytes (rev cur))
          ((some n) (pv_names r nil (cons n acc)))
          (none none))
        (pv_names r (cons b cur) acc)))))
@@ -246,6 +255,6 @@
   (match (pv_split bs nil nil)
     (nil none)
     ((cons head rest)
-     (if (int_list_eq head (append (utf8 "shard-proved ") (show_int (pv_version))))
+     (if (int_list_eq head (utf8 (String.append "shard-proved " (String.ofInt (pv_version)))))
        (pv_body rest (make PvRec (module nil) (export nil) (budget 0) (files nil) (thms nil)) 1)
        none))))

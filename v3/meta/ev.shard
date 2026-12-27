@@ -928,7 +928,7 @@
 ;; preparation and one invocation through the assumed door (below): the caller answers for the
 ;; arguments' types, and only their constructors are resolved (`bad_value`)
 (fn ev ((p Prog) (f Name) (args (List Val)) (fuel Int)) EvRes
-  (match (prepare p f (policy_of Assumed false nil fuel))
+  (match (prepare p f (policy_of Assumed false "" fuel))
     ((PrepNo e _) (EvStuck e f))
     ((PrepOk h)
      (match (invoke h args)
@@ -972,31 +972,31 @@
 ;; comes with the environment it was erased from — the driver's load — the run reads the two
 ;; there and refuses the entry (run.shard run_load).
 (type Door (Checked) (Assumed))
-(record Policy (door Door) (effects Bool) (trace (List Int)) (fuel Int))
+(record Policy (door Door) (effects Bool) (trace String) (fuel Int))
 ;; `make` reaches the records of its own file alone (record.shard), so a client states a policy
 ;; through this
-(fn policy_of ((door Door) (effects Bool) (trace (List Int)) (fuel Int)) Policy
+(fn policy_of ((door Door) (effects Bool) (trace String) (fuel Int)) Policy
   (make Policy (door door) (effects effects) (trace trace) (fuel fuel)))
 (record Handle (lk Linked) (id Int) (entry Name) (params (List EType)) (policy Policy)
   (token (Option IVal))
   (inds (IntMap (List (Prod Name EDecl)))))
-(type Prep (PrepOk Handle) (PrepNo Symbol (List Int)))  ; a refusal: the reason — a link error's, unknown_head, unlinked, bad_entry, preconditioned — and its text
+(type Prep (PrepOk Handle) (PrepNo Symbol String))  ; a refusal: the reason — a link error's, unknown_head, unlinked, bad_entry, preconditioned — and its text
 (fn prepare ((p Prog) (f Name) (pol Policy)) Prep
   (match (link p)
-    ((LkErr e m) (PrepNo e (utf8 m)))
+    ((LkErr e m) (PrepNo e m))
     ((LkOk lk)
      (match (nmap_find (lk_ids lk) f)
-       (none (PrepNo (sym "unknown_head") (show_name f)))
+       (none (PrepNo (sym "unknown_head") (sym_str (name_sym f))))
        ((some id)
         (match p
           ((Prog ds)
            (match (entry_types (fn_decl_at ds id) (Policy.door pol) f)
-             ((EntNo e m) (PrepNo e (utf8 m)))
+             ((EntNo e m) (PrepNo e m))
              ((EntOk ps)
               (match (if (Policy.effects pol) (world_last lk ds ps) (some (Prod.mk ps none)))
                 (none
                   (PrepNo (sym "bad_entry")
-                    (utf8 (String.append (sym_str (name_sym f)) " does not take a World last"))))
+                    (String.append (sym_str (name_sym f)) " does not take a World last")))
                 ((some (Prod.mk params token))
                  (let
                    ((h
@@ -1087,13 +1087,13 @@
 ;; one inside another, at the entry the count of the program's declarations: an inductive is
 ;; opened while it is not among the seen, and those open are among them, so no more are open
 ;; at once than the program declares and the count is never spent
-(type Tc (TcOk (List Name)) (TcNo (List Int)))
+(type Tc (TcOk (List Name)) (TcNo String))
 (fn checked_door ((h Handle) (ds (List EDecl))) Prep
   (let ((inds (index_inds ds IMEmpty)))
     (match (params_checked inds (Handle.params h) 1 nil (List.length ds))
       ((TcNo m)
        (PrepNo (sym "preconditioned")
-         (append (show_name (Handle.entry h)) (append (utf8 ": parameter ") m))))
+         (String.append (sym_str (name_sym (Handle.entry h))) (String.append ": parameter " m))))
       ((TcOk _) (PrepOk (with Handle h (inds inds)))))))
 (fn index_inds ((ds (List EDecl)) (x (IntMap (List (Prod Name EDecl)))))
   (IntMap (List (Prod Name EDecl)))
@@ -1116,8 +1116,8 @@
      (match (ty_checked inds 0 t seen depth)
        ((TcNo m)
         (TcNo
-          (append (show_nat i)
-            (append (utf8 " states ") (append (show_etype t) (append (utf8 ": ") m))))))
+          (String.append (String.ofInt i)
+            (String.append " states " (String.append (show_etype t) (String.append ": " m))))))
        ((TcOk seen1) (params_checked inds r (+ i 1) seen1 depth))))))
 ;; np: the type parameters in scope — none at a parameter of the entry, its inductive's at a field
 (fn tys_checked
@@ -1141,7 +1141,7 @@
   (match t
     ((ETVar i)
      (if (< i np) (TcOk seen)
-     (TcNo (append (show_etype t) (utf8 " is a type parameter with no type stated for it")))))
+     (TcNo (String.append (show_etype t) " is a type parameter with no type stated for it"))))
     ((ETCon n args)
      (match (head_checked inds n (List.length args) seen depth)
        ((TcNo m) (TcNo m))
@@ -1153,22 +1153,19 @@
   (measure (Int.natAbs depth) 0 0)
   (if (door_reads n)
     (if (= k (if (name_eq n (n1 (sym "Array"))) 1 0)) (TcOk seen)
-    (TcNo (utf8 (arity_text n (if (name_eq n (n1 (sym "Array"))) 1 0) k))))
+    (TcNo (arity_text n (if (name_eq n (n1 (sym "Array"))) 1 0) k)))
   (if (door_dropped n)
     (TcNo
-      (utf8
-        (String.append (sym_str (name_sym n))
-          "'s bound or predicate is a value argument E dropped, which no reading of a value restores")))
+      (String.append (sym_str (name_sym n))
+        "'s bound or predicate is a value argument E dropped, which no reading of a value restores"))
     (match (decl_index_find inds n)
       ((some (EInd _ np cs))
-       (if (bool_not (= k np)) (TcNo (utf8 (arity_text n np k)))
+       (if (bool_not (= k np)) (TcNo (arity_text n np k))
        (if (mem_name n seen) (TcOk seen)
        (if (< depth 1)
-         (TcNo
-           (utf8
-             (String.append (sym_str (name_sym n)) " opens more types than the program declares")))
+         (TcNo (String.append (sym_str (name_sym n)) " opens more types than the program declares"))
          (ctors_checked inds np cs (cons n seen) (- depth 1))))))
-      (_ (TcNo (utf8 (String.append (sym_str (name_sym n)) " is not a type the program defines"))))))))
+      (_ (TcNo (String.append (sym_str (name_sym n)) " is not a type the program defines")))))))
 (fn arity_text ((n Name) (takes Int) (k Int)) String
   (String.append (sym_str (name_sym n))
     (String.append " takes "
@@ -1238,13 +1235,12 @@
 ;; position, the reason, its text (the assumed door's `bad_value` has no position: 0); the
 ;; handle does not take the call (`policy`: an entry prepared for effects, whose run is
 ;; invoke_run's)
-(type InvRes (InvRan EvRes) (InvArg Int Symbol (List Int)) (InvNo Symbol (List Int)))
+(type InvRes (InvRan EvRes) (InvArg Int Symbol String) (InvNo Symbol String))
 (fn invoke ((h Handle) (args (List Val))) InvRes
   (if (Policy.effects (Handle.policy h))
     (InvNo (sym "policy")
-      (utf8
-        (String.append (sym_str (name_sym (Handle.entry h)))
-          " was prepared for a run with effects (invoke_run)")))
+      (String.append (sym_str (name_sym (Handle.entry h)))
+        " was prepared for a run with effects (invoke_run)"))
     (match (args_at h args)
       ((ArgsBad i r m) (InvArg i r m))
       ((ArgsOk ivs) (InvRan (halt_res (Handle.lk h) (enter h ivs)))))))
@@ -1255,12 +1251,11 @@
   (if (bool_not (Policy.effects (Handle.policy h)))
     (Prod.mk
       (RunLink (sym "policy")
-        (utf8
-          (String.append (sym_str (name_sym (Handle.entry h)))
-            " was prepared without effects (invoke)")))
+        (String.append (sym_str (name_sym (Handle.entry h)))
+          " was prepared without effects (invoke)"))
       w)
     (match (args_at h args)
-      ((ArgsBad i r m) (Prod.mk (RunArg i r m) w))
+      ((ArgsBad i r m) (Prod.mk (RunArg i r (utf8 m)) w))
       ((ArgsOk ivs) (run_loop h (enter h ivs) argv nil (host_calls_max) w)))))
 ;; the machine entered at the handle's function: its arguments last first (the body's frame)
 (fn enter ((h Handle) (ivs (List IVal))) Halt
@@ -1273,12 +1268,12 @@
     (Handle.id h)
     (Policy.fuel (Handle.policy h))))
 ;; the arguments at the handle's door
-(type ArgsRes (ArgsOk (List IVal)) (ArgsBad Int Symbol (List Int)))
+(type ArgsRes (ArgsOk (List IVal)) (ArgsBad Int Symbol String))
 (fn args_at ((h Handle) (args (List Val))) ArgsRes
   (match (Policy.door (Handle.policy h))
     (Assumed
       (match (vals_in (Handle.lk h) args nil)
-        (none (ArgsBad 0 (sym "bad_value") nil))
+        (none (ArgsBad 0 (sym "bad_value") ""))
         ((some ivs) (ArgsOk ivs))))
     (Checked (args_checked h (Handle.params h) args 1 nil))))
 (fn args_checked ((h Handle) (ps (List EType)) (args (List Val)) (i Int) (acc (List IVal))) ArgsRes
@@ -1289,12 +1284,12 @@
         (nil (ArgsOk (rev acc)))
         (_
           (ArgsBad i (sym "argument_count")
-            (utf8 (count_msg (Handle.entry h) (- i 1) (+ (- i 1) (List.length args))))))))
+            (count_msg (Handle.entry h) (- i 1) (+ (- i 1) (List.length args)))))))
     ((cons t r)
      (match args
        (nil
          (ArgsBad i (sym "argument_count")
-           (utf8 (count_msg (Handle.entry h) (+ (- i 1) (List.length ps)) (- i 1)))))
+           (count_msg (Handle.entry h) (+ (- i 1) (List.length ps)) (- i 1))))
        ((cons a ar)
         (match (val_at h t a)
           ((ChkNo e m) (ArgsBad i e m))
@@ -1311,8 +1306,8 @@
 ;; not_a_nat and not_a_byte with the integer's text (the text codec's not_a_nat is the same
 ;; refusal of the same argument), not_of_type, field_count and not_utf8 with the value's head
 ;; and the type
-(type Chk (ChkOk IVal) (ChkNo Symbol (List Int)))
-(type Chks (ChksOk (List IVal)) (ChksNo Symbol (List Int)))
+(type Chk (ChkOk IVal) (ChkNo Symbol String))
+(type Chks (ChksOk (List IVal)) (ChksNo Symbol String))
 (fn val_at ((h Handle) (t EType) (v Val)) Chk
   (measure (+ (* 4 (Val.size v)) 3))
   (match t
@@ -1348,7 +1343,7 @@
     (nil (ChksOk (rev acc)))
     ((cons v r)
      (match ts
-       (nil (ChksNo (sym "field_count") nil))
+       (nil (ChksNo (sym "field_count") ""))
        ((cons t tr)
         (match (val_at h t v)
           ((ChkNo e m) (ChksNo e m))
@@ -1356,9 +1351,9 @@
 (fn int_at ((n Name) (k Int) (t EType)) Chk
   (if (name_eq n (n1 (sym "Int"))) (ChkOk (IVInt k))
   (if (name_eq n (n1 (sym "Nat")))
-    (if (< k 0) (ChkNo (sym "not_a_nat") (show_int k)) (ChkOk (IVInt k)))
+    (if (< k 0) (ChkNo (sym "not_a_nat") (String.ofInt k)) (ChkOk (IVInt k)))
   (if (name_eq n (n1 (sym "UInt8")))
-    (if (bool_and (<= 0 k) (< k 256)) (ChkOk (IVInt k)) (ChkNo (sym "not_a_byte") (show_int k)))
+    (if (bool_and (<= 0 k) (< k 256)) (ChkOk (IVInt k)) (ChkNo (sym "not_a_byte") (String.ofInt k)))
     (ChkNo (sym "not_of_type") (at_type (VInt k) t))))))
 ;; a row's cells: an Array's and a ByteArray's are Init's List cells
 ;; of their elements — the spine walked as a loop, so a long buffer takes no host stack
@@ -1406,13 +1401,12 @@
           ((some bs) (if (utf8_valid bs) (ChkOk iv) (ChkNo (sym "not_utf8") (at_type v t))))
           (none (ChkNo (sym "not_of_type") (at_type v t)))))))))
 ;; a refusal's text: the value's head and the type it was read at
-(fn at_type ((v Val) (t EType)) (List Int)
-  (append
-    (utf8
-      (match v
-        ((VInt k) (String.append "the integer " (String.ofInt k)))
-        ((VCtor c _) (String.append "the constructor " (sym_str (name_sym c))))))
-    (append (utf8 " at ") (show_etype t))))
+(fn at_type ((v Val) (t EType)) String
+  (String.append
+    (match v
+      ((VInt k) (String.append "the integer " (String.ofInt k)))
+      ((VCtor c _) (String.append "the constructor " (sym_str (name_sym c)))))
+    (String.append " at " (show_etype t))))
 
 ;; ---- `run_prog`: the effectful driver, with the checked entry --------------------------------
 ;; f on the World with the program's arguments: the parameters before the World are the checked
@@ -1425,7 +1419,7 @@
 ;; and the host's answer by the wire (perform_at) — written when the path is not empty: at the
 ;; run's end, and before an `exit` is performed, since the host's exit never returns
 (fn run_prog ((p Prog) (f Name) (argv (List (List Int))) (fuel Int) (w World)) (Prod RunRes World)
-  (match (prepare p f (policy_of Checked true nil fuel))
+  (match (prepare p f (policy_of Checked true "" fuel))
     ((PrepNo e m) (Prod.mk (RunLink e m) w))
     ((PrepOk h)
      (match (text_args h argv)
@@ -1464,10 +1458,9 @@
           ((TArgType msg)
            (TextNo
              (RunLink (sym "bad_entry")
-               (utf8
-                 (String.append (sym_str (name_sym f))
-                   (String.append ": parameter "
-                     (String.append (String.ofInt i) (String.append " " msg))))))))))))))
+               (String.append (sym_str (name_sym f))
+                 (String.append ": parameter "
+                   (String.append (String.ofInt i) (String.append " " msg)))))))))))))
 ;; one argument's text at one parameter type: Int, Nat, or a byte-list codec taking the bytes
 (fn text_arg ((t EType) (a (List Int))) TextArg
   (match t
@@ -1588,7 +1581,7 @@
           (match
             (perform (Handle.lk h) short ps rt args argv
               (if (sym_eq short (sym "exit"))
-                (tr_flush (Policy.trace (Handle.policy h)) (cons (tr_exit_line args) tr) w)
+                (tr_flush (utf8 (Policy.trace (Handle.policy h))) (cons (tr_exit_line args) tr) w)
                 w))
             ((Prod.mk (Prod.mk (some v) line) w1)
              (run_loop h (ev_ret (Handle.lk h) v k cur fuel) argv (cons line tr) (- left 1) w1))
@@ -1597,7 +1590,7 @@
        (_ (run_ends h (RunStuck (sym "extern") (fn_name (Handle.lk h) cur)) tr w))))))
 ;; a run's end: its trace written to the policy's path
 (fn run_ends ((h Handle) (r RunRes) (tr (List (List Int))) (w World)) (Prod RunRes World)
-  (Prod.mk r (tr_flush (Policy.trace (Handle.policy h)) tr w)))
+  (Prod.mk r (tr_flush (utf8 (Policy.trace (Handle.policy h))) tr w)))
 ;; the host calls one run may make: at a microsecond each, thirty thousand years of them
 (fn host_calls_max () Int 1000000000000000000)
 ;; ---- the effect trace -------------------------------------------------------------------------

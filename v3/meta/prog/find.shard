@@ -50,12 +50,11 @@
 (use std.string)
 
 ;; the command line: where the load starts, the problem, and what to do beside searching
-(record FArgs (root (List Int)) (export (List Int)) (index (List Int)) (files (List (List Int)))
-  (ask Ask)
+(record FArgs (root String) (export String) (index String) (files (List String)) (ask Ask)
   (closed Bool)
-  (batch (List Int))
+  (batch String)
   (write Bool))
-(fn parse_fargs ((args (List (List Int))) (a FArgs)) FArgs
+(fn parse_fargs ((args (List String)) (a FArgs)) FArgs
   (measure (struct args))
   (match args
     (nil (with FArgs a (files (rev (FArgs.files a))) (ask (ask_done (FArgs.ask a)))))
@@ -63,20 +62,20 @@
      (match (ask_flag x (FArgs.ask a))
        ((some k) (parse_fargs r (with FArgs a (ask k))))
        (none
-         (if (int_list_eq x (utf8 "--closed")) (parse_fargs r (with FArgs a (closed true)))
-         (if (int_list_eq x (utf8 "--write")) (parse_fargs r (with FArgs a (write true)))
+         (if (= x "--closed") (parse_fargs r (with FArgs a (closed true)))
+         (if (= x "--write") (parse_fargs r (with FArgs a (write true)))
          (match r
            (nil (parse_fargs nil (with FArgs a (files (cons x (FArgs.files a))))))
            ((cons v r2)
-            (if (int_list_eq x (utf8 "--root")) (parse_fargs r2 (with FArgs a (root v)))
-            (if (int_list_eq x (utf8 "--init")) (parse_fargs r2 (with FArgs a (export v)))
-            (if (int_list_eq x (utf8 "--init-index")) (parse_fargs r2 (with FArgs a (index v)))
-            (if (int_list_eq x (utf8 "--batch")) (parse_fargs r2 (with FArgs a (batch v)))
+            (if (= x "--root") (parse_fargs r2 (with FArgs a (root v)))
+            (if (= x "--init") (parse_fargs r2 (with FArgs a (export v)))
+            (if (= x "--init-index") (parse_fargs r2 (with FArgs a (index v)))
+            (if (= x "--batch") (parse_fargs r2 (with FArgs a (batch v)))
             (match (ask_option x v (FArgs.ask a))
               ((some k) (parse_fargs r2 (with FArgs a (ask k))))
               (none (parse_fargs r (with FArgs a (files (cons x (FArgs.files a))))))))))))))))))))
 
-(fn find_files ((l Load) (files (List (List Int))) (w World)) (Prod Load World)
+(fn find_files ((l Load) (files (List String)) (w World)) (Prod Load World)
   (measure (struct files))
   (match files
     (nil (Prod.mk l w))
@@ -105,43 +104,44 @@
 (fn ends_with ((a (List Int)) (suffix (List Int))) Bool
   (int_list_eq (List.drop (- (List.length a) (List.length suffix)) a) suffix))
 ;; a problem that does not read: its line, status 2
-(fn fail ((msg (List Int)) (w World)) (Prod Int World)
-  (Prod.mk 2 (write_line (append (utf8 "FIND-ERROR ") msg) w)))
+(fn fail ((msg String) (w World)) (Prod Int World)
+  (Prod.mk 2 (print_line (String.append "FIND-ERROR " msg) w)))
 
 (fn main ((w World)) World
-  (match (get_args w)
-    ((Prod.mk args w1)
+  (match (args_text w)
+    ((Prod.mk none w1) (exit 2 (print_line "find: an argument is not UTF-8" w1)))
+    ((Prod.mk (some args) w1)
      (let
        ((a
           (parse_fargs args
-            (make FArgs (root nil) (export nil) (index nil) (files nil) (ask (ask_for nil false))
+            (make FArgs (root "") (export "") (index "") (files nil) (ask (ask_for "" false))
               (closed false)
-              (batch nil)
+              (batch "")
               (write false)))))
        (match (parts_of (FArgs.root a))
-         (none (exit 2 (write_line (utf8 "FIND-ERROR usage: --root DIR is required") w1)))
+         (none (exit 2 (print_line "FIND-ERROR usage: --root DIR is required" w1)))
          ((some rootp)
           (if (= (List.length rootp) 0)
-            (exit 2 (write_line (utf8 "FIND-ERROR usage: --root DIR is required") w1))
+            (exit 2 (print_line "FIND-ERROR usage: --root DIR is required" w1))
             (match (find_files (ld_start rootp (FArgs.export a) (FArgs.index a)) (FArgs.files a) w1)
               ((Prod.mk l w2)
                (let ((cs (rec_counts (ld_recs l) (zero_counts))))
                  (if (< 0 (load_failures cs))
                    (exit 2
-                     (write_line (utf8 (String.append "FIND-ERROR load: " (show_counts_load cs)))
+                     (print_line (String.append "FIND-ERROR load: " (show_counts_load cs))
                        (print_frecs (ld_recs l) w2)))
                    (main_loaded a l w2))))))))))))
 ;; the program linked once; one problem from the command line, or each line of the batch file
 (fn main_loaded ((a FArgs) (l Load) (w World)) World
   (match (ground_of l)
-    ((GroundNo m) (exit 2 (write_line (utf8 (String.append "FIND-ERROR " m)) w)))
+    ((GroundNo m) (exit 2 (print_line (String.append "FIND-ERROR " m) w)))
     ((GroundOk g)
-     (if (= (List.length (FArgs.batch a)) 0)
+     (if (= (String.utf8ByteSize (FArgs.batch a)) 0)
        (match (solve a l g w)
          ((Prod.mk st w1) (exit st w1)))
-       (match (read_file (FArgs.batch a) w)
+       (match (read_file_at (FArgs.batch a) w)
          ((Prod.mk none w1)
-          (exit 2 (write_line (append (utf8 "FIND-ERROR --batch: cannot read ") (FArgs.batch a)) w1)))
+          (exit 2 (print_line (String.append "FIND-ERROR --batch: cannot read " (FArgs.batch a)) w1)))
          ((Prod.mk (some bs) w1)
           (match (solve_lines a l g (lines_of bs nil nil) (Prod.mk 0 w1))
             ((Prod.mk st w2) (exit st w2)))))))))
@@ -160,12 +160,18 @@
             (nil (solve_lines a l g r acc))
             ((cons (cons 35 _) _) (solve_lines a l g r acc))
             (_
-              (match
-                (solve (parse_fargs words (with FArgs a (files nil) (ask (ask_bare (FArgs.ask a)))))
-                  l
-                  g
-                  w)
-                ((Prod.mk st1 w1) (solve_lines a l g r (Prod.mk (if (= st1 2) 2 st) w1))))))))))))
+              ;; a line's words are arguments: texts, or the line does not read
+              (match (texts_of_utf8? words)
+                (none
+                  (solve_lines a l g r
+                    (Prod.mk 2 (print_line "FIND-ERROR --batch: a line is no UTF-8" w))))
+                ((some ws)
+                 (match
+                   (solve (parse_fargs ws (with FArgs a (files nil) (ask (ask_bare (FArgs.ask a)))))
+                     l
+                     g
+                     w)
+                   ((Prod.mk st1 w1) (solve_lines a l g r (Prod.mk (if (= st1 2) 2 st) w1))))))))))))))
 (fn lines_of ((bs (List Int)) (cur (List Int)) (acc (List (List Int)))) (List (List Int))
   (measure (struct bs))
   (match bs
@@ -187,7 +193,7 @@
   (match (find_in g (FArgs.ask a))
     ((FindNo m) (fail m w))
     ((FindAsks f _ _)
-     (fail (utf8 (String.append "a told function nobody answers: " (sym_str (name_sym f)))) w))
+     (fail (String.append "a told function nobody answers: " (sym_str (name_sym f))) w))
     ((FindOk f)
      (let ((w1 (write_lines (found_lines f) w)))
        (match (Result.answers f)
@@ -207,10 +213,10 @@
   (match g
     ((Ground p lk _ _)
      (match (sig_of lk p (Ask.goal (FArgs.ask a)) false)
-       ((SigNo m) (fail (append (utf8 "--goal ") m) w))
+       ((SigNo m) (fail (String.append "--goal " m) w))
        ((SigOk gid gps _)
         (match gps
-          ((cons _ _) (fail (utf8 "--closed: the function takes parameters") w))
+          ((cons _ _) (fail "--closed: the function takes parameters" w))
           (nil
             (match p
               ((Prog.Prog ds)

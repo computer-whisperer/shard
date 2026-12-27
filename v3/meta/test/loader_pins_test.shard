@@ -789,27 +789,26 @@
        (has_filled r name holes)))
     ((cons _ r) (has_filled r name holes))))
 
-(fn case_root ((c (List Int))) (List Int) (append (utf8 "v3/pins/loader/") c))
+(fn case_root ((c String)) String (String.append "v3/pins/loader/" c))
 ;; the instance budget a case loads under: the loader's, except the
 ;; budget case, which exercises the refusal at 2
-(fn case_budget ((c (List Int))) Int
-  (if (int_list_eq c (utf8 "template_budget")) 2 (instance_budget)))
+(fn case_budget ((c String)) Int (if (= c "template_budget") 2 (instance_budget)))
 ;; the files the loader is given, in order: the `;; roots:` header, else main.shard
 ;; the root the loader is given: the case's directory, or the `;; root:` header's path — a
 ;; case whose files must sit under the package root, as a client of kernel/k must
-(fn root_of ((c (List Int)) (src (List Int))) (List Int)
-  (match (header_words (utf8 ";; root:") src)
+(fn root_of ((c String) (src (List Int))) String
+  (match (header_texts (utf8 ";; root:") src)
     ((cons r _) r)
     (nil (case_root c))))
-(fn root_files ((c (List Int)) (src (List Int))) (List (List Int))
-  (match (header_words (utf8 ";; roots:") src)
-    (nil (list (append (case_root c) (utf8 "/main.shard"))))
-    (ws (prefix_all (append (root_of c src) (utf8 "/")) ws))))
-(fn prefix_all ((p (List Int)) (ws (List (List Int)))) (List (List Int))
+(fn root_files ((c String) (src (List Int))) (List String)
+  (match (header_texts (utf8 ";; roots:") src)
+    (nil (list (String.append (case_root c) "/main.shard")))
+    (ws (prefix_all (String.append (root_of c src) "/") ws))))
+(fn prefix_all ((p String) (ws (List String))) (List String)
   (measure (struct ws))
   (match ws
     (nil nil)
-    ((cons w r) (cons (append p w) (prefix_all p r)))))
+    ((cons w r) (cons (String.append p w) (prefix_all p r)))))
 ;; every case starts from one Init load of this process (the
 ;; export and its index opened once, the records a case demands loaded once), the case's root
 ;; fresh on it (ld_reroot) — a case's records are those of its own load, whatever the cases
@@ -817,15 +816,15 @@
 ;; re-roots from it: Init's load carried, the case's own declarations not), whether the
 ;; outcome is the header's with the line that says so, the records as text. `mode` is the
 ;; proofs' mode of the case's load (a load re-rooted starts in the build's)
-(type Ran (Ran Load Bool (List Int) (List Int)) (RanNot (List Int)))
-(fn run_case ((c (List Int)) (l0 Load) (mode Symbol) (w World)) (Prod Ran World)
-  (let ((main (append (case_root c) (utf8 "/main.shard"))))
-    (match (read_file main w)
-      ((Prod.mk none w1) (Prod.mk (RanNot (append (utf8 "FAIL cannot read ") main)) w1))
+(type Ran (Ran Load Bool (List Int) (List Int)) (RanNot String))
+(fn run_case ((c String) (l0 Load) (mode Symbol) (w World)) (Prod Ran World)
+  (let ((main (String.append (case_root c) "/main.shard")))
+    (match (read_file_at main w)
+      ((Prod.mk none w1) (Prod.mk (RanNot (String.append "FAIL cannot read " main)) w1))
       ((Prod.mk (some src) w1)
        (let ((ws (expect_words src)))
          (match (parts_of (root_of c src))
-           (none (Prod.mk (RanNot (append (utf8 "FAIL bad root ") c)) w1))
+           (none (Prod.mk (RanNot (String.append "FAIL bad root " c)) w1))
            ((some rootp)
             (match
               (load_all (ld_with_mode (ld_with_budget (ld_reroot l0 rootp) (case_budget c)) mode)
@@ -840,11 +839,12 @@
                  (Prod.mk
                    (if (matches ws (ld_recs l))
                      (Ran l true
-                       (append (utf8 "PASS ") (append c (append (utf8 " — ") (show_words ws))))
+                       (append (utf8 "PASS ")
+                         (append (utf8 c) (append (utf8 " — ") (show_words ws))))
                        (recs_text (ld_recs l)))
                      (Ran l false
                        (append (utf8 "FAIL ")
-                         (append c
+                         (append (utf8 c)
                            (append (utf8 " expected ")
                              (append (show_words ws)
                                (append (utf8 " got ")
@@ -893,12 +893,7 @@
 ;; base it leaves does not hold (Load.beyond)
 (type First (First Load Int (List (List Int)) (List Int)))
 (fn run_first
-  ((cs (List (List Int)))
-   (l0 Load)
-   (fails Int)
-   (texts (List (List Int)))
-   (beyond (List Int))
-   (w World))
+  ((cs (List String)) (l0 Load) (fails Int) (texts (List (List Int))) (beyond (List Int)) (w World))
   (Prod First World)
   (measure (struct cs))
   (match cs
@@ -906,7 +901,7 @@
     ((cons c r)
      (match (run_case c l0 (sym "off") w)
        ((Prod.mk (RanNot line) w1)
-        (run_first r l0 (+ fails 1) (cons nil texts) beyond (write_line line w1)))
+        (run_first r l0 (+ fails 1) (cons nil texts) beyond (print_line line w1)))
        ((Prod.mk (Ran l ok line text) w1)
         (run_first r l (if ok fails (+ fails 1)) (cons text texts) (append (Load.beyond l) beyond)
           (write_line line w1)))))))
@@ -919,7 +914,7 @@
 ;; an equation stated because Eq happened to be there, a lemma found because another file
 ;; cited it — differs here
 (fn run_again
-  ((cs (List (List Int)))
+  ((cs (List String))
    (texts (List (List Int)))
    (l0 Load)
    (n Int)
@@ -938,13 +933,13 @@
           ((Prod.mk (RanNot _) w1) (run_again r tr l0 (+ n 1) differ tally w1))
           ((Prod.mk (Ran l _ _ text2) wr)
            (let
-             ((w1 World (written_fails c (ld_recs l) wr))
+             ((w1 World (written_fails (utf8 c) (ld_recs l) wr))
               (tally1 SrcTally (written_sum (ld_recs l) tally)))
              (if (int_list_eq text text2) (run_again r tr l (+ n 1) differ tally1 w1)
              (run_again r tr l (+ n 1) (+ differ 1) tally1
                (write_line
                  (append (utf8 "FAIL ")
-                   (append c
+                   (append (utf8 c)
                      (append
                        (utf8
                          " — its records on the base every case left are not its records in the list's order: ")
@@ -977,18 +972,17 @@
 ;; the one Init load every case starts from: the export and its index named, opened by the
 ;; first case
 (fn run_all ((w World)) World
-  (match (run_first (utf8_all (cases)) (kit_load0 (utf8_all (list "v3" "pins"))) 0 nil nil w)
+  (match (run_first (cases) (kit_load0 (list "v3" "pins")) 0 nil nil w)
     ((Prod.mk (First l fails texts beyond) w1)
-     (match (init_load (ld_reroot l (utf8_all (list "v3" "pins"))) beyond (ld_init_mode l) w1)
+     (match (init_load (ld_reroot l (list "v3" "pins")) beyond (ld_init_mode l) w1)
        ((Prod.mk (Prod.mk lb _) w2)
-        (match (run_again (utf8_all (rev (cases))) texts lb 0 0 (src_tally_none) w2)
+        (match (run_again (rev (cases)) texts lb 0 0 (src_tally_none) w2)
           ((Prod.mk (Prod.mk (Prod.mk n differ) tally) w3)
            (exit (+ (+ (+ fails differ) (src_tally_refused tally)) (goals_short tally))
-             (write_line
-               (utf8
-                 (String.append "loader_pins_test: failures = "
-                   (String.ofInt
-                     (+ (+ (+ fails differ) (src_tally_refused tally)) (goals_short tally)))))
+             (print_line
+               (String.append "loader_pins_test: failures = "
+                 (String.ofInt
+                   (+ (+ (+ fails differ) (src_tally_refused tally)) (goals_short tally))))
                (write_line
                  (append (utf8 "loader_pins_test: goals written back as source and read again: ")
                    (append (src_tally_show tally)
@@ -996,16 +990,16 @@
                        (if (= (goals_short tally) 0) ""
                        (String.append " — FAIL: fewer goals met than the floor of "
                          (String.ofInt (goals_floor)))))))
-                 (write_line
-                   (utf8
-                     (String.append "loader_pins_test: order: "
-                       (String.append (String.ofInt n)
-                         (String.append
-                           " cases loaded again, last first, on the base every case left — "
-                           (String.append (String.ofInt differ) " with other records")))))
+                 (print_line
+                   (String.append "loader_pins_test: order: "
+                     (String.append (String.ofInt n)
+                       (String.append
+                         " cases loaded again, last first, on the base every case left — "
+                         (String.append (String.ofInt differ) " with other records"))))
                    w3)))))))))))
 (fn main ((w World)) World
-  (match (get_args w)
-    ((Prod.mk nil w1) (run_all w1))
-    ((Prod.mk (cons x _) w1)
-     (exit 2 (write_line (append (utf8 "loader_pins_test: unknown argument ") x) w1)))))
+  (match (args_text w)
+    ((Prod.mk none w1) (exit 2 (print_line "loader_pins_test: an argument is not UTF-8" w1)))
+    ((Prod.mk (some nil) w1) (run_all w1))
+    ((Prod.mk (some (cons x _)) w1)
+     (exit 2 (print_line (String.append "loader_pins_test: unknown argument " x) w1)))))

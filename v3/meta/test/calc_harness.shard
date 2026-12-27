@@ -138,14 +138,13 @@
 (fn abs_int ((n Int)) Int (if (< n 0) (- 0 n) n))
 
 (fn out ((i Int) (name String) (v String) (w World)) World
-  (write_line
-    (utf8
-      (String.append "["
-        (String.append (String.ofInt i)
-          (String.append "] " (String.append name (String.append ": " v))))))
+  (print_line
+    (String.append "["
+      (String.append (String.ofInt i)
+        (String.append "] " (String.append name (String.append ": " v)))))
     w))
 (fn out_g ((name String) (v String) (w World)) World
-  (write_line (utf8 (String.append "* " (String.append name (String.append ": " v)))) w))
+  (print_line (String.append "* " (String.append name (String.append ": " v))) w))
 
 (fn fc ((s Symbol)) Symbol (sym_append (sym "examples.calc.calc.") s))
 (fn fcs ((s Symbol)) Symbol (sym_append (sym "examples.calc.calc_spec.") s))
@@ -337,10 +336,9 @@
     (nil w)
     ((cons (RRefuse n r) t)
      (print_failures t
-       (write_line
-         (utf8
-           (String.append "REFUSE "
-             (String.append (sym_str (name_sym n)) (String.append " " (sym_str r)))))
+       (print_line
+         (String.append "REFUSE "
+           (String.append (sym_str (name_sym n)) (String.append " " (sym_str r))))
          w)))
     ((cons (RClassify n r m) t)
      (print_failures t
@@ -353,45 +351,42 @@
      (print_failures t
        (write_line
          (append (utf8 "READ-ERROR ")
-           (append f (append (utf8 " ") (append (chars_of_sym r) (append (utf8 ": ") m)))))
+           (append (utf8 f) (append (utf8 " ") (append (chars_of_sym r) (append (utf8 ": ") m)))))
          w)))
     ((cons (RLoadErr f r m) t)
      (print_failures t
        (write_line
          (append (utf8 "LOAD-ERROR ")
-           (append f (append (utf8 " ") (append (chars_of_sym r) (append (utf8 ": ") m)))))
+           (append (utf8 f) (append (utf8 " ") (append (chars_of_sym r) (append (utf8 ": ") m)))))
          w)))
     ((cons _ t) (print_failures t w))))
 
 (fn main ((w World)) World
-  (match (get_args w)
-    ((Prod.mk (cons export (cons index (cons inputs rest))) w1)  ; EXPORT INDEX INPUTS [trace]
-     (match (parts_of (utf8 "v3"))
+  (match (args_text w)
+    ((Prod.mk none w1) (exit 2 (print_line "calc_harness: an argument is not UTF-8" w1)))
+    ((Prod.mk (some (cons export (cons index (cons inputs rest)))) w1)  ; EXPORT INDEX INPUTS [trace]
+     (match (parts_of "v3")
        (none (exit 2 w1))
        ((some rootp)
-        (match
-          (load_all (ld_with_init (load0 rootp) (InitPaths export index)) (utf8_all (roots)) w1)
+        (match (load_all (ld_with_init (load0 rootp) (InitPaths export index)) (roots) w1)
           ((Prod.mk l w2)
            (let ((fails (load_failures (rec_counts (ld_recs l) (zero_counts)))))
              (if (< 0 fails)
                (exit 2
-                 (write_line
-                   (utf8
-                     (String.append "calc_harness: the port did not load: "
-                       (show_counts_load (rec_counts (ld_recs l) (zero_counts)))))
+                 (print_line
+                   (String.append "calc_harness: the port did not load: "
+                     (show_counts_load (rec_counts (ld_recs l) (zero_counts))))
                    (print_failures (ld_recs l) w2)))
-               (match (read_file inputs w2)
-                 ((Prod.mk none w3)
-                  (exit 2 (write_line (utf8 "calc_harness: cannot read the inputs") w3)))
+               (match (read_file_at inputs w2)
+                 ((Prod.mk none w3) (exit 2 (print_line "calc_harness: cannot read the inputs" w3)))
                  ((Prod.mk (some bs) w3)
                   (let ((p (es_prog (ld_linked l))) (lines (split_lines bs nil nil)))
                     (folds p lines
                       (match rest
-                        ((cons t nil) (int_list_eq t (utf8 "trace")))
+                        ((cons t nil) (String.beq t "trace"))
                         (_ false))
                       (lines_loop p 0 lines nil w3))))))))))))
     ((Prod.mk _ w1)
      (exit 2
-       (write_line
-         (utf8 "usage: eval direct v3/meta/test/calc_harness.shard EXPORT INDEX INPUTS [trace]")
+       (print_line "usage: eval direct v3/meta/test/calc_harness.shard EXPORT INDEX INPUTS [trace]"
          w1)))))

@@ -9,6 +9,7 @@
 (import "../kernel/name.shard")
 (import "../kernel/sym.shard")
 (import "../kernel/expr.shard")
+(import "../std/string")
 (use Init Bool Int List Option Prod)
 (use Init.Bool false true)
 (use Init.List cons nil)
@@ -17,6 +18,7 @@
 (use kernel.name)
 (use ast.sexpr)
 (use kernel.sym)
+(use std.string)
 
 ;; the resolved requirement's key: four fingerprints —
 ;; the closed statement's, the referenced declarations' (the identity closure through the
@@ -44,7 +46,7 @@
 (type SrcTally (SrcTally Int Int Int Int Int (List Int)))
 
 (type Rec
-  (RModule Name (List Int) Int (List Name))  ; a module loaded: path, file, hash, its closure
+  (RModule Name String Int (List Name))  ; a module loaded: path, file, hash, its closure
   (RAccept Name Name Int (List Name) (List Name) (Option Req))  ; declaration, module, content fingerprint, axiom closure, the view parameters it rests on, a theorem's resolved requirement
   (RParam Name Symbol Int)  ; a parameter admitted: a view's (kind type / fn / requirement; a sig type's arity), a measured fn's obligation, a trusted axiom (kind axiom)
   (RRefuse Name Symbol)  ; K refused
@@ -55,22 +57,22 @@
   (RClassify Name Symbol (List Int))  ; the classifier refused: reason, message (counts as refused)
   (RRealize Name Symbol (List Name) (List Name))  ; a realization attached: kind (supplied / view), its equations' identities, the pending roots it carries
   (RDischarge Name Symbol)  ; the implementation check: a parameter discharged (type / fn / proved) or pending
-  (RImplErr Name Symbol (List Int))  ; the implementation check: a parameter without its implementation, a mismatch
+  (RImplErr Name Symbol String)  ; the implementation check: a parameter without its implementation, a mismatch
   (RImplRec Rec)  ; a record of the implementation's fork (its own declarations)
   (RLink Name (List Name) (List Name))  ; the link: a declaration K accepted in the linked environment, its axiom closure there, the view parameters it still rests on
-  (RLinkErr Name Symbol (List Int))  ; the link: a declaration that did not enter the linked environment — the reason, the constant it stopped at
-  (RReadErr (List Int) Symbol (List Int))  ; file, reason, message — the file's reading ends here
-  (RLoadErr (List Int) Symbol (List Int))  ; file, reason, detail — the file's loading ends here
+  (RLinkErr Name Symbol String)  ; the link: a declaration that did not enter the linked environment — the reason, the constant it stopped at
+  (RReadErr String Symbol (List Int))  ; file, reason, message — the file's reading ends here
+  (RLoadErr String Symbol (List Int))  ; file, reason, detail — the file's loading ends here
   (RUnused Name (List Name))  ; the file's `use` lines no citation could need: module, prefixes
-  (RProved Name Name (List Int) Req (List SExpr))  ; mode solve: the engine's block for an auto proof — the theorem, the name its sidecar entry bears (the theorem's, or the obligation's a discharge proves, as the source writes it), the file the proof stands in (its sidecar is beside it), the requirement's key, the block
-  (RSidecar (List Int) Int Int)  ; a sidecar of an older schema replayed: the file, its schema, the current one
-  (RRecon (List Int) Int Int)  ; a sidecar replayed under another reconstruction version: the file, its version (-1: none stated), the current one
+  (RProved Name Name String Req (List SExpr))  ; mode solve: the engine's block for an auto proof — the theorem, the name its sidecar entry bears (the theorem's, or the obligation's a discharge proves, as the source writes it), the file the proof stands in (its sidecar is beside it), the requirement's key, the block
+  (RSidecar String Int Int)  ; a sidecar of an older schema replayed: the file, its schema, the current one
+  (RRecon String Int Int)  ; a sidecar replayed under another reconstruction version: the file, its version (-1: none stated), the current one
   (REngine Name Bool)  ; mode measure: the engine closes the statement unaided, or not
   (RTactic Name Name Bool)  ; mode measure: the tactic the delegation names closes the statement, or not
   (RWritten Name SrcTally)  ; mode goals: the goals a theorem's proof met, each written back as source: the count (source.shard)
   (RDerive Name Expr Symbol Symbol (List Name))  ; a derivation registered: the procedure, the type, the capability, the policy, the field procedures it selected
   (RTemplate Name (List Name) (List Name))  ; a template defined: its static parameters, its equations' identities — no program of its own
-  (RInstance Name Name (List (List Int)) (List Name))  ; an instance built: the template, the shapes (identity/captured count), its equations' identities
+  (RInstance Name Name (List String) (List Name))  ; an instance built: the template, the shapes (identity/captured count), its equations' identities
   (RThread Name Symbol (List Int))  ; the well-threadedness verdict of a token-handling function: ok, or world_twice / world_unsupported / world_forged with its detail
   (RState Name Symbol (List Int))  ; the state's check on a function that takes or returns the checker's state, under --state: ok (with its resumptions), primitive, reused or unsupported with its detail
   (RBoth Name Symbol (List Int))  ; under --both, a fn the typed route gave a program: the classifier's reading of the same form gives the same program (same), another (differs, with both), or none (unread, with its refusal)
@@ -78,8 +80,8 @@
   (RBinErr Name Symbol (List Int))  ; a bin's failure, an error: unmet (the requirement), unthreaded (the function and its verdict), bad_entry, extern_undeclared, extern_outside, unknown_requirement, unknown_trust, untrusted
   (RHole Name (List Int))  ; a hole of a fn's body: its constant, the names it is handed with their types and its own type — a value still to be found
   (RFilled Name Fill)  ; a fn read with the code its sidecar holds for its holes: the fn and the entry
-  (RReach (List Int))  ; a directory whose view a program about to leave the load still stood at, and that no root named: its implementation checked on its own and its programs taken (loader.shard, LINK BY REACH) — the check's records follow, a kept check's or the lines it printed
-  (RKept (List Int) Symbol (List Int))  ; a directory given as a root in a session that keeps checks: the directory; what became of its check — used: a record stood for it; checked: it was checked afresh and the record written; unkept: checked afresh, and no record could be written; failed: checked afresh, and it did not pass —; and why, where there is a reason
+  (RReach String)  ; a directory whose view a program about to leave the load still stood at, and that no root named: its implementation checked on its own and its programs taken (loader.shard, LINK BY REACH) — the check's records follow, a kept check's or the lines it printed
+  (RKept String Symbol (List Int))  ; a directory given as a root in a session that keeps checks: the directory; what became of its check — used: a record stood for it; checked: it was checked afresh and the record written; unkept: checked afresh, and no record could be written; failed: checked afresh, and it did not pass —; and why, where there is a reason
   (RKeptRec (List Int) Int))  ; a record of such a check, as the line the check printed for it, and the count it adds to (the position in the counts line; 8: none)
 
 ;; the answer of a call that reads on in a reading a program holds (the view's `add` and
@@ -88,4 +90,4 @@
 (type (Added S M P)
   (Added S M (List Rec))  ; read to the end: the records made
   (Wants S M P)  ; stopped at a theorem or an obligation whose proof is `auto`: the question, to be answered
-  (Needs S M (List Int) Name))  ; stopped at an import, whether or not the session holds the module it names: what the import names — a file, a directory —, as the path a program opens it by, and the module's name
+  (Needs S M String Name))  ; stopped at an import, whether or not the session holds the module it names: what the import names — a file, a directory —, as the path a program opens it by, and the module's name
