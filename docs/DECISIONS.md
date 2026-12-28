@@ -866,6 +866,86 @@ entries are explained under "Measured" at the end.
   `(import "…/std/string")` an author wrote in a file that holds no literal is a need as
   before.
 
+- THE LIBRARY'S BYTE AND ITS RUN OF BYTES ARE TWO MODULES BEHIND VIEWS (2026-12-28;
+  `v3/std/uint`, `v3/std/bytearray`; `LAW.md` §6, 68 and 69). Ruled: the names, `UInt8` and
+  `ByteArray`, with the other widths to follow (68); and, each by assent to a stated lean
+  (69): a byte has no arithmetic until something needs it, its rule fixed now; a run of
+  bytes is opaque; the host hands plain data and the library converts. Put with those as
+  the agent's own, "say if any should change", and answered by the same word: a byte is a
+  number with its bound and not Lean's bit vector; no operator and no numeral stands at a
+  byte; one module for the widths and one for the run. The agent's in building, each cheap
+  to change while nothing but an example is on it:
+  - `UInt8` is a structure the view states in full, `(toNat Nat) (toNat_lt (< toNat 256))`,
+    as `Char` is. Not Lean's form — a structure over a bit vector over a `Fin`: three
+    constructions under every proof about a byte, and Lean's `BitVec` and `Fin` in the
+    module's files —; not opaque: a scan takes a byte's number at every step, and a type a
+    caller takes apart is shared vocabulary. The proof field bears the name of Lean's lemma,
+    `UInt8.toNat_lt`; Lean's `UInt8.lt` is the order, so the field is not `lt`.
+  - `UInt8.ext` — two bytes of one number are one — where Lean's word is `UInt8.toNat.inj`:
+    Lean writes no `ext` for this type and has `Char.ext`, `String.ext` and `ByteArray.ext`,
+    which the library's types have under the same names.
+  - `UInt8.ofNat` is Lean's, a number modulo 256; `UInt8.ofNat?`, which answers nothing from
+    256 up, is the library's own, as `Char.ofNat?` is, stated by the test `(Nat.ble n 255)`.
+    `UInt8.compare` is stated on the two numbers by the tests Lean's `compareOfLessAndEq`
+    makes.
+  - Each width is to be a type of this shape, not one type that takes its width: a program's
+    type takes no value as a parameter, and Lean's are separate types too.
+  - `ByteArray` is known by the list of its bytes: `ByteArray.toList` and `ByteArray.ofList`
+    are each the other's inverse, and every other function has one requirement that gives
+    its answer over that list, so each is determined by the view and a second
+    implementation — a packed buffer, when the compiler has one (`SHAPE.md` §5) — is held to
+    the same answers.
+  - The names are Lean's where Lean has the function: `size`, `empty`, `push`, `append`,
+    `extract`, `toList`. `ByteArray.ofList` stands for Lean's `List.toByteArray`: a function
+    under `List.` in a module of the library would be ambiguous beside every
+    `(use Init List)` (ruling 11). `ByteArray.get?`, the byte at an index or nothing, is
+    the library's own name: Lean's functions of the type are `get`, which takes evidence,
+    and `get!`, and what Lean writes `b[i]?` goes through a class and an instance for
+    every type that has `get` — the tie is to `get`, where the index is in range.
+    `ByteArray.ofNats` and `ByteArray.toNats` are the library's own, the words
+    `v3/std/bytes.shard` has for Lean's type. `ByteArray.compare` is the library's own —
+    Lean's byte array has no order —, over `ByteArray.compareList`, which the view states in
+    full. `extract` is stated in the form of Lean's `List.extract`, `(take (- stop start)
+    (drop start l))`.
+  - What a requirement says of a run of numbers is Lean's `List.map` at the byte's function
+    (`ByteArray.toList_ofNats`, `ByteArray.toNats_is`), and the program is that call: the
+    library's `List.map` at a lambda that calls the byte's function, a view's function in
+    a template's argument.
+  - `ByteArray.get?_is` is stated at `List.get?Internal`, the one spelling of a list's
+    element a source can write; Lean's lemmas speak of `getElem?`, and a proof about an
+    element begins with `List.get?Internal_eq_getElem?`. The requirements spell
+    `List.append` where Lean's lemmas say `++`, as the text module's do: a lemma of Lean's
+    is restated before `rw` takes it (the tie's `map_app`).
+  - The byte array's implementation is a consumer of the byte's view, as any file is: its
+    comparison is sound by `UInt8.ext`, and its proofs rest on that view's parameters until
+    the link.
+  - No engine, no erasure and no reader was edited: a byte is a cell over its number and a
+    run a cell over its list, as a file's own structure is. Measured on a trial outside the
+    tree, a native binary scanning a file of 2.7 MB: 3.3 times the time and 2.6 times the
+    peak memory of the same program on plain lists of integers (0.53 s against 0.16 s) —
+    reported, and no reason for a shape (ruling 61). The lever known: a structure of one
+    data field run as that field, a general rule in the place of the nine names the
+    erasure's table holds; it touches the erasure and the Rust reader, which is trusted, and
+    is a step of its own.
+  - "A byte is a `Nat`" (the text module's entry above) is set aside for what a text hands
+    out when the text is rebuilt on these types; the definition of well-formed UTF-8 stays
+    over numbers.
+  Turned down with the three leans: Lean's wrapping arithmetic now, with no user (`LAW.md`
+  §5); `ByteArray` stated in full as a list of bytes, on which every consumer's proof would
+  rest as it does on a list today; host calls declared at the library's types and built by
+  the engines — no pass over the bytes at a host call, but an engine would then read
+  through a view, against rule 26, and the host would be trusted for a type's invariant.
+  THE TWO TYPES ARE PROVEN TO BE LEAN'S IN A FILE APART (`v3/std/tie/bytes.shard`), a
+  consumer of the two views that no program's file imports: a byte is Lean's `UInt8` and
+  back, the laws by `rfl` — K sees through Lean's bit vector as through the library's
+  structure —; `UInt8.ofNat` and `UInt8.compare` are Lean's `UInt8.ofNat` and `compare`; a
+  run of bytes is Lean's `ByteArray` and back, Lean's `List.toByteArray` of its bytes; and
+  `empty`, `size`, `push`, `append`, `extract`, the list of a run's bytes (against Lean's
+  `ByteArray.toList`, a loop by an index) and the byte at an index in range (against Lean's
+  `ByteArray.get`) are Lean's. Not tied: `UInt8.ofNat?` and the order of two runs, which
+  Lean's library has no function for; `ByteArray.toNats`, until the text's tie is restated
+  through this one; the two decisions of equality.
+
 ## The toolchain as a library
 
 `META.md` is the design and the owner's words; these are the choices made in building it.

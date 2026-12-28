@@ -1,0 +1,96 @@
+;;; v3/std/bytearray/mod.req.shard — the library's run of bytes: the view of the module
+;;; `std.bytearray` (docs/LAW.md §6, 68 and 69). `ByteArray` is a type of the library's own
+;;; and opaque here: how its bytes are held is the module's, and may change with no consumer
+;;; touched. A consumer knows one by THE LIST OF ITS BYTES — `ByteArray.toList`, with
+;;; `ByteArray.ofList` each the other's inverse — and each function by a requirement over that
+;;; list; a proof cites those, and no step reaches the implementation (rule 18). Code that
+;;; scans asks for the list once and recurses on it. A byte is the `UInt8` of the module
+;;; beside this one (v3/std/uint).
+;;;
+;;; The names are Lean's where Lean has the function (Lean 4, src/Init/Data/ByteArray,
+;;; Apache 2.0): `size`, `empty`, `push`, `append`, `extract`, `toList`. `ByteArray.ofList` is
+;;; Lean's `List.toByteArray`. The library's own: `ByteArray.get?`, the byte at an index or
+;;; nothing — Lean's `ByteArray.get` takes the evidence that the index is in range —;
+;;; `ByteArray.ofNats` and `ByteArray.toNats`, for the side that holds bytes as numbers, the
+;;; host's and a text's; and the order. `=` at two runs of bytes and their order are this
+;;; view's to state: it registers `ByteArray.decEq` and `ByteArray.compare`.
+;;;
+;;; That this type is Lean's `ByteArray`, and which of the functions are Lean's, is a file's
+;;; apart, v3/std/tie/bytes.shard, which nothing a program is made of imports.
+(import "../uint")
+(use Init Decidable List Nat Option Ordering)
+(use Init.List cons nil)
+(use std.uint)
+
+;; ---- a run of bytes and the list of its bytes ---------------------------------------------------
+(sig type ByteArray)
+(sig fn ByteArray.ofList ((l (List UInt8))) ByteArray)
+(sig fn ByteArray.toList ((b ByteArray)) (List UInt8))
+(requirement ByteArray.toList_ofList ((l (List UInt8)))
+  (= (ByteArray.toList (ByteArray.ofList l)) l))
+(requirement ByteArray.ofList_toList ((b ByteArray)) (= (ByteArray.ofList (ByteArray.toList b)) b))
+(requirement ByteArray.ext
+  ((a ByteArray) (b ByteArray) (h (= (ByteArray.toList a) (ByteArray.toList b))))
+  (= a b))
+
+;; ---- made, measured, read -------------------------------------------------------------------------
+;; the run of no bytes; how many bytes
+(sig fn ByteArray.empty () ByteArray)
+(requirement ByteArray.toList_empty () (= (ByteArray.toList ByteArray.empty) nil))
+(sig fn ByteArray.size ((b ByteArray)) Nat)
+(requirement ByteArray.size_is ((b ByteArray))
+  (= (ByteArray.size b) (List.length (ByteArray.toList b))))
+;; a byte put after a run; two runs, one after the other
+(sig fn ByteArray.push ((b ByteArray) (x UInt8)) ByteArray)
+(requirement ByteArray.toList_push ((b ByteArray) (x UInt8))
+  (= (ByteArray.toList (ByteArray.push b x)) (List.append (ByteArray.toList b) (cons x nil))))
+(sig fn ByteArray.append ((a ByteArray) (b ByteArray)) ByteArray)
+(requirement ByteArray.toList_append ((a ByteArray) (b ByteArray))
+  (= (ByteArray.toList (ByteArray.append a b))
+    (List.append (ByteArray.toList a) (ByteArray.toList b))))
+;; the byte at an index, counted from 0; nothing past the end
+(sig fn ByteArray.get? ((b ByteArray) (i Nat)) (Option UInt8))
+(requirement ByteArray.get?_is ((b ByteArray) (i Nat))
+  (= (ByteArray.get? b i) (List.get?Internal (ByteArray.toList b) i)))
+;; the bytes from index `start` up to `stop`, which is not among them: fewer where the run
+;; ends first, none where `stop` is not past `start`
+(sig fn ByteArray.extract ((b ByteArray) (start Nat) (stop Nat)) ByteArray)
+(requirement ByteArray.toList_extract ((b ByteArray) (start Nat) (stop Nat))
+  (= (ByteArray.toList (ByteArray.extract b start stop))
+    (List.take (- stop start) (List.drop start (ByteArray.toList b)))))
+
+;; ---- compared -------------------------------------------------------------------------------------
+;; the decision of two runs' equality, registered: what `(if (= a b) …)` at two runs of bytes
+;; calls, in every file that sees this view
+(sig fn ByteArray.decEq ((a ByteArray) (b ByteArray)) (Decidable (= a b)))
+(derive ByteArray (eq by ByteArray.decEq))
+;; the order of two runs: byte by byte by their numbers, a prefix first. It is registered as
+;; the type's ordering, which the derived ordering of a type that holds a run of bytes calls
+(def ByteArray.compareList ((a (List UInt8)) (b (List UInt8))) Ordering
+  (measure (struct a))
+  (match a
+    (nil
+      (match b
+        (nil Ordering.eq)
+        ((cons _ _) Ordering.lt)))
+    ((cons x t)
+     (match b
+       (nil Ordering.gt)
+       ((cons y u)
+        (if (< (UInt8.toNat x) (UInt8.toNat y)) Ordering.lt
+        (if (= (UInt8.toNat x) (UInt8.toNat y)) (ByteArray.compareList t u)
+        Ordering.gt)))))))
+(sig fn ByteArray.compare ((a ByteArray) (b ByteArray)) Ordering)
+(requirement ByteArray.compare_is ((a ByteArray) (b ByteArray))
+  (= (ByteArray.compare a b) (ByteArray.compareList (ByteArray.toList a) (ByteArray.toList b))))
+(derive ByteArray (ord by ByteArray.compare))
+
+;; ---- bytes as numbers -----------------------------------------------------------------------------
+;; the run of a list of numbers, each taken modulo 256, and a run's bytes as their numbers:
+;; what a number below 256 goes in as, it comes out as
+(sig fn ByteArray.ofNats ((ns (List Nat))) ByteArray)
+(requirement ByteArray.toList_ofNats ((ns (List Nat)))
+  (= (ByteArray.toList (ByteArray.ofNats ns)) (List.map UInt8.ofNat ns)))
+(sig fn ByteArray.toNats ((b ByteArray)) (List Nat))
+(requirement ByteArray.toNats_is ((b ByteArray))
+  (= (ByteArray.toNats b) (List.map UInt8.toNat (ByteArray.toList b))))

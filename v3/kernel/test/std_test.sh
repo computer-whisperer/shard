@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# v3/kernel/test/std_test.sh — the library's gate: every file under v3/std, its module's
-# directory (v3/std/string, checked against its view), that module's example and the file that
-# ties the module to Lean's text (v3/std/tie/string.shard, with the two files beside it that run
-# Lean's text functions) loaded in ONE process, Init on demand shared across them, and linked.
+# v3/kernel/test/std_test.sh — the library's gate: every file under v3/std, its modules'
+# directories (v3/std/string, v3/std/uint, v3/std/bytearray, each checked against its view),
+# the modules' examples and the files that tie them to Lean's (v3/std/tie/string.shard, with the
+# two files beside it that run Lean's text functions, tie/char.shard and tie/bytes.shard) loaded
+# in ONE process, Init on demand shared across them, and linked.
 # The theorems are held by name, each under no axiom but Lean's own (propext, Quot.sound,
 # Classical.choice — what the cited Init theorems carry): std/facts.shard's division, shift
 # and bitwise facts, std/migration.shard's one per spelling rule and its small arithmetic
@@ -12,7 +13,11 @@
 # and each requirement proved, and a consumer's theorems linked on no parameter of the view; that
 # the module is Lean's text — its definition of UTF-8 Lean's, its type Lean's `String`, each
 # function Lean's —, each theorem linked on no parameter; that the module's own files cite
-# nothing of Lean's text; and the text examples run (v3/examples/string). Exit code = the number of
+# nothing of Lean's text; and the text examples run (v3/examples/string); of the byte's module
+# and the byte array's, the same — each function a definition of its implementation, each
+# requirement proved, a consumer's theorems linked on no parameter, the two types Lean's `UInt8`
+# and `ByteArray` and their functions Lean's (tie/bytes.shard), the modules' own files citing
+# nothing of Lean's bytes, and their example run (v3/examples/bytes). Exit code = the number of
 # checks that failed. The load checks Init's UTF-8 theory, which tie/init_utf8.shard's proofs name: on
 # the bootstrap it is five minutes.
 set -u
@@ -36,6 +41,8 @@ n=${#FILES[@]}
 MOD=v3/examples/string/module_main.shard   # the text module's consumer, before the module's directory
 TIE=v3/std/tie/string.shard                # the module tied to Lean's text: a consumer of the module too; it imports tie/init_string.shard and tie/init_utf8.shard
 TIEC=v3/std/tie/char.shard                 # the character tied to Lean's: on the text's tie, a consumer of the module too
+BYTES=v3/examples/bytes/bytes_main.shard   # the consumer of the byte's module and the byte array's
+TIEB=v3/std/tie/bytes.shard                # the two modules tied to Lean's `UInt8` and `ByteArray`: a consumer of both
 linked() {   # NAME: linked on no parameter, and its axioms Lean's own and no other
   local line ax a
   line=$(grep "^LINK $1 " "$OUT/load.txt") || return 1
@@ -45,13 +52,14 @@ linked() {   # NAME: linked on no parameter, and its axioms Lean's own and no ot
   return 0
 }
 s=$(date +%s)
-"$EVAL" direct v3/tools/load.shard --root v3 $INIT --link "${FILES[@]}" "$TIE" "$TIEC" "$MOD" v3/std/string > "$OUT/load.txt" 2>&1; rc=$?
+"$EVAL" direct v3/tools/load.shard --root v3 $INIT --link "${FILES[@]}" "$TIE" "$TIEC" "$TIEB" "$MOD" "$BYTES" v3/std/string v3/std/uint v3/std/bytearray > "$OUT/load.txt" 2>&1; rc=$?
 e=$(date +%s)
 checks=$((checks+1)); [ "$rc" = 0 ] || { bad "the std root did not load (exit $rc)"; grep -E 'REFUSE|READ-ERROR|ERROR|POLICY|PENDING' "$OUT/load.txt" | head -5 | cut -c1-300; }
-# the files, the tie's three, the example and the module — and the list file once more, in the
-# module's own check: the view is first read by std/derive.shard, before the list file is, and
-# the implementation, checked in a fork from there, imports it for itself (IMPL MODULE std.list)
-checks=$((checks+1)); grep -q "^LOAD: modules $((n+7)) .* refused 0  pending 0 .* errors 0$" "$OUT/load.txt" || { bad "not every one of the $n files, the ties' four, the example and the module loaded clean"; grep '^LOAD:' "$OUT/load.txt"; }
+# the files, the ties' five, the two examples and the three modules — and the list file once
+# more, in a module's own check: the text's view is first read by std/derive.shard, before the
+# list file is, and the implementation, checked in a fork from there, imports it for itself
+# (IMPL MODULE std.list)
+checks=$((checks+1)); grep -q "^LOAD: modules $((n+11)) .* refused 0  pending 0 .* errors 0$" "$OUT/load.txt" || { bad "not every one of the $n files, the ties' five, the two examples and the three modules loaded clean"; grep '^LOAD:' "$OUT/load.txt"; }
 # std/facts.shard: division and multiplication at Int, shifts, the bitwise low bits and recurrences
 for t in mod_lo mod_hi ediv_mod_id div_unique mod_unique mul_comm mul_assoc mul_dist bshl_z bshl_s bshr_z bshr_s land_low lor_low lxor_low band_rec bor_rec bxor_rec; do
   checks=$((checks+1)); held std.facts.$t || bad "std/facts.shard: $t not accepted under Lean's axioms alone"
@@ -178,6 +186,48 @@ done
 for t in Char.isWhitespace_toInit Char.isUpper_toInit Char.isLower_toInit Char.isAlpha_toInit Char.isDigit_toInit Char.isAlphanum_toInit Char.utf8_valid Char.toNats_utf8EncodeChar_toInit String.toInit_ofList String.toList_toInit String.toInit_singleton String.toInit_push 'String.map_toInit_front?'; do
   checks=$((checks+1)); linked "std.tie.char.$t" || bad "std/tie/char.shard: $t is not linked on no parameter under Lean's axioms alone"
 done
+# std/uint and std/bytearray: the library's own byte and run of bytes, each a module behind a
+# view (docs/LAW.md §6, 68 and 69). The byte is the view's own structure; the run's type is
+# its implementation's; each function of the two views a definition of its implementation;
+# each requirement proved; no proof of an implementation on an axiom but Lean's; and the
+# example's theorems, proven from the views' requirements, linked on no parameter
+for t in ofNat 'ofNat?' decEq compare; do
+  checks=$((checks+1)); grep -qxF "DISCHARGE std.uint.UInt8.$t defined" "$OUT/load.txt" || bad "std/uint: UInt8.$t is not a definition of the implementation"
+done
+for t in ext toNat_ofNat 'ofNat?_some' 'ofNat?_isSome' compare_is; do
+  checks=$((checks+1)); grep -qxF "DISCHARGE std.uint.UInt8.$t proved" "$OUT/load.txt" || bad "std/uint: UInt8.$t is not proved"
+done
+checks=$((checks+1)); [ "$(grep -c '^DISCHARGE std\.uint\.' "$OUT/load.txt")" = 9 ] || bad "std/uint: $(grep -c '^DISCHARGE std\.uint\.' "$OUT/load.txt") discharges, not the 9 held by name here: a parameter of the view is not held"
+checks=$((checks+1)); grep -qxF "DISCHARGE std.bytearray.ByteArray type" "$OUT/load.txt" || bad "std/bytearray: the view's type is not the implementation's"
+for t in ofList toList empty size push append 'get?' extract decEq compare ofNats toNats; do
+  checks=$((checks+1)); grep -qxF "DISCHARGE std.bytearray.ByteArray.$t defined" "$OUT/load.txt" || bad "std/bytearray: ByteArray.$t is not a definition of the implementation"
+done
+for t in toList_ofList ofList_toList ext toList_empty size_is toList_push toList_append 'get?_is' toList_extract compare_is toList_ofNats toNats_is; do
+  checks=$((checks+1)); grep -qxF "DISCHARGE std.bytearray.ByteArray.$t proved" "$OUT/load.txt" || bad "std/bytearray: ByteArray.$t is not proved"
+done
+checks=$((checks+1)); [ "$(grep -c '^DISCHARGE std\.bytearray\.' "$OUT/load.txt")" = 25 ] || bad "std/bytearray: $(grep -c '^DISCHARGE std\.bytearray\.' "$OUT/load.txt") discharges, not the 25 held by name here: a parameter of the view is not held"
+other=$(grep '^IMPL ACCEPT std\.uint\.' "$OUT/load.txt" | sed -E 's/.* axioms=([^ ]*).*/\1/' | tr ',' '\n' | grep -v '^$' | grep -vx -e propext -e Quot.sound -e Classical.choice | sort -u | paste -sd' ')
+checks=$((checks+1)); [ -z "$other" ] && [ "$(grep -c '^IMPL ACCEPT std\.uint\.' "$OUT/load.txt")" -ge 20 ] || bad "std/uint: the implementation's proofs rest on more than Lean's axioms ($other), or its records are not there"
+# the byte array's implementation is a consumer of the byte's view: its proofs rest on that
+# view's parameters too, which the link leaves under no theorem
+other=$(grep '^IMPL ACCEPT std\.bytearray\.' "$OUT/load.txt" | sed -E 's/.* axioms=([^ ]*).*/\1/' | tr ',' '\n' | grep -v '^$' | grep -vx -e propext -e Quot.sound -e Classical.choice | grep -v '^std\.uint\.UInt8\.' | sort -u | paste -sd' ')
+checks=$((checks+1)); [ -z "$other" ] && [ "$(grep -c '^IMPL ACCEPT std\.bytearray\.' "$OUT/load.txt")" -ge 70 ] || bad "std/bytearray: the implementation's proofs rest on more than Lean's axioms and the byte's view ($other), or its records are not there"
+for t in push_size empty_append ofNat_small size_ofNats shout_list main; do
+  checks=$((checks+1)); grep -qE "^LINK examples\.bytes\.bytes_main\.$t axioms=[^ ]* params=$" "$OUT/load.txt" || bad "the bytes example: $t is not linked on no parameter"
+done
+# std/tie/bytes.shard: the two modules are Lean's. A byte of either type is a number with its
+# bound and K sees through both constructions, so the two maps' laws rest on no parameter; a
+# number's byte and the order of two bytes are Lean's `UInt8.ofNat` and `compare`; the two
+# types of a run of bytes are each the other's, a run is Lean's `List.toByteArray` of its
+# bytes and Lean's `ByteArray.toList` answers them; and made empty, measured, a byte put
+# after, two joined, a piece cut out, the byte at an index in range and the run of numbers
+# are Lean's — every one linked on no parameter of the two views, on no axiom but Lean's
+for t in UInt8.toNat_toInit UInt8.toNat_ofInit UInt8.ofInit_toInit UInt8.toInit_ofInit UInt8.toInit_inj; do
+  checks=$((checks+1)); held "std.tie.bytes.$t" || bad "std/tie/bytes.shard: $t not accepted under Lean's axioms alone"
+done
+for t in UInt8.toInit_ofNat UInt8.compare_toInit ByteArray.ofInit_toInit ByteArray.toInit_ofInit ByteArray.toInit_inj ByteArray.toInit_eq ByteArray.toInit_ofList ByteArray.data_toInit ByteArray.toList_toInit ByteArray.toInit_empty ByteArray.size_toInit ByteArray.toInit_push ByteArray.toInit_append ByteArray.toInit_extract 'ByteArray.get?_toInit' ByteArray.toInit_ofNats; do
+  checks=$((checks+1)); linked "std.tie.bytes.$t" || bad "std/tie/bytes.shard: $t is not linked on no parameter under Lean's axioms alone"
+done
 # the module's own files cite nothing of Lean's text (docs/LAW.md §6, 61): its directory loaded
 # alone, and no constant of Init its sources name — the rows the loader prints of them — is of
 # Lean's text, bytes, words or characters
@@ -271,7 +321,22 @@ checks=$((checks+1)); [ "$rc" = 2 ] && grep -qxF "load: a value is expected afte
 checks=$((checks+1)); [ "$rc" = 2 ] && grep -qxF "load: an argument is not UTF-8" "$OUT/far_arg.txt" && ! grep -q '^MODULE \|^LOAD' "$OUT/far_arg.txt" || { bad "an argument that is no UTF-8 is not a usage error (exit $rc)"; head -2 "$OUT/far_arg.txt" | cut -c1-200; }
 "$EVAL" direct v3/tools/load.shard --root $FAR $INIT --fuel 12x $FAR/main.shard > "$OUT/far_num.txt" 2>&1; rc=$?
 checks=$((checks+1)); [ "$rc" = 2 ] && grep -qxF "load: a number is expected after --fuel" "$OUT/far_num.txt" || { bad "a flag that takes a number does not refuse another word (exit $rc)"; head -2 "$OUT/far_num.txt" | cut -c1-200; }
+# the two byte modules' own files cite nothing of Lean's bytes (docs/LAW.md §6, 68): their
+# directories loaded alone, and no constant of Init their sources name is of Lean's bytes,
+# words, arrays, text or characters
+"$EVAL" direct v3/tools/load.shard --root v3 $INIT --facts "$OUT/bytes.facts" v3/std/bytearray v3/std/uint > "$OUT/bytes_alone.txt" 2>&1; rc=$?
+checks=$((checks+1)); [ "$rc" = 0 ] && grep -q "^LOAD: modules 3 .* refused 0  pending 0 .* errors 0$" "$OUT/bytes_alone.txt" && [ "$(grep -c . "$OUT/bytes.facts" 2>/dev/null)" -ge 50 ] || { bad "the byte modules' directories did not load alone (exit $rc), or the rows of what they cite of Init are not there"; grep '^LOAD:' "$OUT/bytes_alone.txt"; }
+lean=$(grep -E 'String|Array|UInt8|UInt16|UInt32|UInt64|Char|BitVec' "$OUT/bytes.facts" 2>/dev/null | head -3 | paste -sd' ')
+checks=$((checks+1)); [ -z "$lean" ] || bad "the byte modules' own files cite Lean's bytes: $lean"
+# and run (v3/examples/bytes): a run of bytes made of numbers, each modulo 256, and of a text's
+# bytes; its size; a byte put after one and two joined; a piece cut out, to the end where it
+# stops past it, and none where it stops before it starts; the byte at an index and past the
+# end; a number's byte decided, none for 256; the order of two runs and of two bytes; the two
+# registered decisions of equality; and a scan over the list of a run's bytes
+printf 'hello\nsize 5\n104 105 44\nhello, world!\nell lo 0\n104 none\n255 none 0\neq lt gt lt\nsame differ equal differ\n2 HELLO\n' > "$OUT/bytes.want"
+"$EVAL" direct v3/tools/load.shard --root v3 $INIT --run examples.bytes.bytes_main.main "$BYTES" > "$OUT/bytes.got" 2>&1; rc=$?
+checks=$((checks+1)); [ "$rc" = 0 ] && cmp -s "$OUT/bytes.want" "$OUT/bytes.got" || { bad "the bytes example does not write what it should (exit $rc)"; head -10 "$OUT/bytes.got" | cut -c1-200; }
 decls=$(grep -c '^ACCEPT ' "$OUT/load.txt")
-echo "std_test: the std root — $n files, the text module, its example and its tie to Lean's text, $decls declarations accepted — loaded and linked in one process in $((e-s)) s"
+echo "std_test: the std root — $n files, the text module, the byte's and the byte array's, their examples and their ties to Lean's, $decls declarations accepted — loaded and linked in one process in $((e-s)) s"
 echo "std_test: $checks checks, $fail failed"
 exit $fail

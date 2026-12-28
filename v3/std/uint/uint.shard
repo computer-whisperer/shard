@@ -1,0 +1,72 @@
+;;; v3/std/uint/uint.shard — the implementation of the library's byte, behind the view beside
+;;; it, in the view's order. The type is the view's own structure, so there is none here: each
+;;; function builds a byte by the constructor, the proof in its place, and reads one by its
+;;; number. The proofs: two bytes of one number are one, the evidence of a bound being a
+;;; proof; a remainder by 256 is below it; and a number that passes the test of 255 is below
+;;; 256.
+
+(use Init Bool Decidable Eq Nat Not Option Ordering absurd dif_neg dif_pos eq_false_of_ne_true
+  instDecidableEqBool)
+(use Init.Bool true)
+(use Init.Option none some)
+
+;; ---- a byte ---------------------------------------------------------------------------------------
+(theorem u8_ext ((a UInt8) (b UInt8) (h (= (UInt8.toNat a) (UInt8.toNat b)))) (= a b)
+  (by
+    (cases a
+      ((mk (v1 h1)
+         (cases b
+           ((mk (v2 h2)
+              (have key (forall ((hx (< v2 256))) (= (UInt8.mk v1 h1) (UInt8.mk v2 hx)))
+                (exact
+                  (@Eq.ndrec Nat v1
+                    (fun ((x Nat)) (forall ((hx (< x 256))) (= (UInt8.mk v1 h1) (UInt8.mk x hx))))
+                    (fun ((hx (< v1 256))) (Eq.refl (UInt8.mk v1 h1)))
+                    v2
+                    h)))
+              (exact (key h2))))))))))
+(fulfills UInt8.ext (exact (u8_ext a b h)))
+(fn UInt8.ofNat ((n Nat)) UInt8 (UInt8.mk (mod n 256) (Nat.mod_lt n (Nat.zero_lt_succ 255))))
+(fulfills UInt8.toNat_ofNat (by rfl))
+;; a number that passes the test of 255 is below 256
+(theorem ble_lt ((n Nat) (h (= (Nat.ble n 255) true))) (< n 256)
+  (by (have a (<= n 255) (exact (Nat.le_of_ble_eq_true h))) (arith a)))
+(fn UInt8.ofNat? ((n Nat)) (Option UInt8)
+  (dif h (= (Nat.ble n 255) true) (some (UInt8.mk n (ble_lt n h))) none))
+(fulfills UInt8.ofNat?_some
+  (by
+    (cases (instDecidableEqBool (Nat.ble n 255) true)
+      ((isTrue (hb)
+         (have e2 (= (some (UInt8.mk n (ble_lt n hb))) (some b))
+           (rw (<- h))
+           (unfold UInt8.ofNat?)
+           (rw (dif_pos hb))
+           rfl)
+         (rw (<- (Option.some.inj e2)))
+         rfl)
+       (isFalse (hb)
+         (have e2 (= (@none UInt8) (some b))
+           (rw (<- h))
+           (unfold UInt8.ofNat?)
+           (rw (dif_neg hb))
+           rfl)
+         (exact (absurd (Eq.symm e2) (Option.some_ne_none b))))))))
+(fulfills UInt8.ofNat?_isSome
+  (by
+    (cases (instDecidableEqBool (Nat.ble n 255) true)
+      ((isTrue (hb) (unfold UInt8.ofNat?) (rw (dif_pos hb)) (exact (Eq.symm hb)))
+       (isFalse (hb) (unfold UInt8.ofNat?) (rw (dif_neg hb))
+         (exact (Eq.symm (eq_false_of_ne_true hb))))))))
+;; the decision: the two numbers compared, with what each answer proves. The view registers
+;; it; inside this file `=` at two bytes is this function below here
+(theorem u8_ne ((a UInt8) (b UInt8) (h (Not (= (UInt8.toNat a) (UInt8.toNat b))))) (Not (= a b))
+  (by (intro e) (apply h ((rw e) rfl))))
+(fn UInt8.decEq ((a UInt8) (b UInt8)) (Decidable (= a b))
+  (dif h (= (UInt8.toNat a) (UInt8.toNat b)) (Decidable.isTrue (u8_ext a b h))
+    (Decidable.isFalse (u8_ne a b h))))
+;; the order: the two numbers'
+(fn UInt8.compare ((a UInt8) (b UInt8)) Ordering
+  (if (< (UInt8.toNat a) (UInt8.toNat b)) Ordering.lt
+  (if (= (UInt8.toNat a) (UInt8.toNat b)) Ordering.eq
+  Ordering.gt)))
+(fulfills UInt8.compare_is (by rfl))

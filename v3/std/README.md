@@ -3,12 +3,14 @@
 Init — Lean's base library, read from the pinned export — is the library. A statement Init has is
 cited by Init's name. This directory holds three things: what Init lacks; the programs that Init's
 functions run as (a `realize` attaches a program to one of Init's functions and proves the two
-equal); and what is the library's own — today its text (`string/`), a type and functions that
+equal); and what is the library's own — its text (`string/`), a type and functions that
 name nothing of Lean's text, which every string literal and every name of the toolchain is,
-with the file that proves them Lean's (`tie/string.shard`), which no program's file imports. The library is to own the definitions the system runs, with Init a
+and its byte and run of bytes (`uint/`, `bytearray/`), on which nothing but their example
+stands yet —, with the files that prove them Lean's (`tie/string.shard`, `tie/char.shard`,
+`tie/bytes.shard`), which no program's file imports. The library is to own the definitions the system runs, with Init a
 reference it is proven against, and its work is to stand in modules behind views, a consumer's
-proof resting on a view's requirements (`docs/LAW.md` §6, 58, 61 and 64); of that, `string/` is
-what is built, and the other files are plain files still.
+proof resting on a view's requirements (`docs/LAW.md` §6, 58, 61, 64 and 69); of that, `string/`,
+`uint/` and `bytearray/` are what is built, and the other files are plain files still.
 Everything here is in Init's vocabulary: a size, an address or a length is a `Nat`; a
 comparison is the proposition `(<= a b)`; `/` and `%` at `Int` are the Euclidean pair.
 
@@ -17,12 +19,15 @@ comparison is the proposition `(<= a b)`; `/` and `%` at `Int` are the Euclidean
 | file | module | what it holds | tests |
 |---|---|---|---|
 | `list.shard` | `std.list` | programs for Init's list functions, their equations, list lemmas, a sorted list | `std_test.sh`, `template_test.sh` |
-| `bytes.shard` | `std.bytes` | bytes and byte arrays | `define_test.sh` |
+| `bytes.shard` | `std.bytes` | LEAN's bytes and byte arrays, which the tree's ordinary programs and the host file still stand on | `define_test.sh` |
 | `string/` | `std.string` | a MODULE behind a view (`string/mod.req.shard`, `string/string.shard`): the library's own text — what well-formed UTF-8 is, a decision for it, an opaque type whose values hold the evidence, and its functions: from bytes, joined, a list joined, compared and ordered, a number's digits written and read back, the cuts, a text found and replaced; a character stated in full, and a text as its characters | `std_test.sh`, `plain_test.sh` |
 | `tie/string.shard` | `std.tie.string` | the text module tied to Lean's: its definition of UTF-8 is Lean's `ByteArray.IsValidUTF8`, the library's `String` is Lean's `String` and back, and the functions that are Lean's by name and meaning are proven so — not the cuts, the digits read, the order. Proofs alone; a consumer of the module, imported by nothing | `std_test.sh` |
 | `tie/init_string.shard` | `std.tie.init_string` | programs for LEAN's text functions that build — a text of two, of characters, of a number; the equality of two texts —, and for the operations of a byte, a 32-bit word and an array they are written with; their equations. The tie's proofs stand on them; no program imports the file | `std_test.sh` |
 | `tie/char.shard` | `std.tie.char` | the library's character tied to Lean's: its definition of a scalar value is Lean's `Nat.isValidChar`, a `Char` is Lean's `Char` and back, the classes and a character's bytes are Lean's, and so are a text's characters — `String.ofList`, `String.toList`, `singleton`, `push`, `front?`. Proofs alone, on the text's tie; imported by nothing | `std_test.sh` |
 | `tie/init_utf8.shard` | `std.tie.init_utf8` | programs for LEAN's text functions that decode — a text from bytes, a text's characters, its length —, their equations; the tie's too | `std_test.sh` |
+| `uint/` | `std.uint` | a MODULE behind a view (`uint/mod.req.shard`, `uint/uint.shard`): the library's own byte, `UInt8`, stated in full — a number with the evidence that it is below 256 —, made of a number modulo 256 and of one decided, with its equality and its order registered | `std_test.sh`, `plain_test.sh` |
+| `bytearray/` | `std.bytearray` | a MODULE behind a view (`bytearray/mod.req.shard`, `bytearray/bytearray.shard`), over the byte's: the library's own run of bytes, `ByteArray`, an opaque type known by the list of its bytes, and functions on it — made of a list and of numbers, measured, a byte put after, two joined, a byte at an index, a piece cut out, compared and ordered —, each stated by a requirement over that list | `std_test.sh`, `plain_test.sh` |
+| `tie/bytes.shard` | `std.tie.bytes` | the two modules tied to Lean's: a byte is Lean's `UInt8` and back, a run of bytes Lean's `ByteArray` and back, and the functions that are Lean's by name and meaning are proven so; no program's file imports it | `std_test.sh` |
 | `derive.shard` | `std.derive` | equality, ordering and rendering for the basic types | `derive_test.sh` |
 | `fresh.shard` | `std.fresh` | a supply of fresh names | `define_test.sh` |
 | `host.shard` | `std.host` | the `World` and the host calls | `define_test.sh`, `bin_test.sh` |
@@ -39,7 +44,11 @@ directory and its example with them, holds each function of its view to be a def
 implementation and each requirement proved, and the example's theorems linked on no parameter;
 loads the tie with them and holds its theorems by name, each linked on no parameter of the
 view; loads the module's directory alone and refuses a citation of Lean's text in it; and
-runs the text examples (`v3/examples/string`) against what they should write.
+runs the text examples (`v3/examples/string`) against what they should write. And of the
+byte's module and the byte array's the same: each function a definition of its
+implementation, each requirement proved, their example's theorems linked on no parameter,
+`tie/bytes.shard`'s theorems held by name, the two directories loaded alone with no citation
+of Lean's bytes in them, and their example (`v3/examples/bytes`) run.
 
 The checker's own sources call this library: K (`v3/kernel/k`) imports `list.shard`; its
 `append` and `reverse` are Init's `List.append` and `List.reverse`, run as the programs below,
@@ -92,8 +101,11 @@ the loader's instance table does not hold (`Std.LawfulLeftIdentity`). A sorted l
 
 ## `bytes.shard`
 
-`UInt8` and `ByteArray` are Init's types. A byte runs as an integer below 256, a byte array
-as a list.
+`UInt8` and `ByteArray` are Init's types HERE: this file and the host file (`host.shard`) are
+what the tree's ordinary programs stand on. The library's own types of those names are the
+two modules below (`uint/`, `bytearray/`), which a file opens in this file's place and never
+beside a line that opens Lean's two (`ambiguous_name`). A byte runs as an integer below 256,
+a byte array as a list.
 
 | name | what it is |
 |---|---|
@@ -385,6 +397,97 @@ encoding takes a first byte's bits as a remainder by a power of 64 and the libra
 quotient by 64 again, which below a range's bound are one. The rest follows from Lean's own
 lemmas of `String.ofList`, `String.toList`, `String.singleton`, `String.push` and
 `String.front?`. Not tied: `Char.ok` against Lean's decision, `Char.ofNat?`, `Char.decEq`.
+
+## `uint/`: the library's byte, a module
+
+`uint/mod.req.shard` is the view and all a consumer knows; `uint/uint.shard` implements it. A
+consumer writes `(import "…/std/uint")` and `(use std.uint)`; its program is linked with the
+implementation by the loader itself (`LANGUAGE.md`, "Linked by reach"). The module's own
+files name nothing of LEAN's bytes: the `UInt8` they declare is the library's.
+
+**A byte is stated in full.** `UInt8` is a structure of the view, `(structure UInt8 ()
+(toNat Nat) (toNat_lt (< toNat 256)))`: a number and the evidence that it is below 256. A
+consumer reads a byte's number by `UInt8.toNat` and builds one by a function below or by the
+constructor with the evidence; the proof field is no part of a program. `UInt8.ext` makes
+two bytes of one number one. No numeral and no operator stands at a byte: its number is
+written, `(UInt8.ofNat 65)`, and what is computed is computed on numbers.
+
+| function | binders, result | the requirement that states it |
+|---|---|---|
+| `UInt8.ofNat` | `((n Nat)) UInt8` | `UInt8.toNat_ofNat`: its number is `(mod n 256)` — Lean's function of that name |
+| `UInt8.ofNat?` | `((n Nat)) (Option UInt8)` | `UInt8.ofNat?_some`: a byte it answers has the number `n`; `UInt8.ofNat?_isSome`: it answers one exactly where `(Nat.ble n 255)`. The library's own |
+| `UInt8.decEq` | `((a UInt8) (b UInt8)) (Decidable (= a b))` | none: a decision carries its proof. The view REGISTERS it, `(derive UInt8 (eq by UInt8.decEq))`: `(if (= a b) X Y)` at two bytes calls it |
+| `UInt8.compare` | `((a UInt8) (b UInt8)) Ordering` | `UInt8.compare_is`: the order of the two numbers. The view REGISTERS it, `(derive UInt8 (ord by UInt8.compare))`: the derived ordering of a type that holds a byte goes through it |
+
+**Not here, each until something needs it** (`docs/LAW.md` §6, 69): arithmetic on a byte — its
+rule is fixed: an operation is Lean's of its name, computed on the numbers and taken modulo
+two to the width, with a requirement that says so —; and the other widths, `UInt16`,
+`UInt32`, `UInt64`, each to be a type of this shape in this module.
+
+## `bytearray/`: the library's run of bytes, a module
+
+`bytearray/mod.req.shard` is the view, which imports the byte's; `bytearray/bytearray.shard`
+implements it. A consumer writes `(import "…/std/bytearray")`, `(import "…/std/uint")` where
+it names a byte, and the two `use` lines. The module's own files name nothing of LEAN's
+bytes: the `ByteArray` they declare is the library's.
+
+**What it keeps opaque.** `(sig type ByteArray)`: in the implementation a structure of one
+field, the list of its bytes, and how the bytes are held may change with no consumer
+touched. A consumer knows a run by THE LIST OF ITS BYTES, `ByteArray.toList`, which with
+`ByteArray.ofList` is each the other's inverse; each function is a signature with a
+requirement over that list, and a proof cites those (`unfold` and `reduce` do not step a
+function of the view). Code that scans asks for the list once and recurses on it
+(`v3/examples/bytes/bytes_main.shard` `count`, `shout`).
+
+| function | binders, result | the requirement that states it |
+|---|---|---|
+| `ByteArray.ofList` | `((l (List UInt8))) ByteArray` | `ByteArray.toList_ofList`: its bytes are `l`. Lean's `List.toByteArray` |
+| `ByteArray.toList` | `((b ByteArray)) (List UInt8)` | `ByteArray.ofList_toList`: the run of them is `b`; `ByteArray.ext`: two runs of the same bytes are one |
+| `ByteArray.empty` | `() ByteArray` | `ByteArray.toList_empty`: no bytes |
+| `ByteArray.size` | `((b ByteArray)) Nat` | `ByteArray.size_is`: the length of its bytes |
+| `ByteArray.push` | `((b ByteArray) (x UInt8)) ByteArray` | `ByteArray.toList_push`: its bytes and then `x` |
+| `ByteArray.append` | `((a ByteArray) (b ByteArray)) ByteArray` | `ByteArray.toList_append`: the bytes of `a` and then those of `b` |
+| `ByteArray.get?` | `((b ByteArray) (i Nat)) (Option UInt8)` | `ByteArray.get?_is`: the byte at index `i` of its list, `List.get?Internal`; nothing past the end. The library's own: Lean's `ByteArray.get` takes the evidence that the index is in range. Lean's lemmas speak of a list's element as `getElem?`, and `List.get?Internal_eq_getElem?` is the step to them |
+| `ByteArray.extract` | `((b ByteArray) (start Nat) (stop Nat)) ByteArray` | `ByteArray.toList_extract`: `(List.take (- stop start) (List.drop start …))` of its bytes — fewer where the run ends first, none where `stop` is not past `start` |
+| `ByteArray.decEq` | `((a ByteArray) (b ByteArray)) (Decidable (= a b))` | none: a decision carries its proof. The view REGISTERS it: `(if (= a b) X Y)` at two runs calls it |
+| `ByteArray.compare` | `((a ByteArray) (b ByteArray)) Ordering` | `ByteArray.compare_is`: `ByteArray.compareList` of the two lists, a definition the view states in full — byte by byte by their numbers, a prefix first. The view REGISTERS it as the type's ordering. The library's own: Lean's byte array has no order |
+| `ByteArray.ofNats` | `((ns (List Nat))) ByteArray` | `ByteArray.toList_ofNats`: `(List.map UInt8.ofNat ns)`, each number modulo 256. The library's own, for the side that holds bytes as numbers: the host's, and a text's |
+| `ByteArray.toNats` | `((b ByteArray)) (List Nat)` | `ByteArray.toNats_is`: `(List.map UInt8.toNat …)` of its bytes |
+
+**Inside.** The list's functions are `list.shard`'s programs — for the two over numbers its
+`List.map` at a lambda that calls the byte's function —, and each requirement but two holds
+by computation. Two lists of bytes are compared a byte at a time by their numbers
+(`bytes_eq`): that what it passes is one list goes by the byte module's `UInt8.ext` — the
+implementation is a consumer of that view, so its proofs rest on that view's parameters,
+which the link leaves under no theorem. The order's definition gets its program by a
+`realize` with the definition's own body.
+
+**Run.** A program on these types runs on the three engines with nothing of an engine
+changed: a byte is a cell of its number, a run of bytes a cell of its list (`docs/OPEN.md`
+§3 has what that costs).
+
+## `tie/bytes.shard`: the library's bytes are Lean's
+
+No program is here and no file a program is made of imports this one: it is a consumer of
+the two modules, proving from their views alone that they are Lean's `UInt8` and
+`ByteArray`. Lean's names are cited in full (`Init.UInt8.toNat`, `Init.ByteArray.push`), the
+library's stand bare.
+
+| theorem | says |
+|---|---|
+| `UInt8.toInit`, `UInt8.ofInit`; `UInt8.ofInit_toInit`, `UInt8.toInit_ofInit`, `UInt8.toInit_inj`, `UInt8.toNat_toInit`, `UInt8.toNat_ofInit` | a byte of the library's is a `UInt8` of Lean's and back, and the number is kept. Each type is a number with its bound — Lean's through a bit vector — and K sees through both: the laws are `rfl` and rest on no parameter |
+| `UInt8.toInit_ofNat` | `UInt8.ofNat` is Lean's `UInt8.ofNat` |
+| `UInt8.compare_toInit` | `UInt8.compare` is Lean's `compare` at `UInt8` (`Ord.compare` at `UInt8.instOrd`) |
+| `ByteArray.toInit`, `ByteArray.ofInit`; `ByteArray.ofInit_toInit`, `ByteArray.toInit_ofInit`, `ByteArray.toInit_inj` | a run of bytes is a `ByteArray` of Lean's and back: Lean's two constructors over the list of its bytes, each byte taken to Lean's |
+| `ByteArray.toInit_eq`, `ByteArray.toInit_ofList` | a run taken to Lean's is Lean's `List.toByteArray` of its bytes, so `ByteArray.ofList` is that function |
+| `ByteArray.data_toInit`, `ByteArray.toList_toInit` | the list of a run's bytes is the list Lean's `ByteArray` holds, and the one Lean's `ByteArray.toList` answers — a loop by an index, followed by induction on the bytes left |
+| `ByteArray.toInit_empty`, `ByteArray.size_toInit`, `ByteArray.toInit_push`, `ByteArray.toInit_append`, `ByteArray.toInit_extract` | `empty`, `size`, `push`, `append` and `extract` are Lean's of those names |
+| `ByteArray.get?_toInit` | where the index is in range, the byte `ByteArray.get?` answers is the one Lean's `ByteArray.get` does |
+| `ByteArray.toInit_ofNats` | the run of a list of numbers is Lean's `List.toByteArray` of Lean's bytes of them |
+
+Not tied: `UInt8.ofNat?` and `ByteArray.compare`, of which Lean's library has no function;
+`ByteArray.toNats`; and the two decisions of equality, each a decision of the proposition
+Lean's decides.
 
 ## `derive.shard`
 

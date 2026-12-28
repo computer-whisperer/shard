@@ -95,8 +95,10 @@ a class of Init).
 | `record` | `(record Mem (rep (Map Nat)))` (`v3/std/mem.shard`) | the constructor `MkMem`, an accessor `Mem.rep`, an updater `Mem.with_rep`; `(make Mem (rep …))` builds, `(with Mem m (rep …))` updates |
 | `structure` | `(structure Monoid ((a Type)) (op (-> a a a)) (unit a) (op_assoc (forall …)) …)` (`v3/examples/template/package.shard`) | fields that may be functions or proofs; `Monoid.mk`, `Monoid.op` |
 
-Values that run include `Nat`, `Int`, `Bool`, `List`, `Option`, `Prod`, the library's `String`,
-`ByteArray`, `UInt8`, `Fin`, `Subtype` and the program's own types. A string literal is a
+Values that run include `Nat`, `Int`, `Bool`, `List`, `Option`, `Prod`, the library's `String`
+and `Char`, its `UInt8` and `ByteArray` (`v3/std/uint`, `v3/std/bytearray`; section 14), Lean's
+`ByteArray` and `UInt8`, which the host file takes (`v3/std/bytes.shard`), `Fin`, `Subtype` and
+the program's own types. A string literal is a
 `String` (`v3/std/string`, which a file that holds a literal is given without an import); its bytes
 are `(Bytes.ofNats (String.toUTF8 s))` (`v3/std/bytes.shard`; section 14 lists the library's functions). A proof
 field or argument is erased: `(Fin.mk i h)` runs as `i` (`v3/examples/path/path.shard`).
@@ -442,8 +444,9 @@ import and `use` that reach it; `a` and `b` are type parameters, which a call do
 | `write_file` | `((path ByteArray) (bytes ByteArray) (w World)) (Prod Bool World)` | a file written whole; whether it succeeded |
 | `exit` | `((code Int) (w World)) World` | the process ends with the code |
 
-**`v3/std/bytes.shard`**, `(use std.bytes)`: bytes and text. A byte is a `UInt8`, a byte array a
-`ByteArray`; both run as lists of small numbers.
+**`v3/std/bytes.shard`**, `(use std.bytes)`: LEAN's bytes, which the host calls above take. A
+byte is Lean's `UInt8`, a byte array Lean's `ByteArray`; both run as lists of small numbers.
+The library's own types of those names are the two modules below.
 
 | name | binders, result | does |
 |---|---|---|
@@ -512,6 +515,35 @@ Lean's own text functions — `Init.String.append`, `Init.Nat.repr`, `Init.Strin
 `Init.String.toList` and the rest — have their programs in the two files beside that tie
 (`v3/std/tie/init_string.shard`, `v3/std/tie/init_utf8.shard`), which its proofs stand on. A program
 does not import them: its text is the library's.
+
+**`v3/std/uint`** and **`v3/std/bytearray`**, two modules behind views: the library's own byte
+and run of bytes. `(import "…/std/uint")`, `(import "…/std/bytearray")`, `(use std.uint)`,
+`(use std.bytearray)`. `UInt8` is a structure in full, a number below 256 with its evidence;
+`ByteArray` is opaque, known by the list of its bytes. They bear the names of Lean's two
+types, which `v3/std/bytes.shard` and the host file above are on: a file opens the library's
+or Lean's (`(use Init ByteArray UInt8)`), never both (`ambiguous_name`), and hands the host a
+run by `(Bytes.ofNats (ByteArray.toNats b))` (`v3/examples/bytes/bytes_main.shard`).
+
+| name | binders, result | does |
+|---|---|---|
+| `UInt8`, `UInt8.toNat` | a structure in full: `(toNat Nat) (toNat_lt (< toNat 256))` | a byte, and its number. No numeral and no operator stands at a byte: compute on the numbers |
+| `UInt8.ofNat` | `((n Nat)) UInt8` | `n mod 256` as a byte: `(UInt8.ofNat 65)` |
+| `UInt8.ofNat?` | `((n Nat)) (Option UInt8)` | the byte of a number below 256; `none` from 256 up |
+| `UInt8.compare` | `((a UInt8) (b UInt8)) Ordering` | the order of two bytes, their numbers'; `(if (= a b) X Y)` at two bytes calls `UInt8.decEq`, which the view registers |
+| `ByteArray.ofList`, `ByteArray.toList` | `((l (List UInt8))) ByteArray`, `((b ByteArray)) (List UInt8)` | a run of bytes of a list, and the list of a run's bytes: each the other's inverse. A run is scanned by a recursion of your own over the list |
+| `ByteArray.ofNats`, `ByteArray.toNats` | `((ns (List Nat))) ByteArray`, `((b ByteArray)) (List Nat)` | a run of numbers, each taken mod 256, and a run's bytes as numbers: `(ByteArray.ofNats (String.toUTF8 s))` is a text's bytes |
+| `ByteArray.empty`, `ByteArray.size` | `() ByteArray`, `((b ByteArray)) Nat` | the run of no bytes; how many bytes |
+| `ByteArray.push`, `ByteArray.append` | `((b ByteArray) (x UInt8)) ByteArray`, `((a ByteArray) (b ByteArray)) ByteArray` | a byte put after a run; two runs, one after the other |
+| `ByteArray.get?` | `((b ByteArray) (i Nat)) (Option UInt8)` | the byte at index `i`, counted from 0; `none` past the end |
+| `ByteArray.extract` | `((b ByteArray) (start Nat) (stop Nat)) ByteArray` | the bytes from `start` up to `stop`, which is not among them; fewer where the run ends first |
+| `ByteArray.compare` | `((a ByteArray) (b ByteArray)) Ordering` | the order of two runs, byte by byte, a prefix first; `(if (= a b) X Y)` at two runs calls `ByteArray.decEq`, which the view registers |
+
+A proof about a byte or a run cites the views' requirements by name, as for a text:
+`UInt8.toNat_ofNat`, `UInt8.ext`, `ByteArray.toList_ofList`, `ByteArray.size_is`,
+`ByteArray.toList_push`, `ByteArray.toList_append`, `ByteArray.get?_is`,
+`ByteArray.toList_extract`, `ByteArray.compare_is`, `ByteArray.toList_ofNats`,
+`ByteArray.toNats_is`; `ByteArray.ext` makes two runs of the same bytes one. That the two
+types are Lean's is proven in `v3/std/tie/bytes.shard`, which a program does not import.
 
 **`v3/std/derive.shard`**, `(use std.derive)`: numbers as text.
 

@@ -1,0 +1,112 @@
+;;; v3/std/bytearray/bytearray.shard — the implementation of the library's run of bytes, behind
+;;; the view beside it, in the view's order. `ByteArray` is a structure of one field, the list
+;;; of its bytes: each function is the list's, by the programs of std/list.shard, and its
+;;; requirement holds by computation. The proofs that are more: two lists of bytes that the
+;;; comparison passes are one, a byte being its number (the byte module's `UInt8.ext`), and a
+;;; list passes it against itself.
+
+(import "../list.shard")
+(use Init Bool Decidable Eq List Nat Not Option Ordering)
+(use Init.List cons nil)
+(use Init.Bool true false)
+(use std.uint)
+
+;; ---- a run of bytes and the list of its bytes ---------------------------------------------------
+(structure ByteArray () (data (List UInt8)))
+(fn ByteArray.ofList ((l (List UInt8))) ByteArray (ByteArray.mk l))
+(fn ByteArray.toList ((b ByteArray)) (List UInt8) (ByteArray.data b))
+(fulfills ByteArray.toList_ofList (by rfl))
+(fulfills ByteArray.ofList_toList (by (cases b ((mk (d) rfl)))))
+(theorem ba_ext ((a ByteArray) (b ByteArray) (h (= (ByteArray.data a) (ByteArray.data b)))) (= a b)
+  (by (cases a ((mk (d1) (cases b ((mk (d2) (have e (= d1 d2) (exact h)) (rw e) rfl))))))))
+(fulfills ByteArray.ext (exact (ba_ext a b h)))
+
+;; ---- made, measured, read -------------------------------------------------------------------------
+(fn ByteArray.empty () ByteArray (ByteArray.mk nil))
+(fulfills ByteArray.toList_empty (by rfl))
+(fn ByteArray.size ((b ByteArray)) Nat (List.length (ByteArray.data b)))
+(fulfills ByteArray.size_is (by rfl))
+(fn ByteArray.push ((b ByteArray) (x UInt8)) ByteArray
+  (ByteArray.mk (List.append (ByteArray.data b) (cons x nil))))
+(fulfills ByteArray.toList_push (by rfl))
+(fn ByteArray.append ((a ByteArray) (b ByteArray)) ByteArray
+  (ByteArray.mk (List.append (ByteArray.data a) (ByteArray.data b))))
+(fulfills ByteArray.toList_append (by rfl))
+(fn ByteArray.get? ((b ByteArray) (i Nat)) (Option UInt8) (List.get?Internal (ByteArray.data b) i))
+(fulfills ByteArray.get?_is (by rfl))
+(fn ByteArray.extract ((b ByteArray) (start Nat) (stop Nat)) ByteArray
+  (ByteArray.mk (List.take (- stop start) (List.drop start (ByteArray.data b)))))
+(fulfills ByteArray.toList_extract (by rfl))
+
+;; ---- compared -------------------------------------------------------------------------------------
+;; two lists of bytes compared, a byte at a time by its number
+(fn bytes_eq ((xs (List UInt8)) (ys (List UInt8))) Bool
+  (measure (struct xs))
+  (match xs
+    (nil
+      (match ys
+        (nil true)
+        ((cons _ _) false)))
+    ((cons x t)
+     (match ys
+       (nil false)
+       ((cons y u) (if (Nat.beq (UInt8.toNat x) (UInt8.toNat y)) (bytes_eq t u) false))))))
+(theorem bytes_eq_true ((xs (List UInt8)))
+  (forall ((ys (List UInt8))) (-> (= (bytes_eq xs ys) true) (= xs ys)))
+  (by
+    (induction xs
+      ((nil () (intro ys)
+         (cases ys ((nil () (intro h) rfl) (cons (y u) (intro h) (exact (Bool.noConfusion h))))))
+       (cons (x t ih) (intro ys)
+         (cases ys
+           ((nil () (intro h) (exact (Bool.noConfusion h)))
+            (cons (y u) (rw (bytes_eq.eq_4 x t y u))
+              (cases (Nat.beq (UInt8.toNat x) (UInt8.toNat y)) e
+                ((true () (reduce) (intro h)
+                   (rw (UInt8.ext x y (@Nat.eq_of_beq_eq_true (UInt8.toNat x) (UInt8.toNat y) e)))
+                   (rw (ih u h))
+                   rfl)
+                 (false () (reduce) (intro h) (exact (Bool.noConfusion h)))))))))))))
+(theorem bytes_eq_self ((xs (List UInt8))) (= (bytes_eq xs xs) true)
+  (by
+    (induction xs
+      ((nil () rfl)
+       (cons (x t ih) (rw (bytes_eq.eq_4 x t x t)) (rw (Nat.beq_refl (UInt8.toNat x))) (reduce)
+         (exact ih))))))
+;; the decision: the comparison of the two runs' bytes, with what each answer proves. The
+;; view registers it; inside this file `=` at two runs of bytes is this function below here
+(theorem ba_ne
+  ((a ByteArray) (b ByteArray) (h (Not (= (bytes_eq (ByteArray.data a) (ByteArray.data b)) true))))
+  (Not (= a b))
+  (by (intro e) (apply h ((rw e) (exact (bytes_eq_self (ByteArray.data b)))))))
+(fn ByteArray.decEq ((a ByteArray) (b ByteArray)) (Decidable (= a b))
+  (dif h (bytes_eq (ByteArray.data a) (ByteArray.data b))
+    (Decidable.isTrue (ba_ext a b (bytes_eq_true (ByteArray.data a) (ByteArray.data b) h)))
+    (Decidable.isFalse (ba_ne a b h))))
+;; the order: the two runs' bytes compared by their numbers, a prefix first
+(realize ByteArray.compareList ((a (List UInt8)) (b (List UInt8))) Ordering
+  (measure (struct a))
+  (match a
+    (nil
+      (match b
+        (nil Ordering.eq)
+        ((cons _ _) Ordering.lt)))
+    ((cons x t)
+     (match b
+       (nil Ordering.gt)
+       ((cons y u)
+        (if (< (UInt8.toNat x) (UInt8.toNat y)) Ordering.lt
+        (if (= (UInt8.toNat x) (UInt8.toNat y)) (ByteArray.compareList t u)
+        Ordering.gt)))))))
+(fn ByteArray.compare ((a ByteArray) (b ByteArray)) Ordering
+  (ByteArray.compareList (ByteArray.data a) (ByteArray.data b)))
+(fulfills ByteArray.compare_is (by rfl))
+
+;; ---- bytes as numbers -----------------------------------------------------------------------------
+;; the library's `List.map` at the byte's two functions
+(fn ByteArray.ofNats ((ns (List Nat))) ByteArray
+  (ByteArray.mk (List.map (fun ((n Nat)) UInt8 (UInt8.ofNat n)) ns)))
+(fulfills ByteArray.toList_ofNats (by rfl))
+(fn ByteArray.toNats ((b ByteArray)) (List Nat)
+  (List.map (fun ((x UInt8)) Nat (UInt8.toNat x)) (ByteArray.data b)))
+(fulfills ByteArray.toNats_is (by rfl))

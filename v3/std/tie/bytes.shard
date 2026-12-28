@@ -1,0 +1,346 @@
+;;; v3/std/tie/bytes.shard — the library's bytes are Lean's: the file that ties the `UInt8` of
+;;; v3/std/uint and the `ByteArray` of v3/std/bytearray to Lean's `UInt8` and `ByteArray`
+;;; (docs/LAW.md §6, 68 and 69). No program is here and no file a program is made of imports
+;;; this one. It is a consumer of the two modules: it sees their views and cites their
+;;; requirements, and the link leaves no parameter under a theorem of it.
+;;;
+;;; What it proves:
+;;;   UInt8.toInit, UInt8.ofInit   the two types of a byte, each the other's: `UInt8.ofInit_toInit`,
+;;;                             `UInt8.toInit_ofInit`, `UInt8.toInit_inj`; the number is kept,
+;;;                             `UInt8.toNat_toInit` and `UInt8.toNat_ofInit`
+;;;   UInt8.toInit_ofNat        a number's byte is Lean's `UInt8.ofNat` of it
+;;;   UInt8.compare_toInit      the order of two bytes is Lean's `compare` at `UInt8`
+;;;   ByteArray.toInit, ByteArray.ofInit   the two types of a run of bytes, each the other's:
+;;;                             `ByteArray.ofInit_toInit`, `ByteArray.toInit_ofInit`,
+;;;                             `ByteArray.toInit_inj`
+;;;   ByteArray.toInit_eq       a run taken to Lean's is Lean's `List.toByteArray` of its bytes;
+;;;                             `ByteArray.toInit_ofList`, so `ByteArray.ofList` is that function
+;;;   ByteArray.data_toInit     the list of a run's bytes is the list Lean's `ByteArray` holds, and
+;;;                             the one Lean's `ByteArray.toList` answers, `ByteArray.toList_toInit`
+;;;   ByteArray.toInit_empty, ByteArray.size_toInit, ByteArray.toInit_push,
+;;;   ByteArray.toInit_append, ByteArray.toInit_extract   Lean's functions of those names
+;;;   ByteArray.get?_toInit     the byte at an index in range is the one Lean's `ByteArray.get`
+;;;                             answers
+;;;   ByteArray.toInit_ofNats   the run of a list of numbers is Lean's `List.toByteArray` of
+;;;                             Lean's bytes of them
+;;;   Not tied: `UInt8.ofNat?` and `ByteArray.compare`, of which the pinned Init has no function;
+;;;   `ByteArray.toNats`; and the two decisions of equality, `UInt8.decEq` and `ByteArray.decEq`.
+;;;
+;;; How. A byte of either type is a number with the evidence that it is below 256, Lean's as a
+;;; bit vector of eight bits, and K sees through both constructions: the laws of the two maps
+;;; are `rfl`. A number's byte and the order of two bytes go by the numbers: the view's
+;;; `UInt8.toNat_ofNat` and `UInt8.compare_is` against Lean's `UInt8.toNat_ofNat'`,
+;;; `UInt8.toNat.inj` and `UInt8.lt_iff_toNat_lt`. A run of bytes is opaque and known by the
+;;; list of its bytes, so `ByteArray.toInit` is Lean's constructors over that list, each byte
+;;; taken to Lean's. A function's theorem is then the view's requirement for it, the map
+;;; carried through the list (`map_app`, Lean's `List.map_take`, `List.map_drop` and
+;;; `List.getElem?_map`), and Lean's lemma of what its function does to the array a run holds
+;;; (`List.data_toByteArray`, `List.toByteArray_append'`, `ByteArray.data_extract`). Lean's
+;;; `ByteArray.toList` goes by an index and puts each byte read before those read so far: at an
+;;; index it answers what was read, turned round, and then the list from that index on
+;;; (`loop_eq`, by induction on the bytes left).
+
+(import "../uint")
+(import "../bytearray")
+(use Init Eq Iff List Nat Not Option Ordering congrArg dif_pos if_neg if_pos)
+(use Init.List cons nil)
+(use std.uint)
+(use std.bytearray)
+
+;; ---- the two types of a byte: the library's and Lean's `UInt8`, each the other -------------------
+(def UInt8.toInit ((b UInt8)) Init.UInt8 (Init.UInt8.ofNatLT (UInt8.toNat b) (UInt8.toNat_lt b)))
+(def UInt8.ofInit ((b Init.UInt8)) UInt8 (UInt8.mk (Init.UInt8.toNat b) (Init.UInt8.toNat_lt b)))
+(theorem UInt8.toNat_toInit ((b UInt8)) (= (Init.UInt8.toNat (UInt8.toInit b)) (UInt8.toNat b))
+  (by rfl))
+(theorem UInt8.toNat_ofInit ((b Init.UInt8)) (= (UInt8.toNat (UInt8.ofInit b)) (Init.UInt8.toNat b))
+  (by rfl))
+(theorem UInt8.ofInit_toInit ((b UInt8)) (= (UInt8.ofInit (UInt8.toInit b)) b) (by rfl))
+(theorem UInt8.toInit_ofInit ((b Init.UInt8)) (= (UInt8.toInit (UInt8.ofInit b)) b) (by rfl))
+(theorem UInt8.toInit_inj ((a UInt8) (b UInt8) (h (= (UInt8.toInit a) (UInt8.toInit b)))) (= a b)
+  (exact (congrArg UInt8.ofInit h)))
+
+;; ---- a number's byte, and the order of two bytes --------------------------------------------------
+;; the library's byte of a number is Lean's: both are the number modulo 256
+(theorem UInt8.toInit_ofNat ((n Nat)) (= (UInt8.toInit (UInt8.ofNat n)) (Init.UInt8.ofNat n))
+  (by
+    (apply (@Init.UInt8.toNat.inj (UInt8.toInit (UInt8.ofNat n)) (Init.UInt8.ofNat n))
+      ((show (= (UInt8.toNat (UInt8.ofNat n)) (Init.UInt8.toNat (Init.UInt8.ofNat n))))
+       (rw (UInt8.toNat_ofNat n))
+       (rw (@Init.UInt8.toNat_ofNat' n))
+       rfl))))
+;; Lean's order of two bytes is `compareOfLessAndEq`, a decision of `<` and then one of `=` at
+;; its `UInt8`; the library's is those two tests of the numbers
+(theorem UInt8.compare_toInit ((a UInt8) (b UInt8))
+  (= (UInt8.compare a b)
+    (@Init.Ord.compare Init.UInt8 Init.UInt8.instOrd (UInt8.toInit a) (UInt8.toInit b)))
+  (by
+    (rw (UInt8.compare_is a b))
+    (show
+      (=
+        (if (< (UInt8.toNat a) (UInt8.toNat b)) Ordering.lt
+        (if (= (UInt8.toNat a) (UInt8.toNat b)) Ordering.eq
+        Ordering.gt))
+        (@Init.compareOfLessAndEq Init.UInt8 (UInt8.toInit a) (UInt8.toInit b) Init.instLTUInt8
+          (Init.UInt8.decLt (UInt8.toInit a) (UInt8.toInit b))
+          Init.instDecidableEqUInt8)))
+    (unfold Init.compareOfLessAndEq)
+    (cases (Nat.decLt (UInt8.toNat a) (UInt8.toNat b))
+      ((isTrue (h) (rw (if_pos h))
+         (rw (if_pos (Iff.mpr (@Init.UInt8.lt_iff_toNat_lt (UInt8.toInit a) (UInt8.toInit b)) h)))
+         rfl)
+       (isFalse (h) (rw (if_neg h))
+         (rw
+           (if_neg
+             (fun ((l (@Init.LT.lt Init.UInt8 Init.instLTUInt8 (UInt8.toInit a) (UInt8.toInit b))))
+               (h (Iff.mp (@Init.UInt8.lt_iff_toNat_lt (UInt8.toInit a) (UInt8.toInit b)) l)))))
+         (cases (Nat.decEq (UInt8.toNat a) (UInt8.toNat b))
+           ((isTrue (e) (rw (if_pos e))
+              (rw (if_pos (@Init.UInt8.toNat.inj (UInt8.toInit a) (UInt8.toInit b) e)))
+              rfl)
+            (isFalse (e) (rw (if_neg e))
+              (rw
+                (if_neg
+                  (fun ((q (= (UInt8.toInit a) (UInt8.toInit b))))
+                    (e (congrArg Init.UInt8.toNat q)))))
+              rfl))))))))
+
+;; ---- the two types of a run of bytes: the library's and Lean's `ByteArray`, each the other -------
+;; Lean's holds an array, which holds a list: a run taken to Lean's is those two constructors
+;; over the list of its bytes, each byte taken to Lean's
+(def ByteArray.toInit ((b ByteArray)) Init.ByteArray
+  (Init.ByteArray.mk (Init.Array.mk (List.map UInt8.toInit (ByteArray.toList b)))))
+(def ByteArray.ofInit ((a Init.ByteArray)) ByteArray
+  (ByteArray.ofList (List.map UInt8.ofInit (Init.Array.toList (Init.ByteArray.data a)))))
+;; a list of bytes taken to the other type and back
+(theorem map_ofInit_toInit ((l (List UInt8)))
+  (= (List.map UInt8.ofInit (List.map UInt8.toInit l)) l)
+  (by
+    (induction l
+      ((nil () rfl)
+       (cons (x r ih)
+         (show (= (cons x (List.map UInt8.ofInit (List.map UInt8.toInit r))) (cons x r)))
+         (rw ih)
+         rfl)))))
+(theorem map_toInit_ofInit ((l (List Init.UInt8)))
+  (= (List.map UInt8.toInit (List.map UInt8.ofInit l)) l)
+  (by
+    (induction l
+      ((nil () rfl)
+       (cons (x r ih)
+         (show (= (cons x (List.map UInt8.toInit (List.map UInt8.ofInit r))) (cons x r)))
+         (rw ih)
+         rfl)))))
+(theorem ByteArray.ofInit_toInit ((b ByteArray)) (= (ByteArray.ofInit (ByteArray.toInit b)) b)
+  (by
+    (show
+      (= (ByteArray.ofList (List.map UInt8.ofInit (List.map UInt8.toInit (ByteArray.toList b)))) b))
+    (rw (map_ofInit_toInit (ByteArray.toList b)))
+    (exact (ByteArray.ofList_toList b))))
+(theorem ByteArray.toInit_ofInit ((a Init.ByteArray)) (= (ByteArray.toInit (ByteArray.ofInit a)) a)
+  (by
+    (show
+      (=
+        (Init.ByteArray.mk
+          (Init.Array.mk
+            (List.map UInt8.toInit
+              (ByteArray.toList
+                (ByteArray.ofList
+                  (List.map UInt8.ofInit (Init.Array.toList (Init.ByteArray.data a))))))))
+        a))
+    (rw
+      (ByteArray.toList_ofList (List.map UInt8.ofInit (Init.Array.toList (Init.ByteArray.data a)))))
+    (rw (map_toInit_ofInit (Init.Array.toList (Init.ByteArray.data a))))
+    rfl))
+(theorem ByteArray.toInit_inj
+  ((a ByteArray) (b ByteArray) (h (= (ByteArray.toInit a) (ByteArray.toInit b))))
+  (= a b)
+  (exact
+    (Eq.trans (Eq.symm (ByteArray.ofInit_toInit a))
+      (Eq.trans (congrArg ByteArray.ofInit h) (ByteArray.ofInit_toInit b)))))
+
+;; ---- a run of bytes and the list of its bytes -----------------------------------------------------
+;; Lean's array of a list is Lean's `List.toByteArray` of it, so a run taken to Lean's is that
+;; function of its bytes, and the library's `ByteArray.ofList` is that function
+(theorem mk_eq ((l (List Init.UInt8)))
+  (= (Init.ByteArray.mk (Init.Array.mk l)) (Init.List.toByteArray l))
+  (exact
+    (@Init.ByteArray.ext (Init.ByteArray.mk (Init.Array.mk l)) (Init.List.toByteArray l)
+      (Eq.symm (@Init.List.data_toByteArray l)))))
+(theorem ByteArray.toInit_eq ((b ByteArray))
+  (= (ByteArray.toInit b) (Init.List.toByteArray (List.map UInt8.toInit (ByteArray.toList b))))
+  (exact (mk_eq (List.map UInt8.toInit (ByteArray.toList b)))))
+(theorem ByteArray.toInit_ofList ((l (List UInt8)))
+  (= (ByteArray.toInit (ByteArray.ofList l)) (Init.List.toByteArray (List.map UInt8.toInit l)))
+  (by (rw (ByteArray.toInit_eq (ByteArray.ofList l))) (rw (ByteArray.toList_ofList l)) rfl))
+;; the list Lean's `ByteArray` holds is the list of the run's bytes
+(theorem ByteArray.data_toInit ((b ByteArray))
+  (= (Init.Array.toList (Init.ByteArray.data (ByteArray.toInit b)))
+    (List.map UInt8.toInit (ByteArray.toList b)))
+  (by rfl))
+;; and so is the list Lean's `ByteArray.toList` answers. That function goes by an index: it
+;; reads the byte there by `ByteArray.get!`, which in range is the list's element, and puts
+;; it before the bytes read so far; past the end it turns them round
+(theorem get!_mk ((l (List Init.UInt8)) (i Nat) (h (< i (List.length l))))
+  (= (Init.ByteArray.get! (Init.ByteArray.mk (Init.Array.mk l)) i)
+    (List.get l (@Init.Fin.mk (List.length l) i h)))
+  (by
+    (show
+      (=
+        (Init.Array.getD (Init.Array.mk l) i
+          (@Init.Inhabited.default Init.UInt8 Init.instInhabitedUInt8))
+        (List.get l (@Init.Fin.mk (List.length l) i h))))
+    (unfold Init.Array.getD)
+    (have h2 (< i (Init.Array.size (Init.Array.mk l))) (exact h))
+    (rw (dif_pos h2))
+    rfl))
+(theorem drop_get! ((l (List Init.UInt8)) (i Nat) (h (< i (List.length l))))
+  (= (List.drop i l)
+    (cons (Init.ByteArray.get! (Init.ByteArray.mk (Init.Array.mk l)) i) (List.drop (+ i 1) l)))
+  (by (rw (get!_mk l i h)) (exact (@List.drop_eq_getElem_cons Init.UInt8 i l h))))
+;; the loop at index `i` with `r` read, `n` bytes left: `r` turned round, then the list from `i`
+(theorem loop_eq ((l (List Init.UInt8)) (n Nat))
+  (forall ((i Nat) (r (List Init.UInt8)))
+    (-> (= (+ i n) (List.length l))
+      (= (Init.ByteArray.toList.loop (Init.ByteArray.mk (Init.Array.mk l)) i r)
+        (List.append (List.reverse r) (List.drop i l)))))
+  (by
+    (induction n
+      ((zero () (intro i r z)
+         (rw (Init.ByteArray.toList.loop.eq_1 (Init.ByteArray.mk (Init.Array.mk l)) i r))
+         (have e (= (+ i 0) (List.length l)) (exact z))
+         (have hn (Not (< i (Init.ByteArray.size (Init.ByteArray.mk (Init.Array.mk l)))))
+           (show (Not (< i (List.length l))))
+           (arith e))
+         (rw (if_neg hn))
+         (have hd (= (List.drop i l) nil)
+           (apply (@List.drop_eq_nil_of_le Init.UInt8 l i) (arith e)))
+         (rw hd)
+         (exact (Eq.symm (List.append_nil (List.reverse r)))))
+       (succ (k ih) (intro i r z)
+         (rw (Init.ByteArray.toList.loop.eq_1 (Init.ByteArray.mk (Init.Array.mk l)) i r))
+         (have e (= (+ i (+ k 1)) (List.length l)) (exact z))
+         (have hl (< i (List.length l)) (arith e))
+         (have hp (< i (Init.ByteArray.size (Init.ByteArray.mk (Init.Array.mk l)))) (exact hl))
+         (rw (if_pos hp))
+         (have e2 (= (+ (+ i 1) k) (List.length l)) (arith e))
+         (rw (ih (+ i 1) (cons (Init.ByteArray.get! (Init.ByteArray.mk (Init.Array.mk l)) i) r) e2))
+         (rw (drop_get! l i hl))
+         (rw
+           (@List.reverse_cons Init.UInt8
+             (Init.ByteArray.get! (Init.ByteArray.mk (Init.Array.mk l)) i)
+             r))
+         (exact
+           (List.append_assoc (List.reverse r)
+             (cons (Init.ByteArray.get! (Init.ByteArray.mk (Init.Array.mk l)) i) nil)
+             (List.drop (+ i 1) l))))))))
+(theorem toList_mk ((l (List Init.UInt8)))
+  (= (Init.ByteArray.toList (Init.ByteArray.mk (Init.Array.mk l))) l)
+  (by
+    (rw (Init.ByteArray.toList.eq_1 (Init.ByteArray.mk (Init.Array.mk l))))
+    (exact (loop_eq l (List.length l) 0 nil (Nat.zero_add (List.length l))))))
+(theorem ByteArray.toList_toInit ((b ByteArray))
+  (= (Init.ByteArray.toList (ByteArray.toInit b)) (List.map UInt8.toInit (ByteArray.toList b)))
+  (exact (toList_mk (List.map UInt8.toInit (ByteArray.toList b)))))
+
+;; ---- made, measured, read: Lean's functions of those names ----------------------------------------
+(theorem ByteArray.toInit_empty () (= (ByteArray.toInit ByteArray.empty) Init.ByteArray.empty)
+  (by (unfold ByteArray.toInit) (rw ByteArray.toList_empty) rfl))
+(theorem ByteArray.size_toInit ((b ByteArray))
+  (= (Init.ByteArray.size (ByteArray.toInit b)) (ByteArray.size b))
+  (by
+    (rw (ByteArray.size_is b))
+    (exact (@List.length_map UInt8 Init.UInt8 (ByteArray.toList b) UInt8.toInit))))
+;; a list of bytes joined to another, each byte taken to Lean's
+(theorem map_app ((l (List UInt8)) (r (List UInt8)))
+  (= (List.map UInt8.toInit (List.append l r))
+    (List.append (List.map UInt8.toInit l) (List.map UInt8.toInit r)))
+  (exact (@List.map_append UInt8 Init.UInt8 UInt8.toInit l r)))
+;; Lean's `push` puts the byte after the list its array holds
+(theorem push_mk ((l (List Init.UInt8)) (y Init.UInt8))
+  (= (Init.ByteArray.push (Init.ByteArray.mk (Init.Array.mk l)) y)
+    (Init.ByteArray.mk (Init.Array.mk (List.append l (cons y nil)))))
+  (by
+    (show
+      (= (Init.ByteArray.mk (Init.Array.mk (List.concat l y)))
+        (Init.ByteArray.mk (Init.Array.mk (List.append l (cons y nil))))))
+    (rw (@List.concat_eq_append Init.UInt8 l y))
+    rfl))
+(theorem ByteArray.toInit_push ((b ByteArray) (x UInt8))
+  (= (ByteArray.toInit (ByteArray.push b x))
+    (Init.ByteArray.push (ByteArray.toInit b) (UInt8.toInit x)))
+  (by
+    (unfold ByteArray.toInit)
+    (rw (ByteArray.toList_push b x))
+    (rw (map_app (ByteArray.toList b) (cons x nil)))
+    (exact (Eq.symm (push_mk (List.map UInt8.toInit (ByteArray.toList b)) (UInt8.toInit x))))))
+(theorem ByteArray.toInit_append ((a ByteArray) (b ByteArray))
+  (= (ByteArray.toInit (ByteArray.append a b))
+    (Init.ByteArray.append (ByteArray.toInit a) (ByteArray.toInit b)))
+  (by
+    (rw (ByteArray.toInit_eq (ByteArray.append a b)))
+    (rw (ByteArray.toList_append a b))
+    (rw (map_app (ByteArray.toList a) (ByteArray.toList b)))
+    (rw (ByteArray.toInit_eq a))
+    (rw (ByteArray.toInit_eq b))
+    (exact
+      (@Init.List.toByteArray_append' (List.map UInt8.toInit (ByteArray.toList a))
+        (List.map UInt8.toInit (ByteArray.toList b))))))
+;; Lean's `extract` is its array's, which of a list's array is the list dropped and taken
+(theorem ByteArray.toInit_extract ((b ByteArray) (start Nat) (stop Nat))
+  (= (ByteArray.toInit (ByteArray.extract b start stop))
+    (Init.ByteArray.extract (ByteArray.toInit b) start stop))
+  (by
+    (apply
+      (@Init.ByteArray.ext (ByteArray.toInit (ByteArray.extract b start stop))
+        (Init.ByteArray.extract (ByteArray.toInit b) start stop))
+      ((rw (@Init.ByteArray.data_extract (ByteArray.toInit b) start stop))
+       (show
+         (=
+           (Init.Array.mk
+             (List.map UInt8.toInit (ByteArray.toList (ByteArray.extract b start stop))))
+           (Init.Array.extract (Init.List.toArray (List.map UInt8.toInit (ByteArray.toList b)))
+             start
+             stop)))
+       (rw
+         (@List.extract_toArray Init.UInt8 (List.map UInt8.toInit (ByteArray.toList b)) start stop))
+       (rw
+         (@List.extract_eq_take_drop Init.UInt8 (List.map UInt8.toInit (ByteArray.toList b)) start
+           stop))
+       (rw (ByteArray.toList_extract b start stop))
+       (rw
+         (@List.map_take UInt8 Init.UInt8 UInt8.toInit (List.drop start (ByteArray.toList b))
+           (- stop start)))
+       (rw (@List.map_drop UInt8 Init.UInt8 UInt8.toInit (ByteArray.toList b) start))
+       rfl))))
+;; the byte at an index: where the index is in range, the one Lean's `ByteArray.get` answers
+(theorem ByteArray.get?_toInit
+  ((b ByteArray) (i Nat) (h (< i (Init.ByteArray.size (ByteArray.toInit b)))))
+  (= (Option.map UInt8.toInit (ByteArray.get? b i))
+    (Option.some (Init.ByteArray.get (ByteArray.toInit b) i h)))
+  (by
+    (rw (ByteArray.get?_is b i))
+    (rw (@List.get?Internal_eq_getElem? UInt8 (ByteArray.toList b) i))
+    (rw (<- (@List.getElem?_map UInt8 Init.UInt8 UInt8.toInit (ByteArray.toList b) i)))
+    (exact (@List.getElem?_eq_getElem Init.UInt8 (List.map UInt8.toInit (ByteArray.toList b)) i h))))
+
+;; ---- bytes as numbers -----------------------------------------------------------------------------
+;; the run of a list of numbers is Lean's `List.toByteArray` of Lean's bytes of them
+(theorem map_toInit_ofNat ((ns (List Nat)))
+  (= (List.map UInt8.toInit (List.map UInt8.ofNat ns)) (List.map Init.UInt8.ofNat ns))
+  (by
+    (induction ns
+      ((nil () rfl)
+       (cons (n r ih)
+         (show
+           (= (cons (UInt8.toInit (UInt8.ofNat n)) (List.map UInt8.toInit (List.map UInt8.ofNat r)))
+             (cons (Init.UInt8.ofNat n) (List.map Init.UInt8.ofNat r))))
+         (rw ih)
+         (rw (UInt8.toInit_ofNat n))
+         rfl)))))
+(theorem ByteArray.toInit_ofNats ((ns (List Nat)))
+  (= (ByteArray.toInit (ByteArray.ofNats ns)) (Init.List.toByteArray (List.map Init.UInt8.ofNat ns)))
+  (by
+    (rw (ByteArray.toInit_eq (ByteArray.ofNats ns)))
+    (rw (ByteArray.toList_ofNats ns))
+    (rw (map_toInit_ofNat ns))
+    rfl))

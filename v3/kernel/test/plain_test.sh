@@ -36,6 +36,12 @@
 #               constructor under a `dif`, the view's definitions run as the programs the
 #               implementation realizes them by, a function by a measure that matches on
 #               what three others answered; read both ways too, no directory named
+#             — v3/examples/bytes/bytes_main.shard, on the library's byte and its run of
+#               bytes, two modules behind views (std/uint, std/bytearray), one view importing
+#               the other: a structure a view states in full built and read, its evidence
+#               erased; a view's definition run as the program an implementation realizes it
+#               by, that implementation a consumer of the other view; the decisions the two
+#               views register; read both ways too, no directory named, and run
 #             — v3/pins/readings/char_lit.shard: a character literal, `(char "x")`, the
 #               constructor of the library's character at the one character's scalar
 #               value; read both ways too
@@ -174,6 +180,13 @@ UNCHECKED=--unchecked complete v3 v3/examples/string/chars_main.shard
 # three answers matched, a split by a measure and its pieces joined, a loop of characters
 complete v3 v3/examples/string/funcs_main.shard
 UNCHECKED=--unchecked complete v3 v3/examples/string/funcs_main.shard
+# the library's byte and its run of bytes (std/uint, std/bytearray), two modules behind views,
+# one's view importing the other's: a structure a view states in full built and read, its
+# evidence erased; a view's definition realized by an implementation that is itself a consumer
+# of the other view; `=` at two bytes and at two runs by the decisions the views register
+complete v3 v3/examples/bytes/bytes_main.shard
+cp "$d/facts" "$d/bytes.facts"
+UNCHECKED=--unchecked complete v3 v3/examples/bytes/bytes_main.shard
 # a root that holds no library, read under the library's root (`--std-root`, the loader's flag
 # and the reader's): the library's plain files, which the program imports by `std/…` from its
 # own root, and the text module it is given for its literals — the module's directory named
@@ -321,6 +334,15 @@ F=v3/examples/string/literal_main.shard
 if [ "$wrc" -ne 0 ] || [ "$grc" -ne 0 ]; then echo "plain_test: the literal example's run failed (the loader's exit $wrc, the reader's $grc)"; head -3 "$d/got"; failed=$((failed+1))
 elif cmp -s "$d/want" "$d/got" && [ "$(wc -l < "$d/got")" = 6 ]; then echo "plain_test: the literal example on the closure the reader read: the loader's run, 6 lines"
 else echo "plain_test: the literal example's run differs"; diff "$d/want" "$d/got" | head -6; failed=$((failed+1)); fi
+
+# the bytes example's run: the reader's program writes what the loader's does
+checks=$((checks+1))
+F=v3/examples/bytes/bytes_main.shard
+"$EVAL" direct v3/tools/load.shard --root v3 $INIT --run examples.bytes.bytes_main.main "$F" > "$d/want" 2>&1; wrc=$?
+"$RUST" direct --root v3 --facts "$d/bytes.facts" "$F" > "$d/got" 2>&1; grc=$?
+if [ "$wrc" -ne 0 ] || [ "$grc" -ne 0 ]; then echo "plain_test: the bytes example's run failed (the loader's exit $wrc, the reader's $grc)"; head -3 "$d/got"; failed=$((failed+1))
+elif cmp -s "$d/want" "$d/got" && [ "$(wc -l < "$d/got")" = 10 ]; then echo "plain_test: the bytes example on the closure the reader read: the loader's run, 10 lines"
+else echo "plain_test: the bytes example's run differs"; diff "$d/want" "$d/got" | head -6; failed=$((failed+1)); fi
 
 # the run of the program whose root holds no library: one line, the same from both
 checks=$((checks+1))

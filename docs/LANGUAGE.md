@@ -1648,7 +1648,9 @@ Rewritten: a generated matcher becomes a `match` on its rows; `ite` and `dite` b
 decision; a case analysis of a two-constructor type that ignores the fields becomes `if`; an
 operator becomes its primitive; a string literal is the call of the text module's function at its bytes (`String.fromUTF8`); Init's `absurd` becomes
 *absurd*. Some Init structures are represented by their one runtime field and have no cell of
-their own: `Fin`, `Subtype`, `BitVec`, `UInt8`, `UInt32`, `Char`, `Array`, `ByteArray`, `String`.
+their own: `Fin`, `Subtype`, `BitVec`, `UInt8`, `UInt32`, `Char`, `Array`, `ByteArray`, `String`
+— Lean's, each of them: the library's own types of those names (`v3/std/string`, `v3/std/uint`,
+`v3/std/bytearray`) are structures of its files, and a value of one is a cell.
 
 A type can appear in a program when it is `Nat`, `Int`, one of those structures, a view's `sig
 type`, a type parameter, or an inductive type with no indices, not a proposition, whose parameters

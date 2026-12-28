@@ -1,0 +1,145 @@
+;;; v3/examples/bytes/bytes_main.shard — the library's byte and its run of bytes (v3/std/uint,
+;;; v3/std/bytearray), by a consumer of the two views: a run made of numbers, each taken modulo
+;;; 256, and of a text's bytes; its size; a byte put after one and two joined; a piece cut out,
+;;; to the end where it stops past it, and nothing where it stops before it starts; the byte at
+;;; an index and past the end; a number's byte decided where the program runs, `UInt8.ofNat?`,
+;;; which answers nothing for 256; the order of two runs and of two bytes; `=` at two runs and
+;;; at two bytes, the decisions the views register; and a scan, which asks for the list of a
+;;; run's bytes once and recurses on it — a count, and the small letters as capitals. It writes
+;;;
+;;;   hello
+;;;   size 5
+;;;   104 105 44
+;;;   hello, world!
+;;;   ell lo 0
+;;;   104 none
+;;;   255 none 0
+;;;   eq lt gt lt
+;;;   same differ equal differ
+;;;   2 HELLO
+;;;
+;;; The theorems are a consumer's, from the views' requirements alone: a byte put after a run
+;;; makes it one longer; the run of no bytes before a run is that run; a number below 256 is
+;;; its byte's number; a run of numbers is as long as their list; and what the scan answers is
+;;; its recursion over the list of the run's bytes.
+(import "../../std/uint")
+(import "../../std/bytearray")
+(import "../../std/string")
+(import "../../std/bytes.shard")
+(import "../../std/host.shard")
+(use Init Bool List Nat Option Ordering)
+(use std.host)
+(use std.bytes)
+(use std.string)
+(use std.uint)
+(use std.bytearray)
+(use Init.List cons nil)
+(use Init.Option none some)
+
+(theorem push_size ((b ByteArray) (x UInt8))
+  (= (ByteArray.size (ByteArray.push b x)) (+ (ByteArray.size b) 1))
+  (by
+    (rw (ByteArray.size_is (ByteArray.push b x)))
+    (rw (ByteArray.toList_push b x))
+    (rw (ByteArray.size_is b))
+    (exact (@List.length_append UInt8 (ByteArray.toList b) (cons x nil)))))
+(theorem empty_append ((b ByteArray)) (= (ByteArray.append ByteArray.empty b) b)
+  (by
+    (apply (ByteArray.ext (ByteArray.append ByteArray.empty b) b)
+      ((rw (ByteArray.toList_append ByteArray.empty b)) (rw ByteArray.toList_empty) rfl))))
+(theorem ofNat_small ((n Nat) (h (< n 256))) (= (UInt8.toNat (UInt8.ofNat n)) n)
+  (by (rw (UInt8.toNat_ofNat n)) (exact (Nat.mod_eq_of_lt h))))
+(theorem size_ofNats ((ns (List Nat))) (= (ByteArray.size (ByteArray.ofNats ns)) (List.length ns))
+  (by
+    (rw (ByteArray.size_is (ByteArray.ofNats ns)))
+    (rw (ByteArray.toList_ofNats ns))
+    (exact (@List.length_map Nat UInt8 ns UInt8.ofNat))))
+
+;; a text's bytes as a run, and a run written as a line: the host takes Lean's byte array
+(fn text ((s String)) ByteArray (ByteArray.ofNats (String.toUTF8 s)))
+(fn out ((b ByteArray) (w World)) World (write_line (Bytes.ofNats (ByteArray.toNats b)) w))
+(fn outs ((ls (List ByteArray)) (w World)) World
+  (measure (struct ls))
+  (match ls
+    (nil w)
+    ((cons l r) (outs r (out l w)))))
+;; texts with a space between two
+(fn spaced ((xs (List String))) String
+  (measure (struct xs))
+  (match xs
+    (nil "")
+    ((cons x r)
+     (match r
+       (nil x)
+       ((cons _ _) (String.append x (String.append " " (spaced r))))))))
+(fn numbers ((ns (List Nat))) (List String)
+  (measure (struct ns))
+  (match ns
+    (nil nil)
+    ((cons n r) (cons (String.ofNat n) (numbers r)))))
+(fn shown ((o (Option UInt8))) String
+  (match o
+    (none "none")
+    ((some b) (String.ofNat (UInt8.toNat b)))))
+(fn order ((o Ordering)) String
+  (match o
+    (Ordering.lt "lt")
+    (Ordering.eq "eq")
+    (Ordering.gt "gt")))
+;; `=` at two runs of bytes and at two bytes is the decision each view registers
+(fn same ((a ByteArray) (b ByteArray)) String (if (= a b) "same" "differ"))
+(fn alike ((a UInt8) (b UInt8)) String (if (= a b) "equal" "differ"))
+
+;; a scan asks for the list of a run's bytes once and recurses on it: how many of them are
+;; the byte `x`
+(fn count ((x UInt8) (bs (List UInt8)) (acc Nat)) Nat
+  (measure (struct bs))
+  (match bs
+    (nil acc)
+    ((cons b r) (if (= b x) (count x r (+ acc 1)) (count x r acc)))))
+;; and the small letters as capitals: a byte is read by its number and made of one
+(fn up ((b UInt8)) UInt8
+  (if (Bool.and (Nat.ble 97 (UInt8.toNat b)) (Nat.ble (UInt8.toNat b) 122))
+    (UInt8.ofNat (- (UInt8.toNat b) 32))
+    b))
+(fn ups ((bs (List UInt8))) (List UInt8)
+  (measure (struct bs))
+  (match bs
+    (nil nil)
+    ((cons b r) (cons (up b) (ups r)))))
+(fn shout ((b ByteArray)) ByteArray (ByteArray.ofList (ups (ByteArray.toList b))))
+(theorem shout_list ((b ByteArray)) (= (ByteArray.toList (shout b)) (ups (ByteArray.toList b)))
+  (by (unfold shout) (rw (ByteArray.toList_ofList (ups (ByteArray.toList b)))) rfl))
+
+(fn hello () ByteArray (text "hello"))
+(fn main ((w World)) World
+  (outs
+    (list (hello) (text (String.append "size " (String.ofNat (ByteArray.size (hello)))))
+      (text (spaced (numbers (ByteArray.toNats (ByteArray.ofNats (list 104 105 300))))))
+      (ByteArray.append (hello) (ByteArray.push (text ", world") (UInt8.ofNat 33)))
+      (ByteArray.append (ByteArray.extract (hello) 1 4)
+        (ByteArray.append (text " ")
+          (ByteArray.append (ByteArray.extract (hello) 3 99)
+            (text
+              (String.append " " (String.ofNat (ByteArray.size (ByteArray.extract (hello) 4 2))))))))
+      (text (spaced (list (shown (ByteArray.get? (hello) 0)) (shown (ByteArray.get? (hello) 5)))))
+      (text
+        (spaced
+          (list (shown (UInt8.ofNat? 255)) (shown (UInt8.ofNat? 256))
+            (String.ofNat (UInt8.toNat (UInt8.ofNat 256))))))
+      (text
+        (spaced
+          (list (order (ByteArray.compare (hello) (hello)))
+            (order (ByteArray.compare (text "hell") (hello)))
+            (order (ByteArray.compare (text "help") (hello)))
+            (order (UInt8.compare (UInt8.ofNat 1) (UInt8.ofNat 2))))))
+      (text
+        (spaced
+          (list (same (hello) (text "hello")) (same (hello) (text "hell"))
+            (alike (UInt8.ofNat 65) (UInt8.ofNat 321))
+            (alike (UInt8.ofNat 65) (UInt8.ofNat 66)))))
+      (ByteArray.append
+        (text
+          (String.append (String.ofNat (count (UInt8.ofNat 108) (ByteArray.toList (hello)) 0)) " "))
+        (shout (hello))))
+    w))

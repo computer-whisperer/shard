@@ -2147,7 +2147,71 @@ admitted that the logic does not derive.
     string literal's bytes are taken raw, as before; that a record whose kind is no UTF-8
     is malformed as "kind", where its message showed the bytes; that an argument of a run
     which did not read is shown as a printer shows bytes; and what is still bytes after it,
-    each until the byte types (`OPEN.md` §3).
+    each until the byte types (`OPEN.md` §3). (The shape this ruling left to be put is
+    ruling 69's.)
+
+69. *The byte types' shape: a byte stated in full with no arithmetic until something needs
+    it, a run of bytes opaque, and the host handing plain data that the library converts.*
+    With the text port finished the owner: "Let's proceed with the byte types' design". The
+    agent put the design ruling 68 had left to be put — a byte, `UInt8`, a number with the
+    evidence that it is below 256, stated in full in its module's view as `Char` is, the
+    other widths to follow as types of the same shape in the same module; a run of bytes,
+    `ByteArray`, an opaque type in a second module, known by the list of its bytes and by
+    one stated law a function; `String` rebuilt on it, what well-formed UTF-8 is and a
+    literal's form as they are; one host file where there are two; a file apart, which no
+    program loads, proving the two types Lean's — with what is to move onto the two types
+    (the toolchain's raw input, K's own data for a string literal of Lean's, the some sixty
+    ordinary programs and pins that use Lean's two types, the compile system by the
+    smallest edit), and with a trial it had not been asked for, said first: the two modules
+    and a program that scans host bytes, outside the tree, accepted by the checker and run
+    alike by the evaluator, the Rust engine and a native binary with nothing of an engine,
+    the erasure or the Rust reader changed, at 3.3 times the time and 2.6 times the memory
+    of the same program on plain lists of integers — "I did not design around it". Three
+    decisions, a lean each. (1) "Does `UInt8` get arithmetic now?" — not yet, the lean:
+    conversions, equality and order only, since nothing in the toolchain does arithmetic on
+    a byte, the rule fixed now, that each operation will be Lean's of that name, computed
+    on the numbers and wrapped modulo two to the width, the first user in sight SHA-256's
+    words as `UInt32`; or Lean's wrapping set now, with no user. (2) "Is `ByteArray`
+    opaque?" — opaque, the lean: its representation can later change, to a packed buffer
+    say, without touching a consumer or its proofs, and code that scans asks for the list
+    of bytes once and recurses on it; or stated in full as a list of bytes, on which every
+    consumer's proofs then depend as today. (3) "Who makes a `ByteArray` from what the
+    host hands over?" — the library, the lean: the host hands plain lists of numbers, as
+    now, and an ordinary library function converts, so that no engine learns the type
+    (rule 26) and the shape is ruling 42's kernel interface, at the cost of one pass over
+    the bytes a host call; or the engines, host calls declared at the library's types and
+    building them, with no pass, the engines reaching through a view and the host trusted
+    for the type's invariant. With them the agent's own choices, "say if any should
+    change": a byte a number with its bound and not Lean's bit vector, the tie proving them
+    the same; no operator and no numeral at a byte, `(UInt8.ofNat 65)` and `(UInt8.toNat
+    b)` written out; one module for the fixed-width integers and one for the byte array;
+    and "No packed buffers before the compiler exists" (`SHAPE.md` §5) standing, these
+    being types of the logic while the engines still hold lists. And an order of four
+    landings — A, the two modules, their tests and the tie file, additions only; B,
+    `String` on `ByteArray`; C, the host file, the toolchain's raw input and K's literal
+    bytes, with the full replay; D, the ordinary programs and pins, the old byte file and
+    the second host file deleted —, the page ending: "Do you agree with the three leans,
+    and shall I build landing A: the two modules, their tests and the tie file, with no
+    existing file changed?" The owner: "Agreed with the three leans: proceed". (Three bare
+    assents to stated leans: checkpoints, each cheap to reopen. The agent's own choices
+    put with them are answered by the same word and no other. "proceed" answers the
+    question the page ended on: landing A is released; the agent's reading, that each
+    later landing is released when it is come to.) What it settles: a byte has conversions,
+    equality and order, and its arithmetic waits for something that needs it, by the rule
+    stated; a run of bytes is opaque in its view; a host call hands plain data and the
+    library makes its types of it, no engine learning them; and landing A is to be built.
+    Built of it (`DECISIONS.md`, Files, modules and views, "The library's byte and its
+    run of bytes are two modules behind views"): the byte's module (`v3/std/uint`) and
+    the byte array's (`v3/std/bytearray`), their example run on the three engines
+    (`v3/examples/bytes`), the file that proves the two types Lean's
+    (`v3/std/tie/bytes.shard`), and the library's gate over them; no existing source was
+    changed, and nothing but the example stands on the two types yet. The agent's, in
+    building it and reported with the build: the names inside the two views — among them
+    `UInt8.ext` where Lean's word is `UInt8.toNat.inj`, `ByteArray.ofList` for Lean's
+    `List.toByteArray`, and `ByteArray.get?`, the byte at an index or nothing, where Lean's
+    `ByteArray.get` takes evidence —; a second way
+    to make a byte, `UInt8.ofNat?`, which answers nothing from 256 up; the two functions
+    between a run of bytes and a list of numbers; and what each requirement states.
 
 The text of rules 25 and 26, written from rulings 12 and 13: "LAW 25 and 26 look good to ratify."
 

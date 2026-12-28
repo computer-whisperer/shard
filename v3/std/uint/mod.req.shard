@@ -1,0 +1,47 @@
+;;; v3/std/uint/mod.req.shard — the library's integers of a fixed width: the view of the module
+;;; `std.uint` (docs/LAW.md §6, 68 and 69). `UInt8`, a byte, is a type of the library's own and
+;;; stated in full, as the library's `Char` is: a number with the evidence that it is below 256.
+;;; A consumer builds one by `UInt8.ofNat`, which takes any number modulo 256 as Lean's does
+;;; (Lean 4, src/Init/Prelude.lean, Apache 2.0), by `UInt8.ofNat?`, which answers nothing for
+;;; 256 and above, or by the constructor with the evidence, `(UInt8.mk N H)`; it reads one by
+;;; its number, `(UInt8.toNat b)`, and two bytes of one number are one (`UInt8.ext`). `=` at
+;;; two bytes and their order are this view's to state: it registers `UInt8.decEq` and
+;;; `UInt8.compare`. No numeral and no operator stands at a byte: its number is written,
+;;; `(UInt8.ofNat 65)`, and what is computed is computed on numbers.
+;;;
+;;; THE OTHER WIDTHS — `UInt16`, `UInt32`, `UInt64` — are each to be a type of this shape in
+;;; this module, a number below two to its width, when something needs one. ARITHMETIC is not
+;;; here yet, for the same reason; its rule is fixed: an operation is Lean's of its name,
+;;; computed on the numbers and taken modulo two to the width, total, with a requirement that
+;;; says so.
+;;;
+;;; That this type is Lean's `UInt8` is a file's apart, v3/std/tie/bytes.shard, which nothing
+;;; a program is made of imports.
+(use Init Decidable Nat Option Ordering)
+(use Init.Option some)
+
+;; ---- a byte ---------------------------------------------------------------------------------------
+;; the number, and the evidence that it is below 256; two bytes of one number are one
+(structure UInt8 () (toNat Nat) (toNat_lt (< toNat 256)))
+(requirement UInt8.ext ((a UInt8) (b UInt8) (h (= (UInt8.toNat a) (UInt8.toNat b)))) (= a b))
+;; a number's byte: the number modulo 256
+(sig fn UInt8.ofNat ((n Nat)) UInt8)
+(requirement UInt8.toNat_ofNat ((n Nat)) (= (UInt8.toNat (UInt8.ofNat n)) (mod n 256)))
+;; a number's byte, decided where the program runs: one exactly where the number is below 256
+(sig fn UInt8.ofNat? ((n Nat)) (Option UInt8))
+(requirement UInt8.ofNat?_some ((n Nat) (b UInt8) (h (= (UInt8.ofNat? n) (some b))))
+  (= (UInt8.toNat b) n))
+(requirement UInt8.ofNat?_isSome ((n Nat)) (= (Option.isSome (UInt8.ofNat? n)) (Nat.ble n 255)))
+;; the decision of two bytes' equality, registered: what `(if (= a b) …)` at two bytes calls,
+;; in every file that sees this view
+(sig fn UInt8.decEq ((a UInt8) (b UInt8)) (Decidable (= a b)))
+(derive UInt8 (eq by UInt8.decEq))
+;; the order of two bytes, their numbers': registered as the type's ordering, which the
+;; derived ordering of a type that holds a byte calls
+(sig fn UInt8.compare ((a UInt8) (b UInt8)) Ordering)
+(requirement UInt8.compare_is ((a UInt8) (b UInt8))
+  (= (UInt8.compare a b)
+    (if (< (UInt8.toNat a) (UInt8.toNat b)) Ordering.lt
+    (if (= (UInt8.toNat a) (UInt8.toNat b)) Ordering.eq
+    Ordering.gt))))
+(derive UInt8 (ord by UInt8.compare))
