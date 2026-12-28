@@ -318,7 +318,7 @@
     (List (Prod Int Int))
     Int
     Int
-    (List Int)
+    String
     Int
     String
     IxHdr
@@ -366,7 +366,7 @@
 (fn ixs_size ((st IxSt)) Int
   (match st
     ((IxSt _ _ _ _ _ _ _ _ _ _ _ _ _ a _ _ _ _ _ _) a)))
-(fn ixs_bad ((st IxSt)) (List Int)
+(fn ixs_bad ((st IxSt)) String
   (match st
     ((IxSt _ _ _ _ _ _ _ _ _ _ _ _ _ _ a _ _ _ _ _) a)))
 (fn ixs_mode ((st IxSt)) Int
@@ -440,7 +440,7 @@
   (match st
     ((IxSt f0 f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 _ f14 f15 f16 f17 f18 f19)
      (IxSt f0 f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 v f14 f15 f16 f17 f18 f19))))
-(fn ixs_set_bad ((st IxSt) (v (List Int))) IxSt
+(fn ixs_set_bad ((st IxSt) (v String)) IxSt
   (match st
     ((IxSt f0 f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 _ f15 f16 f17 f18 f19)
      (IxSt f0 f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 v f15 f16 f17 f18 f19))))
@@ -451,7 +451,7 @@
 
 (fn ix_st0 ((mode Int) (vindex String) (vhdr IxHdr) (oracle (IntMap (List (Prod (List Int) Int)))))
   IxSt
-  (IxSt IMEmpty 0 0 -1 -1 -1 -1 -1 -1 nil nil nil 0 0 nil mode vindex vhdr 0 oracle))
+  (IxSt IMEmpty 0 0 -1 -1 -1 -1 -1 -1 nil nil nil 0 0 "" mode vindex vhdr 0 oracle))
 
 ;; ---- the oracle: Lean's own closure of each constant ---------------------------------------
 ;; `AX NAME: AXIOM…` a line (v3/axioms.lean; no name holds a space — the replay's comparison
@@ -522,10 +522,10 @@
      (ix_oracle_go r (cons c field) fields m))))))
 ;; the oracle at a path: its byte count and its table; an empty path is no oracle (0 bytes,
 ;; no closure); None where the file cannot be read
-(fn ix_oracle_read ((path (List Int)) (w World))
+(fn ix_oracle_read ((path String) (w World))
   (Prod (Option (Prod Int (IntMap (List (Prod (List Int) Int))))) World)
-  (if (= (List.length path) 0) (Prod.mk (some (Prod.mk 0 IMEmpty)) w)
-  (match (read_file path w)
+  (if (= path "") (Prod.mk (some (Prod.mk 0 IMEmpty)) w)
+  (match (read_file_at path w)
     ((Prod.mk none w1) (Prod.mk none w1))
     ((Prod.mk (some bs) w1)
      (Prod.mk (some (Prod.mk (List.length bs) (ix_oracle_go bs nil nil IMEmpty))) w1)))))
@@ -553,47 +553,42 @@
     (ixs_set_nrows (ixs_set_rows st (cons row (ixs_rows st))) (append nrs (ixs_nrows st)))
     (append drs (ixs_drows st))))
 (fn ixs_checked_one ((st IxSt)) IxSt (ixs_set_checked st (+ (ixs_checked st) 1)))
-(fn ix_fail ((st IxSt) (msg (List Int))) IxSt
-  (match (ixs_bad st)
-    ((cons _ _) st)
-    (nil (ixs_set_bad st msg))))
+(fn ix_fail ((st IxSt) (msg String)) IxSt (if (= (ixs_bad st) "") (ixs_set_bad st msg) st))
 
 ;; windows of the export from off; carry = the partial last line of the window before
 (fn ix_scan ((path String) (off Int) (carry (List Int)) (st IxSt) (fuel Int) (w World))
   (Prod IxSt World)
   (measure (Int.natAbs fuel))
-  (if (<= fuel 0) (Prod.mk (ix_fail st (utf8 "the window budget")) w)
-  (match (ixs_bad st)
-    ((cons _ _) (Prod.mk st w))
-    (nil
-      (match (read_range_at path off (ix_window) w)
-        ((Prod.mk none w1) (Prod.mk (ix_fail st (utf8 (String.append "cannot read " path))) w1))
-        ((Prod.mk (some nil) w1)
-         (match carry
-           (nil (Prod.mk (ixs_set_size st off) w1))
-           (_
-             (match (ix_line st (- off (List.length carry)) carry w1)  ; a last line without its newline
-               ((Prod.mk st1 w2) (Prod.mk (ixs_set_size st1 off) w2))))))
-        ((Prod.mk (some bs) w1)
-         (match
-           (ix_lines st (append carry bs) (- off (List.length carry))
-             (+ (List.length bs) (+ (List.length carry) 1))
-             w1)
-           ((Prod.mk (Prod.mk st1 rest) w2)
-            (ix_scan path (+ off (List.length bs)) rest st1 (- fuel 1) w2)))))))))
+  (if (<= fuel 0) (Prod.mk (ix_fail st "the window budget") w)
+  (if (= (ixs_bad st) "")
+    (match (read_range_at path off (ix_window) w)
+      ((Prod.mk none w1) (Prod.mk (ix_fail st (String.append "cannot read " path)) w1))
+      ((Prod.mk (some nil) w1)
+       (match carry
+         (nil (Prod.mk (ixs_set_size st off) w1))
+         (_
+           (match (ix_line st (- off (List.length carry)) carry w1)  ; a last line without its newline
+             ((Prod.mk st1 w2) (Prod.mk (ixs_set_size st1 off) w2))))))
+      ((Prod.mk (some bs) w1)
+       (match
+         (ix_lines st (append carry bs) (- off (List.length carry))
+           (+ (List.length bs) (+ (List.length carry) 1))
+           w1)
+         ((Prod.mk (Prod.mk st1 rest) w2)
+          (ix_scan path (+ off (List.length bs)) rest st1 (- fuel 1) w2)))))
+    (Prod.mk st w))))
 ;; every complete line of buf, the first at byte pos; the remainder returned
 (fn ix_lines ((st IxSt) (buf (List Int)) (pos Int) (fuel Int) (w World))
   (Prod (Prod IxSt (List Int)) World)
   (measure (Int.natAbs fuel))
-  (if (<= fuel 0) (Prod.mk (Prod.mk (ix_fail st (utf8 "the line budget")) nil) w)
-  (match (ixs_bad st)
-    ((cons _ _) (Prod.mk (Prod.mk st nil) w))
-    (nil
-      (match (ix_take_line buf nil)
-        (none (Prod.mk (Prod.mk st buf) w))
-        ((some (Prod.mk line rest))
-         (match (ix_line st pos line w)
-           ((Prod.mk st1 w1) (ix_lines st1 rest (+ pos (+ (List.length line) 1)) (- fuel 1) w1)))))))))
+  (if (<= fuel 0) (Prod.mk (Prod.mk (ix_fail st "the line budget") nil) w)
+  (if (= (ixs_bad st) "")
+    (match (ix_take_line buf nil)
+      (none (Prod.mk (Prod.mk st buf) w))
+      ((some (Prod.mk line rest))
+       (match (ix_line st pos line w)
+         ((Prod.mk st1 w1) (ix_lines st1 rest (+ pos (+ (List.length line) 1)) (- fuel 1) w1)))))
+    (Prod.mk (Prod.mk st nil) w))))
 ;; the line before the first newline (without it) and the rest; None when no newline
 (fn ix_take_line ((bs (List Int)) (acc (List Int))) (Option (Prod (List Int) (List Int)))
   (measure (struct bs))
@@ -617,8 +612,7 @@
                 (match (json_parse line)
                   (JErr
                     (Prod.mk
-                      (ix_fail st
-                        (utf8 (String.append "a record is not JSON at byte " (String.ofInt pos))))
+                      (ix_fail st (String.append "a record is not JSON at byte " (String.ofInt pos)))
                       w))
                   ((JRes j _) (ix_record st j pos n w))))))))))))
 ;; the id under KEY — `"in":N` at the line's start or after a comma — read without parsing
@@ -654,18 +648,18 @@
 ;; a name line: the name entered, the block's first name id
 (fn ix_name ((st IxSt) (line (List Int)) (i Int)) IxSt
   (match (json_parse line)
-    (JErr (ix_fail st (utf8 (String.append "a name line is not JSON: id " (String.ofInt i)))))
+    (JErr (ix_fail st (String.append "a name line is not JSON: id " (String.ofInt i))))
     ((JRes j _)
      (match (ix_name_of st j)
-       (none (ix_fail st (utf8 (String.append "a malformed name line: id " (String.ofInt i)))))
+       (none (ix_fail st (String.append "a malformed name line: id " (String.ofInt i))))
        ((some nm) (ixs_name_in st i nm))))))
 (fn ix_name_of ((st IxSt) (j Json)) (Option Name)
-  (match (jget j (utf8 "str"))
+  (match (jget j "str")
     ((some o)
-     (match (ix_int_field o (utf8 "pre"))
+     (match (ix_int_field o "pre")
        (none none)
        ((some pre)
-        (match (jget o (utf8 "str"))
+        (match (jget o "str")
           (none none)
           ((some sv)
            (match (jstr sv)
@@ -673,24 +667,21 @@
              ((some s)
               (match (ix_name_at st pre)
                 (none none)
-                ((some p)
-                 (match (sym_of_chars? s)
-                   ((some x) (some (Str p x)))
-                   (none none)))))))))))
+                ((some p) (some (Str p (sym s))))))))))))
     (none
-      (match (jget j (utf8 "num"))
+      (match (jget j "num")
         (none none)
         ((some o)
-         (match (ix_int_field o (utf8 "pre"))
+         (match (ix_int_field o "pre")
            (none none)
            ((some pre)
-            (match (ix_int_field o (utf8 "i"))
+            (match (ix_int_field o "i")
               (none none)
               ((some k)
                (match (ix_name_at st pre)
                  (none none)
                  ((some p) (some (Num p k)))))))))))))
-(fn ix_int_field ((o Json) (key (List Int))) (Option Int)
+(fn ix_int_field ((o Json) (key String)) (Option Int)
   (match (jget o key)
     (none none)
     ((some v) (jint v))))
@@ -702,15 +693,12 @@
 (fn ix_record ((st IxSt) (j Json) (pos Int) (n Int) (w World)) (Prod IxSt World)
   (match (jkind_of_record j)
     (none
-      (Prod.mk
-        (ix_fail st (utf8 (String.append "a record without a kind at byte " (String.ofInt pos))))
-        w))
+      (Prod.mk (ix_fail st (String.append "a record without a kind at byte " (String.ofInt pos))) w))
     ((some kind)
      (match (ix_record_names st j kind)
        (none
          (Prod.mk
-           (ix_fail st
-             (utf8 (String.append "a record without its names at byte " (String.ofInt pos))))
+           (ix_fail st (String.append "a record without its names at byte " (String.ofInt pos)))
            w))
        ((some ns)
         (let ((o (ixs_ord st)))
@@ -726,23 +714,23 @@
               (ix_record_check st row ns w))
               ((Prod.mk st1 w1) (Prod.mk (ixs_close st1 (+ (+ pos n) 1)) w1))))))))))
 ;; a record's closure byte: a theorem's, as the oracle lists its one name; `-` for any other
-(fn ix_closure_of ((st IxSt) (kind (List Int)) (ns (List (Prod Int Name)))) Int
-  (if (int_list_eq kind (utf8 "thm"))
+(fn ix_closure_of ((st IxSt) (kind String) (ns (List (Prod Int Name)))) Int
+  (if (= kind "thm")
     (match ns
       ((cons (Prod.mk _ nm) nil) (ix_oracle_find (ixs_oracle st) (utf8 (show_name nm))))
       (_ 45))
     45))
 (fn ix_first ((f Int) (l Int)) Int (if (< f 0) (+ l 1) f))
-(fn ix_kind_code ((kind (List Int))) Int
-  (match kind
-    ((cons c _) c)
+;; a record's kind as a row's code: the first byte of its text
+(fn ix_kind_code ((kind String)) Int
+  (match (String.toUTF8 kind)
+    ((cons c _) (Int.ofNat c))
     (nil 63)))
 (fn ix_record_build ((st IxSt) (row IxRow) (ns (List (Prod Int Name)))) IxSt
   (match (ix_name_rows ns (ix_row_ord row) nil)
     (none
       (ix_fail st
-        (utf8
-          (String.append "a name past the row's width at ordinal " (String.ofInt (ix_row_ord row))))))
+        (String.append "a name past the row's width at ordinal " (String.ofInt (ix_row_ord row)))))
     ((some nrs)
      (match row
        ((IxRow o k off n a b c ax)
@@ -767,17 +755,15 @@
 (fn ix_record_check ((st IxSt) (row IxRow) (ns (List (Prod Int Name))) (w World)) (Prod IxSt World)
   (match (ix_read_row (ixs_vindex st) (ixs_vhdr st) (ix_row_ord row) w)
     ((Prod.mk none w1)
-     (Prod.mk
-       (ix_fail st (utf8 (String.append "no row at ordinal " (String.ofInt (ix_row_ord row)))))
-       w1))
+     (Prod.mk (ix_fail st (String.append "no row at ordinal " (String.ofInt (ix_row_ord row)))) w1))
     ((Prod.mk (some have) w1)
      (if (bool_not (ix_row_eq have row))
        (Prod.mk
          (ix_fail st
-           (append (utf8 "row differs at ordinal ")
-             (append (utf8 (String.ofInt (ix_row_ord row)))
-               (append (utf8 ": table ")
-                 (append (ix_show_row have) (append (utf8 ", export ") (ix_show_row row)))))))
+           (String.append "row differs at ordinal "
+             (String.append (String.ofInt (ix_row_ord row))
+               (String.append ": table "
+                 (String.append (ix_show_row have) (String.append ", export " (ix_show_row row)))))))
          w1)
        (ix_names_check st ns (ix_row_ord row) w1)))))
 (fn ix_row_eq ((a IxRow) (b IxRow)) Bool
@@ -790,9 +776,10 @@
             (bool_and (= off offb)
               (bool_and (= n nb)
                 (bool_and (= x xb) (bool_and (= y yb) (bool_and (= z zb) (= ax axb)))))))))))))
-(fn ix_show_row ((r IxRow)) (List Int)
+;; a row in a message: the first 63 bytes of its line, as a printer shows bytes
+(fn ix_show_row ((r IxRow)) String
   (match r
-    ((IxRow o k off n a b c ax) (List.take 63 (ix_render_row o k off n a b c ax)))))
+    ((IxRow o k off n a b c ax) (shown_bytes (List.take 63 (ix_render_row o k off n a b c ax))))))
 (fn ix_names_check ((st IxSt) (ns (List (Prod Int Name))) (o Int) (w World)) (Prod IxSt World)
   (measure (struct ns))
   (match ns
@@ -803,43 +790,40 @@
         (if (bool_not (= found o))
           (Prod.mk
             (ix_fail st
-              (utf8
-                (String.append (show_name nm)
-                  (String.append " is at ordinal "
-                    (String.append (String.ofInt found)
-                      (String.append ", the export says " (String.ofInt o)))))))
+              (String.append (show_name nm)
+                (String.append " is at ordinal "
+                  (String.append (String.ofInt found)
+                    (String.append ", the export says " (String.ofInt o))))))
             w1)
           (match (ix_decl_of (ixs_vindex st) (ixs_vhdr st) i w1)
             ((Prod.mk (some d) w2)
              (if (= d o) (ix_names_check (ixs_checked_one st) r o w2)
              (Prod.mk
                (ix_fail st
-                 (utf8
-                   (String.append (show_name nm)
-                     (String.append " declares ordinal "
-                       (String.append (String.ofInt d)
-                         (String.append " by its name id, the export says " (String.ofInt o)))))))
+                 (String.append (show_name nm)
+                   (String.append " declares ordinal "
+                     (String.append (String.ofInt d)
+                       (String.append " by its name id, the export says " (String.ofInt o))))))
                w2)))
             ((Prod.mk none w2)
-             (Prod.mk (ix_fail st (utf8 (String.append (show_name nm) " has no declaration row")))
-               w2)))))
+             (Prod.mk (ix_fail st (String.append (show_name nm) " has no declaration row")) w2)))))
        ((Prod.mk none w1)
-        (Prod.mk (ix_fail st (utf8 (String.append (show_name nm) " is not in the name table"))) w1))))))
+        (Prod.mk (ix_fail st (String.append (show_name nm) " is not in the name table")) w1))))))
 
 ;; the names a record declares, with their ids: an inductive block's types, constructors
 ;; and recursors; every other record its one name
-(fn ix_record_names ((st IxSt) (j Json) (kind (List Int))) (Option (List (Prod Int Name)))
-  (if (int_list_eq kind (utf8 "inductive"))
-    (match (jget j (utf8 "inductive"))
+(fn ix_record_names ((st IxSt) (j Json) (kind String)) (Option (List (Prod Int Name)))
+  (if (= kind "inductive")
+    (match (jget j "inductive")
       (none none)
       ((some o)
-       (match (ix_names_in st o (utf8 "types"))
+       (match (ix_names_in st o "types")
          (none none)
          ((some ts)
-          (match (ix_names_in st o (utf8 "ctors"))
+          (match (ix_names_in st o "ctors")
             (none none)
             ((some cs)
-             (match (ix_names_in st o (utf8 "recs"))
+             (match (ix_names_in st o "recs")
                (none none)
                ((some rs) (some (append ts (append cs rs)))))))))))
     (match (jget j kind)
@@ -848,7 +832,7 @@
        (match (ix_name_field st o)
          (none none)
          ((some p) (some (list p))))))))
-(fn ix_names_in ((st IxSt) (o Json) (key (List Int))) (Option (List (Prod Int Name)))
+(fn ix_names_in ((st IxSt) (o Json) (key String)) (Option (List (Prod Int Name)))
   (match (jget o key)
     (none (some nil))
     ((some v)
@@ -865,7 +849,7 @@
        (none none)
        ((some p) (ix_names_of st r (cons p acc)))))))
 (fn ix_name_field ((st IxSt) (o Json)) (Option (Prod Int Name))
-  (match (ix_int_field o (utf8 "name"))
+  (match (ix_int_field o "name")
     (none none)
     ((some i)
      (match (ix_name_at st i)
@@ -996,38 +980,43 @@
 
 ;; the index's bytes with its counts — records, names, declaration rows — or a message. The
 ;; oracle's path may be empty: every closure byte is then `-` and the header says 0
-(type IxOut (IxTables (List Int) Int Int Int) (IxBad (List Int)))
-(fn ix_build ((export String) (oracle (List Int)) (w World)) (Prod IxOut World)
+(type IxOut (IxTables (List Int) Int Int Int) (IxBad String))
+(fn ix_build ((export String) (oracle String) (w World)) (Prod IxOut World)
   (match (ix_oracle_read oracle w)
-    ((Prod.mk none w0) (Prod.mk (IxBad (append (utf8 "cannot read ") oracle)) w0))
+    ((Prod.mk none w0) (Prod.mk (IxBad (String.append "cannot read " oracle)) w0))
     ((Prod.mk (some (Prod.mk axioms om)) w0)
      (match (ix_scan export 0 nil (ix_st0 0 "" (IxHdr 0 0 0 0 0 0) om) 100000000 w0)
        ((Prod.mk st w1)
-        (match (ixs_bad st)
-          ((cons _ _) (Prod.mk (IxBad (ixs_bad st)) w1))
-          (nil
-            (let ((sorted (ix_sort (ixs_nrows st))))
-              (match (ix_dup sorted)
-                ((some k)
-                 (Prod.mk (IxBad (append (utf8 "two names render alike: ") (ix_trim (utf8 k)))) w1))
-                (none
-                  (let ((decls (+ (ixs_lin st) 1)))
-                    (Prod.mk
-                      (IxTables
-                        (append
-                          (utf8
-                            (ix_header (ixs_ord st) (ixs_size st) (ixs_meta st) (List.length sorted)
-                              decls
-                              axioms))
-                          (append (ix_cat (ixs_rows st) nil)
-                            (append (ix_cat (utf8_all (ix_cat_names sorted nil)) nil)
-                              (ix_cat
-                                (utf8_all (ix_decl_rows (ix_dsort (ixs_drows st)) 0 decls nil))
-                                nil))))
-                        (ixs_ord st)
-                        (List.length sorted)
-                        decls)
-                      w1))))))))))))
+        (if (= (ixs_bad st) "")
+          (let ((sorted (ix_sort (ixs_nrows st))))
+            (match (ix_dup sorted)
+              ((some k)
+               (Prod.mk (IxBad (String.append "two names render alike: " (ix_unpadded k))) w1))
+              (none
+                (let ((decls (+ (ixs_lin st) 1)))
+                  (Prod.mk
+                    (IxTables
+                      (append
+                        (utf8
+                          (ix_header (ixs_ord st) (ixs_size st) (ixs_meta st) (List.length sorted)
+                            decls
+                            axioms))
+                        (append (ix_cat (ixs_rows st) nil)
+                          (append (ix_cat (utf8_all (ix_cat_names sorted nil)) nil)
+                            (ix_cat (utf8_all (ix_decl_rows (ix_dsort (ixs_drows st)) 0 decls nil))
+                              nil))))
+                      (ixs_ord st)
+                      (List.length sorted)
+                      decls)
+                    w1)))))
+          (Prod.mk (IxBad (ixs_bad st)) w1)))))))
+;; a padded name without its padding: the text before its last spaces
+(fn ix_unpadded ((s String)) String (String.ofList (rev (ix_trim_chars (rev (String.toList s))))))
+(fn ix_trim_chars ((cs (List Char))) (List Char)
+  (measure (struct cs))
+  (match cs
+    ((cons c r) (if (= (Char.val c) 32) (ix_trim_chars r) cs))
+    (nil cs)))
 (fn ix_trim ((s (List Int))) (List Int) (rev (ix_trim_sp (rev s))))
 (fn ix_trim_sp ((s (List Int))) (List Int)
   (measure (struct s))
@@ -1043,73 +1032,68 @@
 ;; the header's, every record's row and names, the name table sorted without a duplicate; and
 ;; against the oracle, whose byte count is the header's (an empty path where the header says
 ;; 0): every theorem's closure byte
-(fn ix_verify ((export String) (index String) (oracle (List Int)) (w World))
-  (Prod (Option (List Int)) World)
+(fn ix_verify ((export String) (index String) (oracle String) (w World))
+  (Prod (Option String) World)
   (match (ix_read_header index w)
-    ((Prod.mk none w1) (Prod.mk (some (utf8 "the index has no header")) w1))
+    ((Prod.mk none w1) (Prod.mk (some "the index has no header") w1))
     ((Prod.mk (some h) w1)
      (match (ix_oracle_read oracle w1)
-       ((Prod.mk none w2) (Prod.mk (some (append (utf8 "cannot read ") oracle)) w2))
+       ((Prod.mk none w2) (Prod.mk (some (String.append "cannot read " oracle)) w2))
        ((Prod.mk (some (Prod.mk axioms om)) w2)
         (if (bool_not (= axioms (ix_hdr_axioms h)))
           (Prod.mk
             (some
-              (append (utf8 "the oracle is not ")
-                (utf8 (String.append (String.ofInt (ix_hdr_axioms h)) " bytes"))))
+              (String.append "the oracle is not "
+                (String.append (String.ofInt (ix_hdr_axioms h)) " bytes")))
             w2)
           (ix_verify_tables export index h om w2)))))))
 (fn ix_verify_tables
   ((export String) (index String) (h IxHdr) (om (IntMap (List (Prod (List Int) Int)))) (w1 World))
-  (Prod (Option (List Int)) World)
+  (Prod (Option String) World)
   (match (ix_verify_size export (ix_hdr_bytes h) w1)
     ((Prod.mk false w2)
      (Prod.mk
        (some
-         (append (utf8 "the export is not ")
-           (utf8 (String.append (String.ofInt (ix_hdr_bytes h)) " bytes"))))
+         (String.append "the export is not "
+           (String.append (String.ofInt (ix_hdr_bytes h)) " bytes")))
        w2))
     ((Prod.mk true w2)
      (match (ix_verify_size index (ix_total h) w2)
        ((Prod.mk false w3)
         (Prod.mk
           (some
-            (append (utf8 "the index is not ")
-              (utf8 (String.append (String.ofInt (ix_total h)) " bytes"))))
+            (String.append "the index is not " (String.append (String.ofInt (ix_total h)) " bytes")))
           w3))
        ((Prod.mk true w3)
         (match (ix_scan export 0 nil (ix_st0 1 index h om) 100000000 w3)
           ((Prod.mk st w4)
-           (match (ixs_bad st)
-             ((cons _ _) (Prod.mk (some (ixs_bad st)) w4))
-             (nil
-               (if (bool_not (= (ixs_ord st) (ix_hdr_records h)))
-                 (Prod.mk
-                   (some
-                     (append (utf8 "the export has ")
-                       (utf8
-                         (String.append (String.ofInt (ixs_ord st))
-                           (String.append " records, the table " (String.ofInt (ix_hdr_records h)))))))
-                   w4)
-               (if (bool_not (= (ixs_meta st) (ix_hdr_meta h)))
-                 (Prod.mk (some (utf8 "the meta line's length differs")) w4)
-               (if (bool_not (= (ixs_checked st) (ix_hdr_names h)))
-                 (Prod.mk
-                   (some
-                     (append (utf8 "the export declares ")
-                       (utf8
-                         (String.append (String.ofInt (ixs_checked st))
-                           (String.append " names, the table holds " (String.ofInt (ix_hdr_names h)))))))
-                   w4)
-               (if (bool_not (= (+ (ixs_lin st) 1) (ix_hdr_decls h)))
-                 (Prod.mk
-                   (some
-                     (append (utf8 "the export assigns ")
-                       (utf8
-                         (String.append (String.ofInt (+ (ixs_lin st) 1))
-                           (String.append " name ids, the declaration table has "
-                             (String.ofInt (ix_hdr_decls h)))))))
-                   w4)
-                 (ix_verify_sorted index h 0 nil w4))))))))))))))
+           (if (= (ixs_bad st) "")
+             (if (bool_not (= (ixs_ord st) (ix_hdr_records h)))
+               (Prod.mk
+                 (some
+                   (String.append "the export has "
+                     (String.append (String.ofInt (ixs_ord st))
+                       (String.append " records, the table " (String.ofInt (ix_hdr_records h))))))
+                 w4)
+             (if (bool_not (= (ixs_meta st) (ix_hdr_meta h)))
+               (Prod.mk (some "the meta line's length differs") w4)
+             (if (bool_not (= (ixs_checked st) (ix_hdr_names h)))
+               (Prod.mk
+                 (some
+                   (String.append "the export declares "
+                     (String.append (String.ofInt (ixs_checked st))
+                       (String.append " names, the table holds " (String.ofInt (ix_hdr_names h))))))
+                 w4)
+             (if (bool_not (= (+ (ixs_lin st) 1) (ix_hdr_decls h)))
+               (Prod.mk
+                 (some
+                   (String.append "the export assigns "
+                     (String.append (String.ofInt (+ (ixs_lin st) 1))
+                       (String.append " name ids, the declaration table has "
+                         (String.ofInt (ix_hdr_decls h))))))
+                 w4)
+               (ix_verify_sorted index h 0 nil w4)))))
+             (Prod.mk (some (ixs_bad st)) w4)))))))))
 ;; the file is exactly `bytes` long: a byte at bytes - 1, none at bytes
 (fn ix_verify_size ((path String) (bytes Int) (w World)) (Prod Bool World)
   (match (read_range_at path bytes 1 w)
@@ -1119,16 +1103,14 @@
        ((Prod.mk _ w2) (Prod.mk false w2))))
     ((Prod.mk _ w1) (Prod.mk false w1))))
 (fn ix_verify_sorted ((index String) (h IxHdr) (k Int) (prev (List Int)) (w World))
-  (Prod (Option (List Int)) World)
+  (Prod (Option String) World)
   (measure (Int.natAbs (- (ix_hdr_names h) k)))
   (if (<= (ix_hdr_names h) k) (Prod.mk none w)
   (match (ix_read_nrow index h k w)
-    ((Prod.mk none w1) (Prod.mk (some (append (utf8 "no name row ") (utf8 (String.ofInt k)))) w1))
+    ((Prod.mk none w1) (Prod.mk (some (String.append "no name row " (String.ofInt k))) w1))
     ((Prod.mk (some row) w1)
      (let ((key (List.take (ix_name_w) row)))
        (if (bool_and (< 0 k) (bool_not (int_list_lt prev key)))
-         (Prod.mk
-           (some (append (utf8 "the name table is not sorted at row ") (utf8 (String.ofInt k))))
-           w1)
+         (Prod.mk (some (String.append "the name table is not sorted at row " (String.ofInt k))) w1)
          (ix_verify_sorted index h (+ k 1) key w1)))))))
 (fulfills ix_verify_sorted.dec_1 (by (intro p h row w1 hm hb) (apply natAbs_lt (arith) (arith))))

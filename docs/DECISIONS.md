@@ -2553,8 +2553,8 @@ entries are explained under "Measured" at the end.
 - The reader keeps no handle across a file's tactic steps: five links saved are ~6.5 ms of a
   1.7 s run, against a handle stale after every definition.
 
-- ★ `Symbol` is an ordinary type, `(type Symbol (MkSym Text))` in `kernel/sym.shard` —
-  its text, the library's (`v3/std/string`) —, with ordinary operations (`sym`, `sym_eq`, `chars_of_sym`,
+- ★ `Symbol` is an ordinary type, `(type Symbol (MkSym String))` in `kernel/sym.shard` —
+  its text, the library's (`v3/std/string`) —, with ordinary operations (`sym`, `sym_str`, `sym_eq`,
   `sym_append`, `sym_of_chars?`), and no reader or engine knows it (`LAW.md` rule 26); not a built-in stored
   as an interned id, which it was: it had no type in the logic, and nine tenths of the
   toolchain's functions were out of the checker's reach for it. Not the interned id kept
@@ -2572,8 +2572,8 @@ entries are explained under "Measured" at the end.
   UTF-8 (`String.fromUTF8?`), which answers none where there is none. The symbol file
   imports the text module's view and nothing of Lean's; that the module's functions are
   Lean's is proven in a file no program reads (`v3/std/tie/string.shard`). Two symbols are
-  compared by the module's comparison (`String.beq`); `chars_of_sym` is a copy of the bytes
-  as integers, and its calls are what the rest of the port removes. Not a `Name` literal in place of symbols —
+  compared by the module's comparison (`String.beq`), and a symbol's text is taken apart by
+  the module's functions alone. Not a `Name` literal in place of symbols —
   K's `Name` is built of them.
 - A symbol is made of other symbols' texts, or of bytes from outside by a function that
   answers none (`kernel/sym.shard`: `sym_append`, `sym_nat`, `sym_int`, `sym_of_chars?`;
@@ -2718,10 +2718,9 @@ entries are explained under "Measured" at the end.
   order of two texts (`name.shard` `name_lt` on `text_lt`: `String.compare`, which the
   view states over a text's bytes — the order the byte lists had; K runs it, and
   `LAW.md` §4 names it). The generator of the reference rows (`k/refgen.shard`) prints
-  texts, its escape of a symbol's bytes still a walk of bytes. STILL BYTES in K's files:
-  the JSON reader and every key and kind the import compares with what it read (`(jget j
-  (utf8 "str"))`), raw input — a JSON string as a text, refused where it is none, is a
-  step of its own —; a term's string literal (`LitStr`); the import's input. The call
+  texts, a symbol's among them escaped over its characters. STILL BYTES in K's files: the
+  tree the JSON reader makes, whose strings the accessors give as texts (below); a term's
+  string literal (`LitStr`); the import's input. The call
   sites were found as before, by following values: a printed text that enters a message
   which is still bytes is copied there (`(utf8 (show_expr e))`), and some eighty declared
   places of the facilities became text because only texts now reach them — a refusal's
@@ -2764,13 +2763,60 @@ entries are explained under "Measured" at the end.
   and answers (a tactic library's goal is the text `goal_sx` gives, copied where the run
   takes its arguments), a sidecar's text read (`sidecar_read`), the content of a file
   written (the facts' table and the list of sources are texts, copied where the file is
-  written). STILL BYTES, and to go: the C text's mangled names with the map of them
-  (`cgen.shard`), 25 places that take a symbol's text apart as a copy of its bytes
-  (`chars_of_sym`), and in the compile step's two drivers the display of a term cut to a
-  length (`claim_build.shard` `cb_take`) and two tests of a record's line, each on a copy
-  — those files were edited where a call they make changed its type and no further
-  (`LAW.md` §6, 68). The places were found as before, by following values; every one is
-  checked by the load that type-checks the toolchain's sources. The agent's choices,
+  written). In the compile step's two drivers the display of a term is still cut to a
+  length on a copy (`claim_build.shard` `cb_take`), and two tests of a record's line are
+  made on one — those files were edited where a call they make changed its type and no
+  further (`LAW.md` §6, 68). The places were found as before, by following values; every
+  one is checked by the load that type-checks the toolchain's sources. The agent's
+  choices, reported with the build.
+- A symbol's text is cut by the library; the C text and a string of the export read are
+  text. The owner's word: "2: finish the text port -- proceed" (`LAW.md` §6, 68). NO
+  FUNCTION TAKES A SYMBOL'S TEXT APART AS BYTES: a name the toolchain makes is a prefix and
+  a number (`elab.shard` `numbered`: `String.dropPrefix?`, then `String.toNat?`, a digit
+  or more and nothing else — the same names as before; an unnamed hole by the same
+  function), a matcher's by `String.startsWith`, a hidden hypothesis by `String.endsWith`,
+  a binder's name of digits alone or with a space by `String.toNat?` and
+  `String.contains`, an `@` and a library's root by `String.dropPrefix?` and
+  `String.startsWith`, a record's first words by `String.splitOn`. The copy of a symbol's
+  bytes as integers (`chars_of_sym`) is gone; where a symbol's BYTES are what is wanted —
+  the fingerprint of a form (`sidecar.shard`, by `hash_text` over the text's own bytes: no
+  copy, the same number), the numbers a derived `render` writes into source, a comparison
+  with words cut from a pin's expectation — the site says so (`(utf8 (sym_str x))`).
+  THE C TEXT IS TEXT (`meta/cgen.shard`, `meta/emit.shard`, `ast/prog.shard` `Emitted`):
+  a fragment, a name, a file's content and the map of the names are `String`, copied to
+  bytes where a file is written (`tools/load.shard`). A name is mangled over its
+  characters — a letter or a digit of ASCII as it stands, `_` doubled, any other character
+  each byte of its UTF-8 as `_xHH` —, which gives the bytes the walk over bytes gave; a
+  name inside a C string by three `String.replace`. Held by the C text of the toolchain's
+  own programs, the same byte for byte before and after. A STRING OF THE EXPORT IS READ AS
+  A TEXT (`kernel/json.shard`, `kernel/k/import.shard`, `meta/initload.shard`,
+  `meta/index.shard`): a key is asked for as a text (`(jget j "name")`), a record's kind
+  and each word the import tells apart are texts compared by the text module's decision,
+  and a name's component is the text `jstr` gives. THE TREE the JSON reader makes still
+  holds a string as its bytes, as a source tree holds a string token, and the accessors
+  are the boundary that refuses (`jstr`, `jkind_of_record`: `text_of_utf8?`); `jstr_bytes`
+  gives the bytes as they stand for the two strings K does not take as text, a number
+  literal's digits and a string literal's bytes. Turned down for now: `(JStr String)` in
+  the tree with the refusal in the parser — it edits the parser's functions and four of
+  the proofs that follow their shape (a parsed value leaves less input; the answer does
+  not turn on the fuel), and the byte types will restate that parser's input and every
+  one of those proofs: done then, once. What an export gives whose strings are UTF-8 once
+  their escapes are decoded is unchanged.
+  Of bytes that are none: a record whose kind is none is malformed as `kind`, where its
+  message showed the bytes; the word of a binder, a hint or a safety that is none reads
+  as the default, as an unknown word did; a string of the header that is none reads as
+  missing. A MESSAGE OF THE INDEX's build and check is a text (`index.shard` `ix_fail`,
+  `IxBad`), a row shown in one by the printer's rule, a padded name without its padding
+  over its characters; the oracle's path is a text. AN ARGUMENT OF A RUN THAT DID NOT
+  READ is shown in its refusal as a printer shows bytes (`ev.shard`, `RunArg`'s text a
+  `String`): one that is no UTF-8 as escapes, where it was written raw. STILL BYTES, each
+  until the byte types (`LAW.md` §6, 68): raw input as it is scanned — a source file, the
+  export and the tree its reader makes, the Init index's rows and what is compared with
+  them (a name padded to a row's width, the names the index holds under a prefix), a kept
+  check's and a proved file's record as its lines are read and written, a sidecar's text
+  —; what goes to and comes from the host, a run's arguments and the trace of a run,
+  whose lines escape raw bytes a byte at a time; a string token and a literal of Lean's
+  `String`; and the compile step's drivers' message code (above). The agent's choices,
   reported with the build.
 - A symbol is written as an ordinary call, `(sym "x")`; not `(quote x)` kept as syntax — a
   form of the readers for one type is what rule 26 removes, and a call needs nothing of them.

@@ -12,6 +12,7 @@
 (use Init.List cons nil)
 (use Init.Option none some)
 (use kernel.util)
+(use std.string)
 
 (type Json
   (JNull)
@@ -961,10 +962,14 @@
     (exact e)))
 
 ;; ---- accessors --------------------------------------------------------------
+;; The tree holds a string as the parser left it, its bytes (escapes decoded). An accessor that
+;; gives one as a text refuses bytes that are no UTF-8 (util.shard `text_of_utf8?`): `jstr`, and
+;; `jkind_of_record` for a record's kind. A key is asked for as a text and compared with each
+;; field's bytes.
 
-(fn jget ((j Json) (key (List Int))) (Option Json)
+(fn jget ((j Json) (key String)) (Option Json)
   (match j
-    ((JObj fields) (jget_fields fields key))
+    ((JObj fields) (jget_fields fields (utf8 key)))
     (_ none)))
 (fn jget_fields ((fs (List (Prod (List Int) Json))) (key (List Int))) (Option Json)
   (measure (struct fs))
@@ -990,7 +995,13 @@
     (nil (some acc))
     ((cons c r) (if (is_digit c) (parse_nat r (+ (* acc 10) (- c 48))) none))))
 
-(fn jstr ((j Json)) (Option (List Int))
+(fn jstr ((j Json)) (Option String)
+  (match j
+    ((JStr s) (text_of_utf8? s))
+    (_ none)))
+;; a string's bytes as they stand: for a string of the export that is no text to its reader —
+;; a number literal's digits, a string literal's bytes
+(fn jstr_bytes ((j Json)) (Option (List Int))
   (match j
     ((JStr s) (some s))
     (_ none)))
@@ -1003,10 +1014,13 @@
     ((JArr xs) (some xs))
     (_ none)))
 
-;; the record kind of an export line: the key that is not "in"/"il"/"ie"
-(fn jkind_of_record ((j Json)) (Option (List Int))
+;; the record kind of an export line: the key that is not "in"/"il"/"ie", a text
+(fn jkind_of_record ((j Json)) (Option String)
   (match j
-    ((JObj fs) (jkind_go fs))
+    ((JObj fs)
+     (match (jkind_go fs)
+       ((some k) (text_of_utf8? k))
+       (none none)))
     (_ none)))
 (fn jkind_go ((fs (List (Prod (List Int) Json)))) (Option (List Int))
   (measure (struct fs))

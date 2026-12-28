@@ -36,7 +36,7 @@
 ;;; A function is therefore an external name of the program, which the mangling keeps apart.
 
 (import "lower.shard")
-(use Init Bool Int List Option Prod)
+(use Init Bool Int List Nat Option Prod)
 (use Init.Bool false true)
 (use Init.List cons nil)
 (use Init.Option none some)
@@ -59,51 +59,56 @@
 (use std.string)
 
 ;; ---- the output: a tree of fragments, flattened once per file --------------------------------
-(type CgDoc (CgS (List Int)) (CgCat CgDoc CgDoc))
+(type CgDoc (CgS String) (CgCat CgDoc CgDoc))
 (fn cg_cat3 ((a CgDoc) (b CgDoc) (c CgDoc)) CgDoc (CgCat a (CgCat b c)))
 (fn cg_cat4 ((a CgDoc) (b CgDoc) (c CgDoc) (d CgDoc)) CgDoc (CgCat a (CgCat b (CgCat c d))))
-(fn cg_flat ((d CgDoc) (tail (List Int))) (List Int)
+(fn cg_flat ((d CgDoc) (tail String)) String
   (measure (struct d))
   (match d
-    ((CgS s) (append s tail))
+    ((CgS s) (String.append s tail))
     ((CgCat a b) (cg_flat a (cg_flat b tail)))))
-(fn cg_num ((n Int)) CgDoc (CgS (utf8 (String.ofInt n))))
+(fn cg_num ((n Int)) CgDoc (CgS (String.ofInt n)))
 (fn cg_ind ((n Int)) CgDoc
   (measure (Int.natAbs n))
-  (if (< n 1) (CgS nil) (CgCat (CgS (utf8 "  ")) (cg_ind (- n 1)))))
+  (if (< n 1) (CgS "") (CgCat (CgS "  ") (cg_ind (- n 1)))))
 (fulfills cg_ind.dec_1 (by (intro n h) (apply natAbs_pred (arith))))
 
 ;; ---- names ---------------------------------------------------------------------------------
-(fn cg_hex ((n Int)) Int (if (< n 10) (+ 48 n) (+ 87 n)))
+;; a name as a C name: a letter or a digit of ASCII as it stands, `_` doubled, any other
+;; character each byte of its UTF-8 as `_xHH`; a dot between two components `_x2e`, a numeric
+;; component `_jN`
 (fn cg_alnum ((c Int)) Bool
   (bool_or (bool_and (<= 48 c) (<= c 57))
     (bool_or (bool_and (<= 97 c) (<= c 122)) (bool_and (<= 65 c) (<= c 90)))))
-(fn cg_mangle ((cs (List Int))) (List Int)
+(fn cg_mangle ((cs (List Char))) String
   (measure (struct cs))
   (match cs
-    (nil nil)
-    ((cons c r)
-     (if (cg_alnum c) (cons c (cg_mangle r))
-     (if (= c 95) (cons 95 (cons 95 (cg_mangle r)))
-     (cons 95 (cons 120 (cons (cg_hex (/ c 16)) (cons (cg_hex (mod c 16)) (cg_mangle r))))))))))
-(fn cg_name ((n Name)) (List Int)
+    (nil "")
+    ((cons c r) (String.append (cg_mangle_char c (Int.ofNat (Char.val c))) (cg_mangle r)))))
+(fn cg_mangle_char ((c Char) (n Int)) String
+  (if (cg_alnum n) (String.singleton c)
+  (if (= n 95) "__"
+  (cg_mangle_bytes (String.toUTF8 (String.singleton c))))))
+(fn cg_mangle_bytes ((bs (List Nat))) String
+  (measure (struct bs))
+  (match bs
+    (nil "")
+    ((cons b r)
+     (String.append "_x"
+       (String.append (hex_digit_text (/ (Int.ofNat b) 16))
+         (String.append (hex_digit_text (mod (Int.ofNat b) 16)) (cg_mangle_bytes r)))))))
+(fn cg_name ((n Name)) String
   (measure (struct n))
   (match n
-    (Anon nil)
-    ((Str Anon s) (cg_mangle (chars_of_sym s)))
-    ((Str p s) (append (cg_name p) (append (utf8 "_x2e") (cg_mangle (chars_of_sym s)))))
-    ((Num p k) (append (cg_name p) (utf8 (String.append "_j" (String.ofInt k)))))))
-(fn cg_fname ((n Name)) (List Int) (append (utf8 "s_") (cg_name n)))
+    (Anon "")
+    ((Str Anon s) (cg_mangle (String.toList (sym_str s))))
+    ((Str p s)
+     (String.append (cg_name p) (String.append "_x2e" (cg_mangle (String.toList (sym_str s))))))
+    ((Num p k) (String.append (cg_name p) (String.append "_j" (String.ofInt k))))))
+(fn cg_fname ((n Name)) String (String.append "s_" (cg_name n)))
 ;; a name inside a C string literal
-(fn cg_cstr ((cs (List Int))) (List Int)
-  (measure (struct cs))
-  (match cs
-    (nil nil)
-    ((cons c r)
-     (if (= c 34) (cons 92 (cons 34 (cg_cstr r)))
-     (if (= c 92) (cons 92 (cons 92 (cg_cstr r)))
-     (if (= c 10) (cons 92 (cons 110 (cg_cstr r)))
-     (cons c (cg_cstr r))))))))
+(fn cg_cstr ((s String)) String
+  (String.replace (String.replace (String.replace s "\\" "\\\\") "\"" "\\\"") "\n" "\\n"))
 
 ;; ---- the constructors' tags: identity → (tag, fields) ---------------------------------------
 (fn cg_tag_add ((t (IntMap (List (Prod Name (Prod Int Int))))) (c Name) (tag Int) (arity Int))
@@ -330,8 +335,7 @@
     (none (let ((role (lw_role c))) (if (< 0 role) (some (cg_role_tag role)) none)))))
 ;; rt_no_match("NAME")
 (fn cg_trap ((cx CgCx)) CgDoc
-  (cg_cat3 (CgS (utf8 "rt_no_match(\"")) (CgS (cg_cstr (utf8 (show_name (cg_cx_self cx)))))
-    (CgS (utf8 "\")"))))
+  (cg_cat3 (CgS "rt_no_match(\"") (CgS (cg_cstr (show_name (cg_cx_self cx)))) (CgS "\")")))
 
 ;; ---- the runtime's operations -----------------------------------------------------------------
 ;; the eighteen bare-named primitives by their code (prog.shard's table) and the eight under
@@ -388,15 +392,15 @@
 ;; into a cell
 (fn cg_small ((n Int)) Bool (bool_and (<= -4611686018427387904 n) (<= n 4611686018427387903)))
 (fn cg_int ((n Int)) CgDoc
-  (if (cg_small n) (cg_cat3 (CgS (utf8 "rt_tag_int(")) (cg_num n) (CgS (utf8 "LL)")))
-  (cg_cat3 (CgS (utf8 "rt_big_dec(\"")) (cg_num n) (CgS (utf8 "\")")))))
+  (if (cg_small n) (cg_cat3 (CgS "rt_tag_int(") (cg_num n) (CgS "LL)"))
+  (cg_cat3 (CgS "rt_big_dec(\"") (cg_num n) (CgS "\")"))))
 ;; an atom whose C allocates: a numeral outside the small integers
 (fn cg_allocates ((t ETerm)) Bool
   (match t
     ((ELit (LNat n)) (bool_not (cg_small n)))
     ((ELit (LInt n)) (bool_not (cg_small n)))
     (_ false)))
-(fn cg_atom ((t ETerm) (env (List (List Int))) (cx CgCx)) CgR
+(fn cg_atom ((t ETerm) (env (List String)) (cx CgCx)) CgR
   (match t
     ((EBVar i)
      (match (List.get?Internal env i)
@@ -405,7 +409,7 @@
     ((ELit (LNat n)) (CgOk (cg_int n)))
     ((ELit (LInt n)) (CgOk (cg_int n)))
     (_ (CgErr "an operand that is not an atom (not the restricted form)"))))
-(fn cg_atoms ((ts (List ETerm)) (env (List (List Int))) (cx CgCx)) CgRs
+(fn cg_atoms ((ts (List ETerm)) (env (List String)) (cx CgCx)) CgRs
   (measure (List.length ts))
   (match ts
     (nil (CgsOk nil))
@@ -420,17 +424,17 @@
 (fn cg_commas ((ds (List CgDoc))) CgDoc
   (measure (struct ds))
   (match ds
-    (nil (CgS nil))
+    (nil (CgS ""))
     ((cons d nil) d)
-    ((cons d r) (cg_cat3 d (CgS (utf8 ", ")) (cg_commas r)))))
+    ((cons d r) (cg_cat3 d (CgS ", ") (cg_commas r)))))
 ;; NAME(a, b, …)
-(fn cg_apply ((f (List Int)) (ds (List CgDoc))) CgDoc
-  (cg_cat4 (CgS f) (CgS (utf8 "(")) (cg_commas ds) (CgS (utf8 ")"))))
+(fn cg_apply ((f String) (ds (List CgDoc))) CgDoc
+  (cg_cat4 (CgS f) (CgS "(") (cg_commas ds) (CgS ")")))
 ;; an allocation, as a statement expression; the four cells the runtime keeps by name. The
 ;; runtime's collector reads a cell that outlived a collection once, so every field is stored
 ;; before the next allocation (rt.h): an operand that allocates is bound before the cell is made
 ;; (cg_binds) and stored by that name
-(fn cg_ctor ((c Name) (as (List ETerm)) (env (List (List Int))) (cx CgCx)) CgR
+(fn cg_ctor ((c Name) (as (List ETerm)) (env (List String)) (cx CgCx)) CgR
   (match (cg_tag_of cx c)
     (none (CgErr (String.append "an unknown constructor: " (show_name c))))
     ((some tag)
@@ -438,51 +442,49 @@
        (nil
          (let ((role (lw_role c)))
            (CgOk
-             (if (= role 1) (CgS (utf8 "rt_true_"))
-             (if (= role 2) (CgS (utf8 "rt_false_"))
-             (if (= role 3) (CgS (utf8 "rt_nil_"))
-             (if (= role 5) (CgS (utf8 "rt_none_"))
-             (cg_cat3 (CgS (utf8 "rt_alloc(")) (cg_num tag) (CgS (utf8 ", 0)"))))))))))
+             (if (= role 1) (CgS "rt_true_")
+             (if (= role 2) (CgS "rt_false_")
+             (if (= role 3) (CgS "rt_nil_")
+             (if (= role 5) (CgS "rt_none_")
+             (cg_cat3 (CgS "rt_alloc(") (cg_num tag) (CgS ", 0)")))))))))
        (_
          (match (cg_atoms as env cx)
            ((CgsErr m) (CgErr m))
            ((CgsOk ds)
             (CgOk
-              (cg_cat4
-                (cg_cat3 (CgS (utf8 "({ ")) (cg_binds as ds 0) (CgS (utf8 "value_t c_ = rt_alloc(")))
-                (cg_cat4 (cg_num tag) (CgS (utf8 ", ")) (cg_num (List.length ds)) (CgS (utf8 "); ")))
+              (cg_cat4 (cg_cat3 (CgS "({ ") (cg_binds as ds 0) (CgS "value_t c_ = rt_alloc("))
+                (cg_cat4 (cg_num tag) (CgS ", ") (cg_num (List.length ds)) (CgS "); "))
                 (cg_stores as ds 0)
-                (CgS (utf8 " c_; })")))))))))))
+                (CgS " c_; })"))))))))))
 ;; the name the operand at place i of a constructor is bound to, where it is bound
-(fn cg_bound ((i Int)) CgDoc (cg_cat3 (CgS (utf8 "b")) (cg_num i) (CgS (utf8 "_"))))
+(fn cg_bound ((i Int)) CgDoc (cg_cat3 (CgS "b") (cg_num i) (CgS "_")))
 ;; the bindings before a constructor's cell: each operand that allocates, its C in ds
 (fn cg_binds ((as (List ETerm)) (ds (List CgDoc)) (i Int)) CgDoc
   (measure (struct as))
   (match as
-    (nil (CgS nil))
+    (nil (CgS ""))
     ((cons a ar)
      (match ds
-       (nil (CgS nil))
+       (nil (CgS ""))
        ((cons d r)
         (if (cg_allocates a)
-          (cg_cat4 (cg_cat3 (CgS (utf8 "value_t ")) (cg_bound i) (CgS (utf8 " = "))) d
-            (CgS (utf8 "; "))
+          (cg_cat4 (cg_cat3 (CgS "value_t ") (cg_bound i) (CgS " = ")) d (CgS "; ")
             (cg_binds ar r (+ i 1)))
           (cg_binds ar r (+ i 1))))))))
 ;; the stores of a constructor's fields: an operand's C, or the name it was bound to
 (fn cg_stores ((as (List ETerm)) (ds (List CgDoc)) (i Int)) CgDoc
   (measure (struct as))
   (match as
-    (nil (CgS nil))
+    (nil (CgS ""))
     ((cons a ar)
      (match ds
-       (nil (CgS nil))
+       (nil (CgS ""))
        ((cons d r)
-        (cg_cat4 (cg_cat3 (CgS (utf8 "rt_cellof(c_)->fields[")) (cg_num i) (CgS (utf8 "] = ")))
+        (cg_cat4 (cg_cat3 (CgS "rt_cellof(c_)->fields[") (cg_num i) (CgS "] = "))
           (if (cg_allocates a) (cg_bound i) d)
-          (CgS (utf8 "; "))
+          (CgS "; ")
           (cg_stores ar r (+ i 1))))))))
-(fn cg_rhs ((t ETerm) (env (List (List Int))) (cx CgCx)) CgR
+(fn cg_rhs ((t ETerm) (env (List String)) (cx CgCx)) CgR
   (match t
     ((ECtor c as) (cg_ctor c as env cx))
     ((ECall f as)
@@ -502,7 +504,7 @@
           ((some rt)
            (match (cg_atoms as env cx)
              ((CgsErr m) (CgErr m))
-             ((CgsOk ds) (CgOk (cg_apply (utf8 rt) ds)))))))))
+             ((CgsOk ds) (CgOk (cg_apply rt ds)))))))))
     ((EExt x as)
      (match (cg_ext_rt x)
        (none
@@ -511,45 +513,42 @@
        ((some rt)
         (match (cg_atoms as env cx)
           ((CgsErr m) (CgErr m))
-          ((CgsOk ds) (CgOk (cg_apply (utf8 rt) ds)))))))
+          ((CgsOk ds) (CgOk (cg_apply rt ds)))))))
     (EAbsurd (CgOk (cg_trap cx)))
     ((ELam _ _ _) (CgErr "internal: a lambda in a program — the classifier lifts each one"))
     (_ (cg_atom t env cx))))
 
 ;; ---- statements: every body ends in a return, a goto or a trap --------------------------------
 ;; a let's C name: the depth, unique in its scope
-(fn cg_lname ((env (List (List Int)))) (List Int)
-  (utf8 (String.append "v_" (String.ofNat (List.length env)))))
-(fn cg_return ((t ETerm) (env (List (List Int))) (cx CgCx) (ind Int)) CgR
+(fn cg_lname ((env (List String))) String (String.append "v_" (String.ofNat (List.length env))))
+(fn cg_return ((t ETerm) (env (List String)) (cx CgCx) (ind Int)) CgR
   (match (cg_rhs t env cx)
     ((CgErr m) (CgErr m))
-    ((CgOk d) (CgOk (cg_cat4 (cg_ind ind) (CgS (utf8 "return ")) d (CgS (utf8 ";\n")))))))
+    ((CgOk d) (CgOk (cg_cat4 (cg_ind ind) (CgS "return ") d (CgS ";\n"))))))
 ;; a self tail call: the operands to shadows, the shadows to the parameters, goto
-(fn cg_selftail ((as (List ETerm)) (env (List (List Int))) (cx CgCx) (ind Int)) CgR
+(fn cg_selftail ((as (List ETerm)) (env (List String)) (cx CgCx) (ind Int)) CgR
   (match (cg_atoms as env cx)
     ((CgsErr m) (CgErr m))
     ((CgsOk ds)
      (CgOk
-       (cg_cat4 (CgCat (cg_ind ind) (CgS (utf8 "{ "))) (cg_shadow ds 0) (cg_rebind ds 0)
-         (CgS (utf8 "goto start_; }\n")))))))
+       (cg_cat4 (CgCat (cg_ind ind) (CgS "{ ")) (cg_shadow ds 0) (cg_rebind ds 0)
+         (CgS "goto start_; }\n"))))))
 (fn cg_shadow ((ds (List CgDoc)) (i Int)) CgDoc
   (measure (List.length ds))
   (match ds
-    (nil (CgS nil))
+    (nil (CgS ""))
     ((cons d r)
-     (cg_cat4 (cg_cat3 (CgS (utf8 "value_t n_")) (cg_num i) (CgS (utf8 " = "))) d (CgS (utf8 "; "))
-       (cg_shadow r (+ i 1))))))
+     (cg_cat4 (cg_cat3 (CgS "value_t n_") (cg_num i) (CgS " = ")) d (CgS "; ") (cg_shadow r (+ i 1))))))
 (fulfills cg_shadow.dec_1 (by (intro p d r h) (rw h) (rw List.length_cons) (arith)))
 (fn cg_rebind ((ds (List CgDoc)) (i Int)) CgDoc
   (measure (List.length ds))
   (match ds
-    (nil (CgS nil))
+    (nil (CgS ""))
     ((cons _ r)
-     (cg_cat4 (cg_cat3 (CgS (utf8 "p_")) (cg_num i) (CgS (utf8 " = n_"))) (cg_num i)
-       (CgS (utf8 "; "))
+     (cg_cat4 (cg_cat3 (CgS "p_") (cg_num i) (CgS " = n_")) (cg_num i) (CgS "; ")
        (cg_rebind r (+ i 1))))))
 (fulfills cg_rebind.dec_1 (by (intro p w r h) (rw h) (rw List.length_cons) (arith)))
-(fn cg_tail ((t ETerm) (env (List (List Int))) (cx CgCx) (ind Int)) CgR
+(fn cg_tail ((t ETerm) (env (List String)) (cx CgCx) (ind Int)) CgR
   (measure (* 2 (ETerm.size t)))
   (match t
     ((ELet (cons r nil) body)
@@ -560,10 +559,8 @@
           ((CgErr m) (CgErr m))
           ((CgOk bd)
            (CgOk
-             (cg_cat4
-               (cg_cat4 (cg_ind ind) (CgS (utf8 "value_t ")) (CgS (cg_lname env)) (CgS (utf8 " = ")))
-               rd
-               (CgS (utf8 ";\n"))
+             (cg_cat4 (cg_cat4 (cg_ind ind) (CgS "value_t ") (CgS (cg_lname env)) (CgS " = ")) rd
+               (CgS ";\n")
                bd)))))))
     ((ELet _ _) (CgErr "a let of several bindings (not the restricted form)"))
     ((EIf c a b)
@@ -577,11 +574,9 @@
              ((CgErr m) (CgErr m))
              ((CgOk bd)
               (CgOk
-                (cg_cat4
-                  (cg_cat4 (cg_ind ind) (CgS (utf8 "if (rt_truthy(")) cd (CgS (utf8 ")) {\n")))
-                  ad
-                  (cg_cat3 (cg_ind ind) (CgS (utf8 "} else {\n")) bd)
-                  (CgCat (cg_ind ind) (CgS (utf8 "}\n"))))))))))))
+                (cg_cat4 (cg_cat4 (cg_ind ind) (CgS "if (rt_truthy(") cd (CgS ")) {\n")) ad
+                  (cg_cat3 (cg_ind ind) (CgS "} else {\n") bd)
+                  (CgCat (cg_ind ind) (CgS "}\n")))))))))))
     ((EMatch s arms) (cg_match s arms env cx ind))
     ((ECall f as)
      (if (bool_and (name_eq f (cg_cx_self cx)) (= (cg_cx_arity cx) (List.length as)))
@@ -606,7 +601,7 @@
     ((cons (EArm PVar _) _) true)
     ((cons _ r) (cg_has_var r))))
 (fulfills cg_has_var.dec_1 (by (intro arms w r h) (rw h) (rw List.length_cons) (arith)))
-(fn cg_match ((s ETerm) (arms (List EArm)) (env (List (List Int))) (cx CgCx) (ind Int)) CgR
+(fn cg_match ((s ETerm) (arms (List EArm)) (env (List String)) (cx CgCx) (ind Int)) CgR
   (measure (+ (* 2 (List_EArm.size arms)) 1))
   (match (cg_atom s env cx)
     ((CgErr m) (CgErr m))
@@ -616,37 +611,34 @@
          ((CgErr m) (CgErr m))
          ((CgOk ad)
           (CgOk
-            (cg_cat4 (cg_cat4 (cg_ind ind) (CgS (utf8 "{ value_t ")) (CgS sn) (CgS (utf8 " = ")))
-              (cg_cat3 sd (CgS (utf8 ";\n")) (cg_open sn ind k))
+            (cg_cat4 (cg_cat4 (cg_ind ind) (CgS "{ value_t ") (CgS sn) (CgS " = "))
+              (cg_cat3 sd (CgS ";\n") (cg_open sn ind k))
               ad
               (cg_close cx ind k (cg_has_var arms))))))))))
-(fn cg_open ((sn (List Int)) (ind Int) (k Int)) CgDoc
+(fn cg_open ((sn String) (ind Int) (k Int)) CgDoc
   (if (= k 1)
-    (cg_cat4 (cg_ind ind) (CgS (utf8 "switch (rt_tag(")) (CgS sn) (CgS (utf8 ")) {\n")))
+    (cg_cat4 (cg_ind ind) (CgS "switch (rt_tag(") (CgS sn) (CgS ")) {\n"))
     ;; an integer outside the small ones takes the default through a value no case label has
     (if (= k 2)
       (cg_cat4 (cg_ind ind)
-        (cg_cat3 (CgS (utf8 "switch (rt_is_int(")) (CgS sn) (CgS (utf8 ") ? (int64_t)rt_untag(")))
+        (cg_cat3 (CgS "switch (rt_is_int(") (CgS sn) (CgS ") ? (int64_t)rt_untag("))
         (CgS sn)
-        (CgS (utf8 ") : (-9223372036854775807LL - 1)) {\n")))
-      (CgS nil))))
+        (CgS ") : (-9223372036854775807LL - 1)) {\n"))
+      (CgS ""))))
 ;; where no arm is a variable, what no arm matches is the trap
 (fn cg_close ((cx CgCx) (ind Int) (k Int) (hasdef Bool)) CgDoc
   (if (bool_or (= k 1) (= k 2))
-    (if hasdef (CgCat (cg_ind ind) (CgS (utf8 "} }\n")))
-    (cg_cat4 (cg_ind (+ ind 1))
-      (cg_cat3 (CgS (utf8 "default: return ")) (cg_trap cx) (CgS (utf8 ";\n")))
+    (if hasdef (CgCat (cg_ind ind) (CgS "} }\n"))
+    (cg_cat4 (cg_ind (+ ind 1)) (cg_cat3 (CgS "default: return ") (cg_trap cx) (CgS ";\n"))
       (cg_ind ind)
-      (CgS (utf8 "} }\n"))))
-  (if hasdef (CgCat (cg_ind ind) (CgS (utf8 "}\n")))
-  (cg_cat4 (cg_ind (+ ind 1)) (cg_cat3 (CgS (utf8 "return ")) (cg_trap cx) (CgS (utf8 ";\n")))
-    (cg_ind ind)
-    (CgS (utf8 "}\n"))))))
-(fn cg_arms ((arms (List EArm)) (env (List (List Int))) (sn (List Int)) (cx CgCx) (ind Int) (k Int))
-  CgR
+      (CgS "} }\n")))
+  (if hasdef (CgCat (cg_ind ind) (CgS "}\n"))
+  (cg_cat4 (cg_ind (+ ind 1)) (cg_cat3 (CgS "return ") (cg_trap cx) (CgS ";\n")) (cg_ind ind)
+    (CgS "}\n")))))
+(fn cg_arms ((arms (List EArm)) (env (List String)) (sn String) (cx CgCx) (ind Int) (k Int)) CgR
   (measure (* 2 (List_EArm.size arms)))
   (match arms
-    (nil (CgOk (CgS (utf8 ""))))
+    (nil (CgOk (CgS "")))
     ((cons (EArm p body) r)
      (match (cg_arm p body env sn cx ind k)
        ((CgErr m) (CgErr m))
@@ -655,9 +647,7 @@
           ((CgErr m) (CgErr m))
           ((CgOk dr) (CgOk (CgCat d dr)))))))))
 ;; one arm; a constructor's fields are bound in order, the last one innermost
-(fn cg_arm
-  ((p EPat) (body ETerm) (env (List (List Int))) (sn (List Int)) (cx CgCx) (ind Int) (k Int))
-  CgR
+(fn cg_arm ((p EPat) (body ETerm) (env (List String)) (sn String) (cx CgCx) (ind Int) (k Int)) CgR
   (measure (+ (* 2 (ETerm.size body)) 1))
   (match p
     ((PCtor c ps)
@@ -669,10 +659,10 @@
           ((CgErr m) (CgErr m))
           ((CgOk bd)
            (CgOk
-             (cg_cat4 (cg_cat4 (cg_ind ind) (CgS (utf8 "case ")) (cg_num tag) (CgS (utf8 ": {\n")))
+             (cg_cat4 (cg_cat4 (cg_ind ind) (CgS "case ") (cg_num tag) (CgS ": {\n"))
                (cg_field_decls ps sn (+ ind 1) 0)
                bd
-               (CgCat (cg_ind ind) (CgS (utf8 "}\n")))))))))))
+               (CgCat (cg_ind ind) (CgS "}\n"))))))))))
     ((PLit (LStr _)) (CgErr "a string pattern (not the restricted form)"))
     ((PLit l)
      (let
@@ -687,19 +677,17 @@
          ((CgErr m) (CgErr m))
          ((CgOk bd)
           (CgOk
-            (cg_cat4 (cg_cat4 (cg_ind ind) (CgS (utf8 "case ")) (cg_num n) (CgS (utf8 "LL: {\n")))
-              bd
-              (CgCat (cg_ind ind) (CgS (utf8 "}\n")))
-              (CgS (utf8 "")))))))))
+            (cg_cat4 (cg_cat4 (cg_ind ind) (CgS "case ") (cg_num n) (CgS "LL: {\n")) bd
+              (CgCat (cg_ind ind) (CgS "}\n"))
+              (CgS ""))))))))
     (PVar
       (match (cg_tail body (cons sn env) cx (+ ind 1))
         ((CgErr m) (CgErr m))
         ((CgOk bd)
          (if (bool_or (= k 1) (= k 2))
            (CgOk
-             (cg_cat4 (CgCat (cg_ind ind) (CgS (utf8 "default: {\n"))) bd
-               (CgCat (cg_ind ind) (CgS (utf8 "}\n")))
-               (CgS (utf8 ""))))
+             (cg_cat4 (CgCat (cg_ind ind) (CgS "default: {\n")) bd (CgCat (cg_ind ind) (CgS "}\n"))
+               (CgS "")))
            (CgOk bd)))))))
 (fn cg_all_vars ((ps (List EPat))) Bool
   (measure (List.length ps))
@@ -708,25 +696,22 @@
     ((cons PVar r) (cg_all_vars r))
     (_ false)))
 (fulfills cg_all_vars.dec_1 (by (intro ps r h) (rw h) (rw List.length_cons) (arith)))
-(fn cg_field ((sn (List Int)) (i Int)) (List Int)
-  (append sn (utf8 (String.append "f" (String.ofInt i)))))
-(fn cg_field_env ((ps (List EPat)) (sn (List Int)) (env (List (List Int))) (i Int))
-  (List (List Int))
+(fn cg_field ((sn String) (i Int)) String (String.append sn (String.append "f" (String.ofInt i))))
+(fn cg_field_env ((ps (List EPat)) (sn String) (env (List String)) (i Int)) (List String)
   (measure (List.length ps))
   (match ps
     (nil env)
     ((cons _ r) (cg_field_env r sn (cons (cg_field sn i) env) (+ i 1)))))
 (fulfills cg_field_env.dec_1 (by (intro p w r h) (rw h) (rw List.length_cons) (arith)))
-(fn cg_field_decls ((ps (List EPat)) (sn (List Int)) (ind Int) (i Int)) CgDoc
+(fn cg_field_decls ((ps (List EPat)) (sn String) (ind Int) (i Int)) CgDoc
   (measure (List.length ps))
   (match ps
-    (nil (CgS (utf8 "")))
+    (nil (CgS ""))
     ((cons _ r)
-     (cg_cat4
-       (cg_cat4 (cg_ind ind) (CgS (utf8 "value_t ")) (CgS (cg_field sn i)) (CgS (utf8 " = ")))
-       (cg_cat3 (CgS (utf8 "rt_field(")) (CgS sn) (CgS (utf8 ", ")))
-       (cg_cat3 (cg_num i) (CgS (utf8 ");\n")) (cg_field_decls r sn ind (+ i 1)))
-       (CgS (utf8 ""))))))
+     (cg_cat4 (cg_cat4 (cg_ind ind) (CgS "value_t ") (CgS (cg_field sn i)) (CgS " = "))
+       (cg_cat3 (CgS "rt_field(") (CgS sn) (CgS ", "))
+       (cg_cat3 (cg_num i) (CgS ");\n") (cg_field_decls r sn ind (+ i 1)))
+       (CgS "")))))
 
 (fulfills cg_field_decls.dec_1 (by (intro p w r h) (rw h) (rw List.length_cons) (arith)))
 (fulfills cg_tail.dec_1
@@ -755,9 +740,8 @@
 ;; ---- a function: fi is its place in the counters' table ---------------------------------------
 (fn cg_params ((n Int) (i Int)) CgDoc
   (measure (Int.natAbs (- n i)))
-  (if (<= n i) (CgS nil)
-  (cg_cat4 (if (= i 0) (CgS nil) (CgS (utf8 ", "))) (CgS (utf8 "value_t p_")) (cg_num i)
-    (cg_params n (+ i 1)))))
+  (if (<= n i) (CgS "")
+  (cg_cat4 (if (= i 0) (CgS "") (CgS ", ")) (CgS "value_t p_") (cg_num i) (cg_params n (+ i 1)))))
 (fulfills cg_params.dec_1 (by (intro p h) (apply natAbs_lt (arith) (arith))))
 ;; the parameters' C names innermost first: p_{n-1} … p_0
 (fn cg_param_env ((n Int)) (List String)
@@ -765,9 +749,8 @@
   (if (< n 1) nil (cons (String.append "p_" (String.ofInt (- n 1))) (cg_param_env (- n 1)))))
 (fulfills cg_param_env.dec_1 (by (intro n h) (apply natAbs_pred (arith))))
 (fn cg_proto ((n Name) (np Int)) CgDoc
-  (cg_cat4 (cg_cat3 (CgS (utf8 "value_t ")) (CgS (cg_fname n)) (CgS (utf8 "("))) (cg_params np 0)
-    (CgS (utf8 ");\n"))
-    (CgS (utf8 ""))))
+  (cg_cat4 (cg_cat3 (CgS "value_t ") (CgS (cg_fname n)) (CgS "(")) (cg_params np 0) (CgS ");\n")
+    (CgS "")))
 ;; the counter's increment sits after start_: so a self tail call counts as a call. A function
 ;; computed once is two C functions: its body under the name `k_…`, private to the unit, and
 ;; under its own name the slot's reader (cg_once)
@@ -779,33 +762,31 @@
    (fi Int)
    (once Bool))
   CgR
-  (match (cg_tail body (utf8_all (cg_param_env np)) (CgCx tags n np) 1)
+  (match (cg_tail body (cg_param_env np) (CgCx tags n np) 1)
     ((CgErr m) (CgErr (String.append m (String.append " in " (show_name n)))))
     ((CgOk bd)
      (CgOk
        (cg_cat4
          (cg_cat3
-           (if once (cg_cat3 (CgS (utf8 "static value_t ")) (CgS (cg_kname n)) (CgS (utf8 "(")))
-           (cg_cat3 (CgS (utf8 "value_t ")) (CgS (cg_fname n)) (CgS (utf8 "("))))
+           (if once (cg_cat3 (CgS "static value_t ") (CgS (cg_kname n)) (CgS "("))
+           (cg_cat3 (CgS "value_t ") (CgS (cg_fname n)) (CgS "(")))
            (cg_params np 0)
-           (cg_cat3 (CgS (utf8 ") {\nstart_:;\nrt_fnctr_g[")) (cg_num fi) (CgS (utf8 "]++;\n"))))
+           (cg_cat3 (CgS ") {\nstart_:;\nrt_fnctr_g[") (cg_num fi) (CgS "]++;\n")))
          bd
-         (CgS (utf8 "}\n\n"))
-         (if once (cg_once n fi) (CgS (utf8 ""))))))))
+         (CgS "}\n\n")
+         (if once (cg_once n fi) (CgS "")))))))
 ;; the body of a function computed once: `k_` and the function's mangled identity
-(fn cg_kname ((n Name)) (List Int) (append (utf8 "k_") (cg_name n)))
+(fn cg_kname ((n Name)) String (String.append "k_" (cg_name n)))
 ;; value_t s_NAME() { the slot's value where it has one; else the body's, stored }: no value
 ;; is the zero word, so an empty slot is told from a full one. The slot is a root of the
 ;; collector's (rt.h, rt_once_bind), and the value is on the C stack until it is stored
 (fn cg_once ((n Name) (fi Int)) CgDoc
   (cg_cat4
-    (cg_cat4 (CgS (utf8 "value_t ")) (CgS (cg_fname n))
-      (CgS (utf8 "() {\n  value_t o_ = rt_once_g["))
-      (cg_num fi))
-    (cg_cat3 (CgS (utf8 "];\n  if (__builtin_expect(o_ == 0, 0)) { o_ = ")) (CgS (cg_kname n))
-      (CgS (utf8 "(); rt_once_g[")))
+    (cg_cat4 (CgS "value_t ") (CgS (cg_fname n)) (CgS "() {\n  value_t o_ = rt_once_g[") (cg_num fi))
+    (cg_cat3 (CgS "];\n  if (__builtin_expect(o_ == 0, 0)) { o_ = ") (CgS (cg_kname n))
+      (CgS "(); rt_once_g["))
     (cg_num fi)
-    (CgS (utf8 "] = o_; }\n  return o_;\n}\n\n"))))
+    (CgS "] = o_; }\n  return o_;\n}\n\n")))
 
 ;; ---- the files ---------------------------------------------------------------------------
 ;; the functions of one part file
@@ -822,7 +803,7 @@
       (String.append (String.ofInt i) ".c"))))
 ;; the state of the walk over the functions: the finished parts (newest first), the current
 ;; part's text and count, the next function's index, the refusals (newest first)
-(type CgSt (CgSt (List (Prod String (List Int))) CgDoc Int Int (List String)))
+(type CgSt (CgSt (List (Prod String String)) CgDoc Int Int (List String)))
 (fn cg_fns
   ((ds (List EDecl))
    (tags (IntMap (List (Prod Name (Prod Int Int)))))
@@ -847,10 +828,9 @@
      (if (< k 1) st
      (CgSt
        (cons
-         (Prod.mk (cg_part_name (List.length parts))
-           (append (utf8 (cg_unit_head)) (cg_flat cur nil)))
+         (Prod.mk (cg_part_name (List.length parts)) (String.append (cg_unit_head) (cg_flat cur "")))
          parts)
-       (CgS nil)
+       (CgS "")
        0
        fi
        errs)))))
@@ -871,7 +851,7 @@
 (fn cg_protos ((ds (List EDecl))) CgDoc
   (measure (List.length ds))
   (match ds
-    (nil (CgS (utf8 "")))
+    (nil (CgS ""))
     ((cons (EFn n _ ps _ _ _) r) (CgCat (cg_proto n (List.length ps)) (cg_protos r)))
     ((cons _ r) (cg_protos r))))
 (fulfills cg_protos.dec_1 (by (intro ds n w1 ps w2 w3 w4 r h) (rw h) (rw List.length_cons) (arith)))
@@ -879,10 +859,9 @@
 (fn cg_fnnames ((ds (List EDecl))) CgDoc
   (measure (List.length ds))
   (match ds
-    (nil (CgS (utf8 "")))
+    (nil (CgS ""))
     ((cons (EFn n _ _ _ _ _) r)
-     (cg_cat4 (CgS (utf8 "  \"")) (CgS (cg_cstr (utf8 (show_name n)))) (CgS (utf8 "\",\n"))
-       (cg_fnnames r)))
+     (cg_cat4 (CgS "  \"") (CgS (cg_cstr (show_name n))) (CgS "\",\n") (cg_fnnames r)))
     ((cons _ r) (cg_fnnames r))))
 (fulfills cg_fnnames.dec_1
   (by (intro ds n w1 w2 w3 w4 w5 r h) (rw h) (rw List.length_cons) (arith)))
@@ -918,61 +897,54 @@
 (fulfills cg_entry_err.dec_2 (by (intro p w r h) (rw h) (rw List.length_cons) (arith)))
 ;; the roles' tags under the names rt.h reads them by
 (fn cg_tag_defs () CgDoc
-  (cg_tag_def (utf8 "True") 1
-    (cg_tag_def (utf8 "False") 2
-      (cg_tag_def (utf8 "Nil") 3
-        (cg_tag_def (utf8 "Cons") 4
-          (cg_tag_def (utf8 "None") 5
-            (cg_tag_def (utf8 "Some") 6
-              (cg_tag_def (utf8 "Pair") 7 (cg_tag_def (utf8 "World") 8 (CgS nil))))))))))
-(fn cg_tag_def ((cell (List Int)) (role Int) (rest CgDoc)) CgDoc
-  (cg_cat4 (cg_cat3 (CgS (utf8 "#define RT_TAG_")) (CgS cell) (CgS (utf8 " ")))
-    (cg_num (cg_role_tag role))
-    (CgS (utf8 "\n"))
+  (cg_tag_def "True" 1
+    (cg_tag_def "False" 2
+      (cg_tag_def "Nil" 3
+        (cg_tag_def "Cons" 4
+          (cg_tag_def "None" 5
+            (cg_tag_def "Some" 6 (cg_tag_def "Pair" 7 (cg_tag_def "World" 8 (CgS ""))))))))))
+(fn cg_tag_def ((cell String) (role Int) (rest CgDoc)) CgDoc
+  (cg_cat4 (cg_cat3 (CgS "#define RT_TAG_") (CgS cell) (CgS " ")) (cg_num (cg_role_tag role))
+    (CgS "\n")
     rest))
 ;; the counters, a slot a function, and beside them the slots of the functions computed once,
 ;; a function's at its place (a function that is not computed once leaves its own empty):
 ;; declared for every unit, and in main.c with the names
 (fn cg_counters_decl ((nfn Int)) CgDoc
-  (cg_cat4 (CgS (utf8 "extern long long rt_fnctr_g[")) (cg_num (if (< nfn 1) 1 nfn))
-    (cg_cat3 (CgS (utf8 "];\nextern value_t rt_once_g[")) (cg_num (if (< nfn 1) 1 nfn))
-      (CgS (utf8 "];\n")))
-    (CgS (utf8 ""))))
+  (cg_cat4 (CgS "extern long long rt_fnctr_g[") (cg_num (if (< nfn 1) 1 nfn))
+    (cg_cat3 (CgS "];\nextern value_t rt_once_g[") (cg_num (if (< nfn 1) 1 nfn)) (CgS "];\n"))
+    (CgS "")))
 (fn cg_counters ((ds (List EDecl)) (nfn Int)) CgDoc
   (cg_cat4
-    (cg_cat4 (CgS (utf8 "long long rt_fnctr_g[")) (cg_num (if (< nfn 1) 1 nfn))
-      (cg_cat3 (CgS (utf8 "];\nvalue_t rt_once_g[")) (cg_num (if (< nfn 1) 1 nfn))
-        (CgS (utf8 "];\n")))
-      (CgS (utf8 "")))
-    (cg_cat3 (CgS (utf8 "static const char *const rt_fnname_g[")) (cg_num (if (< nfn 1) 1 nfn))
-      (CgS (utf8 "] = {\n")))
+    (cg_cat4 (CgS "long long rt_fnctr_g[") (cg_num (if (< nfn 1) 1 nfn))
+      (cg_cat3 (CgS "];\nvalue_t rt_once_g[") (cg_num (if (< nfn 1) 1 nfn)) (CgS "];\n"))
+      (CgS ""))
+    (cg_cat3 (CgS "static const char *const rt_fnname_g[") (cg_num (if (< nfn 1) 1 nfn))
+      (CgS "] = {\n"))
     (cg_fnnames ds)
-    (CgS (if (< nfn 1) (utf8 "  \"\"\n};\n\n") (utf8 "};\n\n")))))
+    (CgS (if (< nfn 1) "  \"\"\n};\n\n" "};\n\n"))))
 ;; main: the counters and the slots bound, the runtime started, the entry called on the World
 (fn cg_main ((entry Name) (world (Option Int)) (nfn Int)) CgDoc
   (cg_cat3
-    (cg_cat4
-      (CgS (utf8 "int main(int argc, char **argv) {\n  rt_stats_bind(rt_fnctr_g, rt_fnname_g, "))
+    (cg_cat4 (CgS "int main(int argc, char **argv) {\n  rt_stats_bind(rt_fnctr_g, rt_fnname_g, ")
       (cg_num nfn)
-      (cg_cat3 (CgS (utf8 ");\n  rt_once_bind(rt_once_g, ")) (cg_num nfn) (CgS (utf8 ");\n")))
-      (CgS (utf8 "  rt_init(argc, argv);\n")))
+      (cg_cat3 (CgS ");\n  rt_once_bind(rt_once_g, ") (cg_num nfn) (CgS ");\n"))
+      (CgS "  rt_init(argc, argv);\n"))
     (match world
-      (none (cg_cat3 (CgS (utf8 "  ")) (CgS (cg_fname entry)) (CgS (utf8 "(rt_unit_world);\n"))))
+      (none (cg_cat3 (CgS "  ") (CgS (cg_fname entry)) (CgS "(rt_unit_world);\n")))
       ((some a)
        (if (< a 1)
-         (cg_cat3 (CgS (utf8 "  ")) (CgS (cg_fname entry))
-           (CgS (utf8 "(rt_alloc(RT_TAG_World, 0));\n")))
+         (cg_cat3 (CgS "  ") (CgS (cg_fname entry)) (CgS "(rt_alloc(RT_TAG_World, 0));\n"))
          (cg_cat3
            (CgS
-             (utf8
-               "  { value_t w = rt_alloc(RT_TAG_World, 1); rt_cellof(w)->fields[0] = rt_tag_int(0); "))
+             "  { value_t w = rt_alloc(RT_TAG_World, 1); rt_cellof(w)->fields[0] = rt_tag_int(0); ")
            (CgS (cg_fname entry))
-           (CgS (utf8 "(w); }\n"))))))
-    (CgS (utf8 "  return 0;\n}\n"))))
+           (CgS "(w); }\n")))))
+    (CgS "  return 0;\n}\n")))
 
 ;; a program in the restricted form and its entry: the files — `main.c`, `prog.h`, the parts —
 ;; and the count of functions; or every refusal
-(type CgRes (CgFiles (List (Prod String (List Int))) Int) (CgRefused (List String)))
+(type CgRes (CgFiles (List (Prod String String)) Int) (CgRefused (List String)))
 (fn cg_prog ((p Prog) (entry Name)) CgRes
   (match p
     ((Prog ds)
@@ -980,8 +952,7 @@
        ((some m) (CgRefused (list m)))
        (none
          (let ((tags (cg_tags ds IMEmpty 1000)) (nfn (cg_count_fns ds 0)))
-           (match
-             (cg_fns ds tags (cg_reach ds nfn) (CgSt nil (CgS (utf8 "")) 0 0 (cg_ctor_errs ds nil)))
+           (match (cg_fns ds tags (cg_reach ds nfn) (CgSt nil (CgS "") 0 0 (cg_ctor_errs ds nil)))
              ((CgSt parts _ _ _ errs)
               (match errs
                 ((cons _ _) (CgRefused (rev errs)))
@@ -993,28 +964,25 @@
                           (cg_flat
                             (cg_cat4
                               (CgS
-                                (utf8
-                                  "/* GENERATED by v3/meta/cgen.shard — do not edit. */\n#define RT_MAIN\n"))
-                              (CgCat (CgS (utf8 (cg_unit_head))) (CgS (utf8 "\n")))
+                                "/* GENERATED by v3/meta/cgen.shard — do not edit. */\n#define RT_MAIN\n")
+                              (CgCat (CgS (cg_unit_head)) (CgS "\n"))
                               (cg_counters ds nfn)
                               (cg_main entry (cg_world ds) nfn))
-                            nil))
+                            ""))
                         (cons
                           (Prod.mk "prog.h"
                             (cg_flat
                               (cg_cat3
                                 (cg_cat3
-                                  (CgS
-                                    (utf8 "/* GENERATED by v3/meta/cgen.shard — do not edit. */\n"))
+                                  (CgS "/* GENERATED by v3/meta/cgen.shard — do not edit. */\n")
                                   (cg_tag_defs)
                                   (cg_cat3
-                                    (CgS (utf8 "#include \"rt.h\"\n_Static_assert(RT_MAX_ARITY == "))
+                                    (CgS "#include \"rt.h\"\n_Static_assert(RT_MAX_ARITY == ")
                                     (cg_num (cg_max_fields))
                                     (CgS
-                                      (utf8
-                                        ", \"the generator's bound on a cell's fields is the runtime's\");\n\n"))))
-                                (CgCat (cg_counters_decl nfn) (CgS (utf8 "\n")))
+                                      ", \"the generator's bound on a cell's fields is the runtime's\");\n\n")))
+                                (CgCat (cg_counters_decl nfn) (CgS "\n"))
                                 (cg_protos ds))
-                              nil))
+                              ""))
                           ps))
                       nfn))))))))))))

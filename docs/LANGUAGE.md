@@ -57,13 +57,13 @@ its number — the reader's own source tests `(= c 40)` for `(`.
 
 **Symbols.** There is no quote form and no built-in type of symbols. The toolchain's `Symbol` is
 an ordinary type, a text (`v3/kernel/sym.shard`): `(sym "x")` is the symbol of a
-literal, `sym_str` a symbol's text, `sym_eq` compares two, `chars_of_sym` gives a symbol's bytes, `sym_append` is two
+literal, `sym_str` a symbol's text, `sym_eq` compares two, `sym_append` is two
 joined and `sym_nat` a number's digits — ordinary functions over
 `(type Symbol (MkSym String))`, the text the library's (`v3/std/string`). A symbol of bytes that
-come from outside — a source file's, the export's — is made by `sym_of_chars?`, the text
-module's decision of well-formed UTF-8 (`String.fromUTF8?`), which answers none where they are
-none: the reader refuses such a symbol
-(`bad_symbol`). Nothing else makes a symbol of bytes: the toolchain's own printers give
+come from outside is made only through the text module's decision of well-formed UTF-8
+(`String.fromUTF8?`), which answers none where they are none — a source file's by
+`sym_of_chars?`, where the reader refuses such a symbol (`bad_symbol`); a name of Lean's export
+by the JSON reader's accessor, where the record is malformed. Nothing else makes a symbol of bytes: the toolchain's own printers give
 texts, and a symbol of one is `(sym t)`. `(quote x)` is refused `no_quote`
 with the spelling to write (pin `quote_refused`), and so is the mark `'x` by the reader
 (`sexpr_test.shard`).
@@ -422,8 +422,8 @@ file; two things about how they are written set them apart.
 
 - **All but 118 of their functions are definitions.** The checker reads every one: of the
   loader's closure — its command, K, the directory behind the view and the library's text
-  module —, 10,516
-  functions — 4,792 of them the rows of a generated table —, it holds 10,398 as definitions. The
+  module —, 10,519
+  functions — 4,792 of them the rows of a generated table —, it holds 10,401 as definitions. The
   other 118, the search's library and five calls of the view over it, are programs with the
   reason: a function that calls
   itself with no measure (`realize_recursion`: six), a member of a group whose functions call

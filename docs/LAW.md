@@ -135,11 +135,13 @@ The detail, file by file, is in `KERNEL.md`.
   `List.length`, `List.take`, `List.drop`, `List.get?Internal`, and `List.map` at two
   accessors —, and for text, which is the library's own (`v3/std/string`), that
   module's programs: a text made of the bytes a literal writes and a text's bytes read, its
-  decision of well-formed UTF-8 where a name of the export is read, joining and a number's
-  digits for the names K composes itself and for what it prints — a name, a level, a term,
-  a verdict's line, the counts, which no check reads —, its comparison where two names are
-  compared, and its order of two texts where a level's normal form orders two parameters
-  by their names. That these are Lean's `String.fromUTF8?`, `String.append`, `Nat.repr`,
+  decision of well-formed UTF-8 where the import reads a string of the export as a text — a
+  name's component, a record's kind, the word of a binder, of a hint and of a definition's
+  safety —, joining and a number's digits for the names K composes itself and for what it
+  prints — a name, a level, a term, a verdict's line, the counts, which no check reads —,
+  its comparison and its decision of equality where two names are compared and where the
+  import tells a record's kind, and its order of two texts where a level's normal form
+  orders two parameters by their names. That these are Lean's `String.fromUTF8?`, `String.append`, `Nat.repr`,
   `Int.repr` and equality is proven in `v3/std/tie/string.shard`, which no program reads
   and CI checks — the order is the library's own, stated over a text's bytes, and has no
   tie —; K's run rests on the programs, not on that proof: rulings 43, 61 and 67). It is reviewed
@@ -1009,8 +1011,9 @@ admitted that the logic does not derive.
     path, bytes made text at a boundary that refuses and a path cut by the library's
     functions (`DECISIONS.md`, Programs and the back end); and K's own printers and the
     source tree's writer give text (ruling 67); and a refusal's message, a record's and
-    the lines of the facilities' view are text (ruling 68); a symbol's text where it is
-    taken apart as bytes, and whatever is raw input, are on bytes (`OPEN.md` §3). Said to
+    the lines of the facilities' view are text, a symbol's text is cut by the library's
+    functions and the import reads a string of the export as a text (ruling 68); whatever is
+    raw input is on bytes (`OPEN.md` §3). Said to
     the owner with
     the last answer and left as the trust it is: the check a build omits is run by the
     checker built from the same source (§4).
@@ -2123,6 +2126,28 @@ admitted that the logic does not derive.
     length is cut at characters, where it was cut at bytes; that a kept check's record
     with a line that is no UTF-8 is no record; and that the files of the compile step and
     of the search were edited where a call they make changed its type, and no further.
+    With that report two decisions, a lean each: a text's first n characters as a function
+    of the library — left written out at its one site, the lean, since Lean's word for it,
+    `String.take`, would stand beside the module's `String.take?`, which cuts at a byte
+    offset; or added, the pair that cuts at bytes renamed —; and what comes next — the rest
+    of the text port, the lean, or the byte types now. The owner: "Good. 1: leave written
+    out, 2: finish the text port -- proceed." (Two bare assents to stated leans:
+    checkpoints, each cheap to reopen.) Built of it, the port's fourth stage: no function
+    takes a symbol's text apart as bytes — a prefix and a suffix are tested, a number after
+    a prefix read and a name split by the text module's functions, and the copy of a
+    symbol's bytes (`chars_of_sym`) is gone —; the C text of a program is text from the
+    name it mangles to the file it is written to; and K's import reads a string of the
+    export as a text — a key is asked for as one, a record's kind and a name's component
+    are texts, a string that is no UTF-8 is no such string (`DECISIONS.md`, Programs and
+    the back end, "A symbol's text is cut by the library; the C text and a string of the
+    export read are text"). The agent's, reported with the build: that the JSON reader's
+    TREE still holds a string as its bytes, as a source tree holds a string token, and the
+    accessors are the boundary that refuses — the parser's own functions and the proofs of
+    them are restated once, with the byte types —; that a number literal's digits and a
+    string literal's bytes are taken raw, as before; that a record whose kind is no UTF-8
+    is malformed as "kind", where its message showed the bytes; that an argument of a run
+    which did not read is shown as a printer shows bytes; and what is still bytes after it,
+    each until the byte types (`OPEN.md` §3).
 
 The text of rules 25 and 26, written from rulings 12 and 13: "LAW 25 and 26 look good to ratify."
 
