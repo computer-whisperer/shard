@@ -12,8 +12,10 @@
 ;;; Lean's `List.toByteArray`. The library's own: `ByteArray.get?`, the byte at an index or
 ;;; nothing — Lean's `ByteArray.get` takes the evidence that the index is in range —;
 ;;; `ByteArray.ofNats` and `ByteArray.toNats`, for the side that holds bytes as numbers, the
-;;; host's and a text's; and the order. `=` at two runs of bytes and their order are this
-;;; view's to state: it registers `ByteArray.decEq` and `ByteArray.compare`.
+;;; host's and a text's — what well-formed UTF-8 is, is stated of a run's numbers
+;;; (v3/std/string) —, with what the numbers of a run joined, cut and made of numbers are; and
+;;; the order. `=` at two runs of bytes and their order are this view's to state: it registers
+;;; `ByteArray.decEq` and `ByteArray.compare`.
 ;;;
 ;;; That this type is Lean's `ByteArray`, and which of the functions are Lean's, is a file's
 ;;; apart, v3/std/tie/bytes.shard, which nothing a program is made of imports.
@@ -94,3 +96,22 @@
 (sig fn ByteArray.toNats ((b ByteArray)) (List Nat))
 (requirement ByteArray.toNats_is ((b ByteArray))
   (= (ByteArray.toNats b) (List.map UInt8.toNat (ByteArray.toList b))))
+;; the two are each the other's inverse but for the modulo: a run's numbers make the run, and
+;; the numbers of a run made of numbers are those numbers modulo 256
+(requirement ByteArray.ofNats_toNats ((b ByteArray)) (= (ByteArray.ofNats (ByteArray.toNats b)) b))
+(requirement ByteArray.toNats_ofNats ((ns (List Nat)))
+  (= (ByteArray.toNats (ByteArray.ofNats ns)) (List.map (fun ((n Nat)) (mod n 256)) ns)))
+;; so two runs of the same numbers are one
+(requirement ByteArray.ext_nats
+  ((a ByteArray) (b ByteArray) (h (= (ByteArray.toNats a) (ByteArray.toNats b))))
+  (= a b))
+;; a run's numbers are as many as its bytes; the numbers of two runs joined, and of a piece
+;; cut out, are the numbers joined and cut
+(requirement ByteArray.length_toNats ((b ByteArray))
+  (= (List.length (ByteArray.toNats b)) (ByteArray.size b)))
+(requirement ByteArray.toNats_append ((a ByteArray) (b ByteArray))
+  (= (ByteArray.toNats (ByteArray.append a b))
+    (List.append (ByteArray.toNats a) (ByteArray.toNats b))))
+(requirement ByteArray.toNats_extract ((b ByteArray) (start Nat) (stop Nat))
+  (= (ByteArray.toNats (ByteArray.extract b start stop))
+    (List.take (- stop start) (List.drop start (ByteArray.toNats b)))))

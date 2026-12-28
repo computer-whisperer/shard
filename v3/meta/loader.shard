@@ -7969,33 +7969,49 @@
     (match (Lk.bad lk1)
       ((some _) none)
       (none (some lk1)))))
-;; A closure of the linked environment with each obligation the MAIN LINE proved replaced by
-;; what its proof rests on there. The theorem that closed the obligation enters the linked
-;; environment — K's check of that proof where the view's calls are their implementations —
-;; and its closure there stands in the obligation's place. A consumer's function defined by a
-;; measure has its obligation stated over the calls its recursion stands behind, so in the
-;; main line the proof rests on the view's parameters; here it rests on none. An obligation
-;; whose proof does not enter stays, for link_discharged: what the proof rested on in the main
-;; line (the proof's own LINK-ERROR says why it did not) — its mark is cleared, so no later
-;; round takes it up. The closure is marked from the main line's account (dis_marks)
+;; the linked environment with an obligation's proof entered, where the obligation is asked
+;; (link_proved, below)
+(fn link_asked ((lk Lk) (own Bool) (was (List Name)) (k Name)) (Option Lk)
+  (if (bool_or own (any_linked (Lk.impl lk) was)) (link_enter lk (obligation_proof k)) none))
+;; A closure of the linked environment with each obligation ONE ACCOUNT holds as proved — the
+;; main line's, or a fork's — replaced by what its proof rests on there. The theorem that
+;; closed the obligation enters the linked environment — K's check of that proof where the
+;; view's calls are their implementations — and its closure there stands in the obligation's
+;; place. A function defined by a measure has its obligation stated over the calls its
+;; recursion stands behind, so where it was proved the proof rests on the parameters of the
+;; views it calls — a consumer's in the main line, and an implementation's in its fork, where
+;; it is itself a consumer of another view —; here it rests on none. `own` is the main
+;; line's account: each of its obligations is asked. A fork's is asked only where its proof
+;; rested, in the fork, on a parameter this link stands for (`was`): of any other the
+;; fork's account already says what the linked environment would. An obligation that is not
+;; asked, or whose proof does not enter, stays, for link_discharged: what the proof rested
+;; on where it was proved (the proof's own LINK-ERROR says why it did not enter) — its mark
+;; is cleared, so the round does not take it up again. The closure is marked from the
+;; account (dis_marks)
 (fn link_proved
-  ((l Load) (lk Lk) (ax AxMemo) (ms (List (Prod Name (Option (Prod Int (List Name)))))) (fuel Int))
+  ((l Load)
+   (ds Dis)
+   (own Bool)
+   (lk Lk)
+   (ax AxMemo)
+   (ms (List (Prod Name (Option (Prod Int (List Name))))))
+   (fuel Int))
   (Prod Lk (Prod AxMemo (List (Prod Name (Option (Prod Int (List Name)))))))
   (measure (Int.natAbs fuel))
   (if (< fuel 1) (Prod.mk lk (Prod.mk ax ms))
   (match (marks_last ms (Prod.mk Anon none))
     ((Prod.mk _ none) (Prod.mk lk (Prod.mk ax ms)))
-    ((Prod.mk k (some (Prod.mk at _)))
-     (match (link_enter lk (obligation_proof k))
-       (none (link_proved l lk ax (marks_clear ms at) (- fuel 1)))
+    ((Prod.mk k (some (Prod.mk at was)))
+     (match (link_asked lk own was k)
+       (none (link_proved l ds own lk ax (marks_clear ms at) (- fuel 1)))
        ((some lk1)
         (match (axioms_of (Lk.el lk1) ax (obligation_proof k))
           ((Prod.mk ax1 (some rests))
-           (link_proved l lk1 ax1
-             (marks_union (Load.discharged l) (marks_without ms at)
+           (link_proved l ds own lk1 ax1
+             (marks_union ds (marks_without ms at)
                (ld_stated_out_all (cons l (Load.linked l)) rests))
              (- fuel 1)))
-          ((Prod.mk ax1 none) (link_proved l lk1 ax1 (marks_clear ms at) (- fuel 1))))))))))
+          ((Prod.mk ax1 none) (link_proved l ds own lk1 ax1 (marks_clear ms at) (- fuel 1))))))))))
 ;; a marked closure with the obligation proved at the count left in it as a name that is none
 (fn marks_clear ((ms (List (Prod Name (Option (Prod Int (List Name)))))) (at Int))
   (List (Prod Name (Option (Prod Int (List Name)))))
@@ -8013,22 +8029,47 @@
 (fulfills link_proved.dec_2
   (by (intro p h k at w hm lk1 hs ax1 rests ha) (apply natAbs_pred (arith))))
 (fulfills link_proved.dec_3 (by (intro p h k at w hm lk1 hs ax1 ha) (apply natAbs_pred (arith))))
+;; one account's obligations among a closure, each by its linked proof
+(fn link_proved_by ((l Load) (ds Dis) (own Bool) (lk Lk) (ax AxMemo) (axs (List Name)))
+  (Prod Lk (Prod AxMemo (List Name)))
+  (match (link_proved l ds own lk ax (dis_marks ds axs) (+ 1 (dis_count ds)))
+    ((Prod.mk lk1 (Prod.mk ax1 ms)) (Prod.mk lk1 (Prod.mk ax1 (marks_names ms))))))
+;; each fork's account in turn
+(fn link_proved_forks ((l Load) (fs (List Load)) (lk Lk) (ax AxMemo) (axs (List Name)))
+  (Prod Lk (Prod AxMemo (List Name)))
+  (measure (struct fs))
+  (match fs
+    (nil (Prod.mk lk (Prod.mk ax axs)))
+    ((cons f r)
+     (match (link_proved_by l (Load.discharged f) false lk ax axs)
+       ((Prod.mk lk1 (Prod.mk ax1 axs1)) (link_proved_forks l r lk1 ax1 axs1))))))
+;; a round is the main line's account and then each fork's; a round for each of `left`: a
+;; linked proof may rest on an obligation of another account, which a later round asks
+(fn link_proved_rounds ((l Load) (left (List Load)) (lk Lk) (ax AxMemo) (axs (List Name)))
+  (Prod Lk (Prod AxMemo (List Name)))
+  (measure (struct left))
+  (match left
+    (nil (Prod.mk lk (Prod.mk ax axs)))
+    ((cons _ r)
+     (match (link_proved_by l (Load.discharged l) true lk ax axs)
+       ((Prod.mk lk1 (Prod.mk ax1 axs1))
+        (match (link_proved_forks l (Load.linked l) lk1 ax1 axs1)
+          ((Prod.mk lk2 (Prod.mk ax2 axs2)) (link_proved_rounds l r lk2 ax2 axs2))))))))
 ;; a linked declaration's record: its closure in the linked environment, the obligations the
-;; main line proved by their linked proofs (link_proved), the rest by their accounts
+;; main line and the forks proved by their linked proofs (link_proved: a round for the main
+;; line and for each fork), the rest by their accounts
 (fn link_record ((l Load) (lk Lk) (ax AxMemo) (n Name)) (Prod Lk (Prod AxMemo Rec))
   (match (axioms_of (Lk.el lk) ax n)
     ((Prod.mk ax1 none) (Prod.mk lk (Prod.mk ax1 (RLinkErr n (sym "closure_bound") ""))))
     ((Prod.mk ax1 (some axs0))
      (match
-       (link_proved l lk ax1
-         (dis_marks (Load.discharged l) (ld_stated_out_all (cons l (Load.linked l)) axs0))
-         (+ 1 (dis_count (Load.discharged l))))
-       ((Prod.mk lk1 (Prod.mk ax2 ms))
+       (link_proved_rounds l (cons l (Load.linked l)) lk ax1
+         (ld_stated_out_all (cons l (Load.linked l)) axs0))
+       ((Prod.mk lk1 (Prod.mk ax2 names))
         (let
           ((axs
              (names_sorted
-               (link_discharged (cons (Load.discharged l) (fork_dis (Load.linked l)))
-                 (marks_names ms)
+               (link_discharged (cons (Load.discharged l) (fork_dis (Load.linked l))) names
                  (+ 2 (List.length (Load.linked l)))))))
           (Prod.mk lk1
             (Prod.mk ax2

@@ -1,19 +1,24 @@
 ;;; v3/std/string/mod.req.shard — the library's text and its character: the view of the
-;;; module `std.string` (docs/LAW.md §6, 61, 64 and 66). `String` is a type of the library's
-;;; own and opaque here: bytes
+;;; module `std.string` (docs/LAW.md §6, 61, 64, 66 and 69). `String` is a type of the
+;;; library's own and opaque here: a run of bytes, the library's `ByteArray` (v3/std/bytearray),
 ;;; held to be well-formed UTF-8, the evidence inside the module. A consumer makes one by
-;;; handing `String.fromUTF8` the bytes with the evidence — of bytes written out K has it by
-;;; evaluating the decision below, `(utf8_ok_sound BYTES (Eq.refl Bool.true))` — or by
-;;; `String.fromUTF8?`, which decides where the program runs; and it knows a text by its bytes,
-;;; `String.toUTF8`, and by the requirements stated of them. Each function is a signature, and
-;;; what it answers is a requirement over the definitions this file states in full; a proof
-;;; cites those, and no step reaches the implementation (rule 18).
+;;; handing `String.fromUTF8` a run of bytes with the evidence, by `String.fromUTF8?`, which
+;;; decides where the program runs, or of bytes written out as numbers by
+;;; `String.fromUTF8Nats` — K has their evidence by evaluating the decision below,
+;;; `(utf8_ok_sound NUMBERS (Eq.refl Bool.true))`, and a string literal is that call —; and it
+;;; knows a text by its bytes, `String.toUTF8`, and by the requirements stated of them. Each
+;;; function is a signature, and what it answers is a requirement: over the byte array's own
+;;; functions where it has the one meant — two runs joined, a run's size, a piece cut out,
+;;; the order —, and otherwise over the definitions this file states in full, at the NUMBERS
+;;; of a text's bytes, `(ByteArray.toNats (String.toUTF8 s))`. A proof cites those, and no
+;;; step reaches the implementation (rule 18).
 ;;;
 ;;; WHAT WELL-FORMED UTF-8 IS is the library's own definition, `Utf8`: the table of
 ;;; well-formed byte sequences of The Unicode Standard (§3.9, table 3-7) as rules, a rule for
 ;;; each length of a character. `utf8_ok` is a decision for it, a byte a step: `utf8_ok_sound`
 ;;; says that its yes is the definition's, and `utf8_ok_complete` that it says yes on every
-;;; list the definition holds. A byte is a `Nat`; the rules bound every byte of a text.
+;;; list the definition holds. It is stated of a list of numbers, a byte's number each; the
+;;; rules bound every one below 256.
 ;;;
 ;;; A number's digits are Lean's `Nat.toDigitsCore` at base ten, each digit its byte (Lean 4,
 ;;; src/Init/Data/Repr.lean, Apache 2.0), and an integer's Lean's `Int.repr`. A text is cut
@@ -32,10 +37,12 @@
 ;;; a program is made of imports. Of `String.splitOn` this view states that its pieces, the
 ;;; separator between each two, are the text; that it cuts at every place the separator
 ;;; stands is not stated here (docs/OPEN.md §3).
+(import "../bytearray")
 (use Init And Bool Decidable Int List Nat Option Or Ordering)
 (use Init.List cons nil)
 (use Init.Bool true false)
 (use Init.Option none some)
+(use std.bytearray)
 
 ;; ---- well-formed UTF-8 ---------------------------------------------------------------------------
 ;; the tests of a character's bytes: one byte; a byte that goes on a character; the first of
@@ -118,36 +125,45 @@
 (requirement utf8_ascii_sound ((bs (List Nat)) (h (= (utf8_ascii bs) true))) (Utf8 bs))
 
 ;; ---- a text and its bytes -------------------------------------------------------------------------
+;; a text is made of a run of bytes with the evidence that its numbers are well-formed UTF-8,
+;; and its bytes are that run (Lean's `String.fromUTF8` and `String.toUTF8`: Lean 4,
+;; src/Init/Data/String, Apache 2.0)
 (sig type String)
-(sig fn String.fromUTF8 ((bs (List Nat)) (h (Utf8 bs))) String)
-(sig fn String.toUTF8 ((s String)) (List Nat))
-(requirement String.toUTF8_fromUTF8 ((bs (List Nat)) (h (Utf8 bs)))
-  (= (String.toUTF8 (String.fromUTF8 bs h)) bs))
-(requirement String.valid ((s String)) (Utf8 (String.toUTF8 s)))
+(sig fn String.fromUTF8 ((b ByteArray) (h (Utf8 (ByteArray.toNats b)))) String)
+(sig fn String.toUTF8 ((s String)) ByteArray)
+(requirement String.toUTF8_fromUTF8 ((b ByteArray) (h (Utf8 (ByteArray.toNats b))))
+  (= (String.toUTF8 (String.fromUTF8 b h)) b))
+(requirement String.valid ((s String)) (Utf8 (ByteArray.toNats (String.toUTF8 s))))
 (requirement String.ext ((s String) (t String) (h (= (String.toUTF8 s) (String.toUTF8 t)))) (= s t))
 ;; a text of bytes decided where the program runs: one exactly where the decision says yes
-(sig fn String.fromUTF8? ((bs (List Nat))) (Option String))
-(requirement String.fromUTF8?_some
-  ((bs (List Nat)) (s String) (h (= (String.fromUTF8? bs) (some s))))
-  (= (String.toUTF8 s) bs))
-(requirement String.fromUTF8?_isSome ((bs (List Nat)))
-  (= (Option.isSome (String.fromUTF8? bs)) (utf8_ok bs)))
+(sig fn String.fromUTF8? ((b ByteArray)) (Option String))
+(requirement String.fromUTF8?_some ((b ByteArray) (s String) (h (= (String.fromUTF8? b) (some s))))
+  (= (String.toUTF8 s) b))
+(requirement String.fromUTF8?_isSome ((b ByteArray))
+  (= (Option.isSome (String.fromUTF8? b)) (utf8_ok (ByteArray.toNats b))))
+;; the text of bytes written out as numbers, with the evidence: what a string literal is, the
+;; numbers its bytes and the evidence the decision's, which K evaluates. The numbers of its
+;; bytes are the numbers written
+(sig fn String.fromUTF8Nats ((bs (List Nat)) (h (Utf8 bs))) String)
+(requirement String.toUTF8_fromUTF8Nats ((bs (List Nat)) (h (Utf8 bs)))
+  (= (ByteArray.toNats (String.toUTF8 (String.fromUTF8Nats bs h))) bs))
 
 ;; ---- joined, measured, compared -------------------------------------------------------------------
+;; two texts, one after the other: their bytes joined
 (sig fn String.append ((s String) (t String)) String)
 (requirement String.toUTF8_append ((s String) (t String))
-  (= (String.toUTF8 (String.append s t)) (List.append (String.toUTF8 s) (String.toUTF8 t))))
+  (= (String.toUTF8 (String.append s t)) (ByteArray.append (String.toUTF8 s) (String.toUTF8 t))))
 ;; a list of texts as one: each after the one before it; and with a separator between each
 ;; two. The requirements are the equations of Lean's `String.join` and `String.intercalate`
 ;; (Lean 4, src/Init/Data/String/Basic.lean, Apache 2.0); the text of no bytes is
-;; `(String.fromUTF8 nil Utf8.nil)`, which the literal `""` is
+;; `(String.fromUTF8Nats nil Utf8.nil)`, which the literal `""` is
 (sig fn String.join ((ss (List String))) String)
-(requirement String.join_nil () (= (String.join nil) (String.fromUTF8 nil Utf8.nil)))
+(requirement String.join_nil () (= (String.join nil) (String.fromUTF8Nats nil Utf8.nil)))
 (requirement String.join_cons ((s String) (r (List String)))
   (= (String.join (cons s r)) (String.append s (String.join r))))
 (sig fn String.intercalate ((sep String) (ss (List String))) String)
 (requirement String.intercalate_nil ((sep String))
-  (= (String.intercalate sep nil) (String.fromUTF8 nil Utf8.nil)))
+  (= (String.intercalate sep nil) (String.fromUTF8Nats nil Utf8.nil)))
 (requirement String.intercalate_one ((sep String) (s String))
   (= (String.intercalate sep (cons s nil)) s))
 (requirement String.intercalate_cons ((sep String) (s String) (t String) (r (List String)))
@@ -155,7 +171,7 @@
     (String.append s (String.append sep (String.intercalate sep (cons t r))))))
 (sig fn String.utf8ByteSize ((s String)) Nat)
 (requirement String.utf8ByteSize_is ((s String))
-  (= (String.utf8ByteSize s) (List.length (String.toUTF8 s))))
+  (= (String.utf8ByteSize s) (ByteArray.size (String.toUTF8 s))))
 (sig fn String.beq ((s String) (t String)) Bool)
 (requirement String.eq_of_beq ((s String) (t String) (h (= (String.beq s t) true))) (= s t))
 (requirement String.beq_self ((s String)) (= (String.beq s s) true))
@@ -163,26 +179,12 @@
 ;; in every file that sees this view
 (sig fn String.decEq ((s String) (t String)) (Decidable (= s t)))
 (derive String (eq by String.decEq))
-;; the order of two texts: byte by byte, a prefix first — on well-formed UTF-8 the order of
-;; their characters' numbers. It is registered as the type's ordering, which the derived
-;; ordering of a type that holds a text calls
-(def String.compareBytes ((a (List Nat)) (b (List Nat))) Ordering
-  (measure (struct a))
-  (match a
-    (nil
-      (match b
-        (nil Ordering.eq)
-        ((cons _ _) Ordering.lt)))
-    ((cons x t)
-     (match b
-       (nil Ordering.gt)
-       ((cons y u)
-        (if (< x y) Ordering.lt
-        (if (= x y) (String.compareBytes t u)
-        Ordering.gt)))))))
+;; the order of two texts: their bytes', byte by byte, a prefix first (`ByteArray.compare`) —
+;; on well-formed UTF-8 the order of their characters' numbers. It is registered as the
+;; type's ordering, which the derived ordering of a type that holds a text calls
 (sig fn String.compare ((s String) (t String)) Ordering)
 (requirement String.compare_is ((s String) (t String))
-  (= (String.compare s t) (String.compareBytes (String.toUTF8 s) (String.toUTF8 t))))
+  (= (String.compare s t) (ByteArray.compare (String.toUTF8 s) (String.toUTF8 t))))
 (derive String (ord by String.compare))
 
 ;; ---- a number as text -----------------------------------------------------------------------------
@@ -201,10 +203,10 @@
   (if (< i 0) (cons 45 (String.natDigits (Int.natAbs i))) (String.natDigits (Int.natAbs i))))
 (sig fn String.ofNat ((n Nat)) String)
 (requirement String.toUTF8_ofNat ((n Nat))
-  (= (String.toUTF8 (String.ofNat n)) (String.natDigits n)))
+  (= (ByteArray.toNats (String.toUTF8 (String.ofNat n))) (String.natDigits n)))
 (sig fn String.ofInt ((i Int)) String)
 (requirement String.toUTF8_ofInt ((i Int))
-  (= (String.toUTF8 (String.ofInt i)) (String.intDigits i)))
+  (= (ByteArray.toNats (String.toUTF8 (String.ofInt i))) (String.intDigits i)))
 ;; a number read: the number a text's decimal digits spell, and nothing where the text is
 ;; empty or holds a byte that is no digit — no sign, no space, and no `_` between digits,
 ;; which Lean's `String.toNat?` takes. `acc` is the number of the digits before `bs`. What
@@ -221,7 +223,7 @@
     ((cons b r) (String.digitsVal 0 (cons b r)))))
 (sig fn String.toNat? ((s String)) (Option Nat))
 (requirement String.toNat?_is ((s String))
-  (= (String.toNat? s) (String.natOfDigits (String.toUTF8 s))))
+  (= (String.toNat? s) (String.natOfDigits (ByteArray.toNats (String.toUTF8 s)))))
 (requirement String.toNat?_ofNat ((n Nat)) (= (String.toNat? (String.ofNat n)) (some n)))
 ;; an integer read: the digits, or a `-` and the digits of what is then below zero or zero;
 ;; what `String.ofInt` writes is read back
@@ -238,7 +240,7 @@
          ((some v) (some (Int.ofNat v))))))))
 (sig fn String.toInt? ((s String)) (Option Int))
 (requirement String.toInt?_is ((s String))
-  (= (String.toInt? s) (String.intOfDigits (String.toUTF8 s))))
+  (= (String.toInt? s) (String.intOfDigits (ByteArray.toNats (String.toUTF8 s)))))
 (requirement String.toInt?_ofInt ((i Int)) (= (String.toInt? (String.ofInt i)) (some i)))
 
 ;; ---- a text cut -----------------------------------------------------------------------------------
@@ -253,13 +255,14 @@
        ((cons y u) (if (Nat.beq x y) (String.isPrefixOf t u) false))))))
 (sig fn String.startsWith ((s String) (p String)) Bool)
 (requirement String.startsWith_is ((s String) (p String))
-  (= (String.startsWith s p) (String.isPrefixOf (String.toUTF8 p) (String.toUTF8 s))))
+  (= (String.startsWith s p)
+    (String.isPrefixOf (ByteArray.toNats (String.toUTF8 p)) (ByteArray.toNats (String.toUTF8 s)))))
 (sig fn String.endsWith ((s String) (p String)) Bool)
 (requirement String.endsWith_is ((s String) (p String))
   (= (String.endsWith s p)
-    (String.isPrefixOf (String.toUTF8 p)
-      (List.drop (- (List.length (String.toUTF8 s)) (List.length (String.toUTF8 p)))
-        (String.toUTF8 s)))))
+    (String.isPrefixOf (ByteArray.toNats (String.toUTF8 p))
+      (List.drop (- (String.utf8ByteSize s) (String.utf8ByteSize p))
+        (ByteArray.toNats (String.toUTF8 s))))))
 ;; whether the bytes `p` stand somewhere in the bytes `b`; a text holds another where its
 ;; bytes do, and every text holds the empty one
 (def String.isInfixOf ((p (List Nat)) (b (List Nat))) Bool
@@ -269,30 +272,31 @@
     ((cons x t) (if (String.isPrefixOf p (cons x t)) true (String.isInfixOf p t)))))
 (sig fn String.contains ((s String) (sub String)) Bool)
 (requirement String.contains_is ((s String) (sub String))
-  (= (String.contains s sub) (String.isInfixOf (String.toUTF8 sub) (String.toUTF8 s))))
-;; the text before a byte offset, and the text from it on: the piece where it is a text,
-;; nothing where the offset is past the end or inside a character
+  (= (String.contains s sub)
+    (String.isInfixOf (ByteArray.toNats (String.toUTF8 sub)) (ByteArray.toNats (String.toUTF8 s)))))
+;; the text before a byte offset, and the text from it on: the piece of the text's bytes
+;; where it is a text, nothing where the offset is past the end or inside a character
 (sig fn String.take? ((s String) (i Nat)) (Option String))
 (requirement String.take?_is ((s String) (i Nat))
   (= (String.take? s i)
-    (if (<= i (List.length (String.toUTF8 s))) (String.fromUTF8? (List.take i (String.toUTF8 s)))
+    (if (<= i (String.utf8ByteSize s)) (String.fromUTF8? (ByteArray.extract (String.toUTF8 s) 0 i))
     none)))
 (sig fn String.drop? ((s String) (i Nat)) (Option String))
 (requirement String.drop?_is ((s String) (i Nat))
   (= (String.drop? s i)
-    (if (<= i (List.length (String.toUTF8 s))) (String.fromUTF8? (List.drop i (String.toUTF8 s)))
-    none)))
+    (if (<= i (String.utf8ByteSize s))
+      (String.fromUTF8? (ByteArray.extract (String.toUTF8 s) i (String.utf8ByteSize s)))
+      none)))
 ;; a text without the text it begins with, or ends with; nothing where it does not
 (sig fn String.dropPrefix? ((s String) (p String)) (Option String))
 (requirement String.dropPrefix?_is ((s String) (p String))
   (= (String.dropPrefix? s p)
-    (if (String.startsWith s p) (String.drop? s (List.length (String.toUTF8 p))) none)))
+    (if (String.startsWith s p) (String.drop? s (String.utf8ByteSize p)) none)))
 (sig fn String.dropSuffix? ((s String) (p String)) (Option String))
 (requirement String.dropSuffix?_is ((s String) (p String))
   (= (String.dropSuffix? s p)
-    (if (String.endsWith s p)
-      (String.take? s (- (List.length (String.toUTF8 s)) (List.length (String.toUTF8 p))))
-      none)))
+    (if (String.endsWith s p) (String.take? s (- (String.utf8ByteSize s) (String.utf8ByteSize p)))
+    none)))
 ;; the pieces of a text between the places its separator stands, first to last; the text alone
 ;; where the separator is empty or stands nowhere. The pieces with the separator between each
 ;; two are the text
@@ -377,7 +381,7 @@
 ;; text is its characters
 (sig fn String.ofList ((cs (List Char))) String)
 (requirement String.toUTF8_ofList ((cs (List Char)))
-  (= (String.toUTF8 (String.ofList cs)) (String.utf8Encode cs)))
+  (= (ByteArray.toNats (String.toUTF8 (String.ofList cs))) (String.utf8Encode cs)))
 (sig fn String.toList ((s String)) (List Char))
 (requirement String.ofList_toList ((s String)) (= (String.ofList (String.toList s)) s))
 (requirement String.toList_ofList ((cs (List Char))) (= (String.toList (String.ofList cs)) cs))

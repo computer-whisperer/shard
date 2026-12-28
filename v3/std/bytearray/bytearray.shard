@@ -110,3 +110,55 @@
 (fn ByteArray.toNats ((b ByteArray)) (List Nat)
   (List.map (fun ((x UInt8)) Nat (UInt8.toNat x)) (ByteArray.data b)))
 (fulfills ByteArray.toNats_is (by rfl))
+;; a byte's number is below 256, so it makes the byte again; and a number's byte has the
+;; number modulo 256
+(theorem ofNat_toNat ((x UInt8)) (= (UInt8.ofNat (UInt8.toNat x)) x)
+  (exact
+    (UInt8.ext (UInt8.ofNat (UInt8.toNat x)) x
+      (Eq.trans (UInt8.toNat_ofNat (UInt8.toNat x)) (Nat.mod_eq_of_lt (UInt8.toNat_lt x))))))
+(theorem map_ofNat_toNat ((l (List UInt8))) (= (List.map UInt8.ofNat (List.map UInt8.toNat l)) l)
+  (by
+    (induction l
+      ((nil () rfl)
+       (cons (x r ih)
+         (show
+           (= (cons (UInt8.ofNat (UInt8.toNat x)) (List.map UInt8.ofNat (List.map UInt8.toNat r)))
+             (cons x r)))
+         (rw ih)
+         (rw (ofNat_toNat x))
+         rfl)))))
+(fulfills ByteArray.ofNats_toNats
+  (by
+    (cases b
+      ((mk (d)
+         (show (= (ByteArray.mk (List.map UInt8.ofNat (List.map UInt8.toNat d))) (ByteArray.mk d)))
+         (rw (map_ofNat_toNat d))
+         rfl)))))
+(theorem map_toNat_ofNat ((ns (List Nat)))
+  (= (List.map UInt8.toNat (List.map UInt8.ofNat ns)) (List.map (fun ((n Nat)) (mod n 256)) ns))
+  (by
+    (induction ns
+      ((nil () rfl)
+       (cons (n r ih)
+         (show
+           (= (cons (UInt8.toNat (UInt8.ofNat n)) (List.map UInt8.toNat (List.map UInt8.ofNat r)))
+             (cons (mod n 256) (List.map (fun ((n Nat)) (mod n 256)) r))))
+         (rw ih)
+         (rw (UInt8.toNat_ofNat n))
+         rfl)))))
+(fulfills ByteArray.toNats_ofNats (exact (map_toNat_ofNat ns)))
+(fulfills ByteArray.ext_nats
+  (by (rw (<- (ByteArray.ofNats_toNats a))) (rw (<- (ByteArray.ofNats_toNats b))) (rw h) rfl))
+;; the map over a list's length, over two lists joined, and over a list dropped and taken
+(fulfills ByteArray.length_toNats
+  (exact (@List.length_map UInt8 Nat (ByteArray.data b) UInt8.toNat)))
+(fulfills ByteArray.toNats_append
+  (exact (@List.map_append UInt8 Nat UInt8.toNat (ByteArray.data a) (ByteArray.data b))))
+(fulfills ByteArray.toNats_extract
+  (by
+    (show
+      (= (List.map UInt8.toNat (List.take (- stop start) (List.drop start (ByteArray.data b))))
+        (List.take (- stop start) (List.drop start (List.map UInt8.toNat (ByteArray.data b))))))
+    (rw (@List.map_take UInt8 Nat UInt8.toNat (List.drop start (ByteArray.data b)) (- stop start)))
+    (rw (@List.map_drop UInt8 Nat UInt8.toNat (ByteArray.data b) start))
+    rfl))

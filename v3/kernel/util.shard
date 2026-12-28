@@ -10,11 +10,13 @@
 (import "descent.shard")
 (import "../std/list.shard")
 (import "../std/string")
+(import "../std/bytearray")
 (use Init Bool Int List Nat Option Ordering Prod congrArg)
 (use Init.Bool false true)
 (use Init.List cons nil)
 (use Init.Option none some)
 (use std.string)
+(use std.bytearray)
 
 ;; ---- lists ------------------------------------------------------------
 
@@ -142,9 +144,12 @@
     (arith)))
 
 ;; ---- text---------------------------------------------------------------
-;; Text here is a list of bytes, and a literal is the library's `String` (std/string):
-;; `(utf8 "…")` is the literal's bytes, each an integer — a copy of the text's own
-(fn utf8 ((s String)) (List Int) (byte_ints (String.toUTF8 s)))
+;; Text here is a list of bytes, and a literal is the library's `String` (std/string), whose
+;; bytes are a run of the library's (std/bytearray): `(text_nats s)` is the numbers of a
+;; text's bytes, and `(utf8 "…")` the literal's bytes, each an integer — a copy of the
+;; text's own
+(fn text_nats ((s String)) (List Nat) (ByteArray.toNats (String.toUTF8 s)))
+(fn utf8 ((s String)) (List Int) (byte_ints (text_nats s)))
 (fn byte_ints ((bs (List Nat))) (List Int)
   (measure (struct bs))
   (match bs
@@ -153,8 +158,9 @@
 ;; a literal's bytes, for a proof that needs them: `(utf8 "…")` is the integers of the bytes
 ;; written, by what the text module's view states of a text made of bytes — a proof cites
 ;; this and K computes the rest; no step computes through the module (LAW 18)
-(theorem utf8_lit ((bs (List Nat)) (h (Utf8 bs))) (= (utf8 (String.fromUTF8 bs h)) (byte_ints bs))
-  (by (unfold utf8) (rw (String.toUTF8_fromUTF8 bs h)) rfl))
+(theorem utf8_lit ((bs (List Nat)) (h (Utf8 bs)))
+  (= (utf8 (String.fromUTF8Nats bs h)) (byte_ints bs))
+  (by (unfold utf8) (unfold text_nats) (rw (String.toUTF8_fromUTF8Nats bs h)) rfl))
 (fn utf8_all ((ss (List String))) (List (List Int))
   (measure (struct ss))
   (match ss
@@ -231,7 +237,7 @@
 ;; function of the toolchain makes a text of bytes that are none (docs/LAW.md §6, 43)
 (fn text_of_utf8? ((bs (List Int))) (Option String)
   (match (byte_nats? bs)
-    ((some t) (String.fromUTF8? t))
+    ((some t) (String.fromUTF8? (ByteArray.ofNats t)))
     (none none)))
 ;; one text before another: byte by byte, a prefix first — the library's order of two texts
 (fn text_lt ((a String) (b String)) Bool

@@ -100,7 +100,8 @@ and `Char`, its `UInt8` and `ByteArray` (`v3/std/uint`, `v3/std/bytearray`; sect
 `ByteArray` and `UInt8`, which the host file takes (`v3/std/bytes.shard`), `Fin`, `Subtype` and
 the program's own types. A string literal is a
 `String` (`v3/std/string`, which a file that holds a literal is given without an import); its bytes
-are `(Bytes.ofNats (String.toUTF8 s))` (`v3/std/bytes.shard`; section 14 lists the library's functions). A proof
+are `(String.toUTF8 s)`, a run of the library's bytes, and what the host takes of them is
+`(Bytes.ofNats (ByteArray.toNats (String.toUTF8 s)))` (`v3/std/bytearray`, `v3/std/bytes.shard`; section 14 lists the library's functions). A proof
 field or argument is erased: `(Fin.mk i h)` runs as `i` (`v3/examples/path/path.shard`).
 
 ## 5. Functions, and what makes one a definition
@@ -457,11 +458,13 @@ The library's own types of those names are the two modules below.
 | `Byte.ofNat` | `((n Nat)) UInt8` | `n mod 256` as a byte |
 | `UInt8.toNat` | `((b UInt8)) Nat` | a byte's number (Init's function, given its program here) |
 
-Bytes become a text by `String.fromUTF8?`, and a text something `write` takes by `(Bytes.ofNats (String.toUTF8 s))` (`v3/std/string`, below): this file names no text and imports no module, so that the proof libraries above it see no view by it.
+A text becomes something `write` takes by `(Bytes.ofNats (ByteArray.toNats (String.toUTF8 s)))` — its bytes are a run of the LIBRARY's bytes, and the host takes Lean's (`v3/std/string`, `v3/std/bytearray`, below) —: this file names no text and imports no module, so that the proof libraries above it see no view by it.
 
 **`v3/std/string`**, a module behind a view: the library's own text. `(import "…/std/string")`
 names the DIRECTORY, and `(use std.string)` opens it. `String` is opaque: a consumer makes one by the functions
-below and knows it by its bytes, a `(List Nat)`. A string literal IS this type (`LAW.md` §6,
+below and knows it by its bytes, a run of the library's bytes — a `ByteArray` of
+`v3/std/bytearray`, which a file imports where it names that type or a function on it: the
+numbers of a text's bytes are `(ByteArray.toNats (String.toUTF8 s))`. A string literal IS this type (`LAW.md` §6,
 61), and a file that holds one needs no import of the module — it writes `(use std.string)`
 where it NAMES the type or a function (`v3/examples/string/literal_main.shard`; `LANGUAGE.md`,
 "A string literal is the library's text"). The program of such a file runs with no directory named: a run, a dump, a build and
@@ -473,9 +476,10 @@ An offset counts BYTES.
 
 | name | binders, result | does |
 |---|---|---|
-| `String.fromUTF8` | `((bs (List Nat)) (h (Utf8 bs))) String` | the text of bytes with the evidence that they are well-formed UTF-8; of bytes written out the evidence is `(utf8_ok_sound BYTES (Eq.refl Bool.true))`, K evaluating the view's decision |
-| `String.fromUTF8?` | `((bs (List Nat))) (Option String)` | the text of bytes decided where the program runs; `none` where they are no UTF-8 |
-| `String.toUTF8` | `((s String)) (List Nat)` | the text's bytes; `(Bytes.ofNats (String.toUTF8 s))` is what `write` takes |
+| `String.fromUTF8Nats` | `((bs (List Nat)) (h (Utf8 bs))) String` | the text of bytes written out as numbers, with the evidence that they are well-formed UTF-8: `(utf8_ok_sound NUMBERS (Eq.refl Bool.true))`, K evaluating the view's decision. A string literal is this call |
+| `String.fromUTF8` | `((b ByteArray) (h (Utf8 (ByteArray.toNats b)))) String` | the text of a run of bytes with the evidence that its numbers are well-formed UTF-8 |
+| `String.fromUTF8?` | `((b ByteArray)) (Option String)` | the text of a run of bytes decided where the program runs; `none` where they are no UTF-8: `(String.fromUTF8? (ByteArray.ofNats ns))` of numbers |
+| `String.toUTF8` | `((s String)) ByteArray` | the text's bytes, a run; `(ByteArray.toNats (String.toUTF8 s))` their numbers, and `(Bytes.ofNats …)` of those what `write` takes |
 | `String.append` | `((s String) (t String)) String` | the two texts, one after the other |
 | `String.join`, `String.intercalate` | `((ss (List String))) String`, `((sep String) (ss (List String))) String` | a list of texts as one; and with `sep` between each two: `(String.intercalate ", " (list "a" "b"))` is `a, b` |
 | `String.utf8ByteSize` | `((s String)) Nat` | how many bytes |
@@ -498,11 +502,19 @@ An offset counts BYTES.
 | `String.replicate` | `((n Nat) (c Char)) String` | the character `n` times: `(String.replicate 4 (char " "))` is four spaces |
 
 A proof about a text cites the view's requirements, each by name with `exact` or `rw`; `unfold`
-and `reduce` do not step a function of the view (rule 18). What each function answers is one:
-`String.toUTF8_fromUTF8`, `String.toUTF8_append`, `String.utf8ByteSize_is`, `String.toUTF8_ofNat`,
-`String.startsWith_is`, `String.take?_is` and the like — a join by its equations, `String.join_cons` and `String.intercalate_cons`, a number read by `String.toNat?_is` over `String.natOfDigits` —; `String.valid` gives the evidence back of any
+and `reduce` do not step a function of the view (rule 18). What each function answers is one,
+stated over the byte array's own function where it has the one meant — `String.toUTF8_append`
+(`ByteArray.append`), `String.utf8ByteSize_is` (`ByteArray.size`), `String.take?_is`
+(`ByteArray.extract`), `String.compare_is` — and over the NUMBERS of a text's bytes
+everywhere else — `String.toUTF8_fromUTF8Nats`, `String.toUTF8_ofNat`, `String.startsWith_is`
+and the like; the byte array's view says what a run's numbers are (`ByteArray.length_toNats`,
+`ByteArray.toNats_append`, `ByteArray.ext_nats`). The bytes of a literal:
+`(= (ByteArray.toNats (String.toUTF8 "hi")) (list 104 105))` by
+`(rw String.toUTF8_fromUTF8Nats) rfl`; its size by `(rw String.utf8ByteSize_is)
+(rw (<- ByteArray.length_toNats)) (rw String.toUTF8_fromUTF8Nats) rfl`
+(`v3/examples/string/literal_main.shard`). Further — a join by its equations, `String.join_cons` and `String.intercalate_cons`, a number read by `String.toNat?_is` over `String.natOfDigits` —; `String.valid` gives the evidence back of any
 text, `String.ext` makes two texts of the same bytes one, and `String.eq_of_beq` turns a test into
-an equation. The definitions they are stated over — `Utf8`, `utf8_ok`, `String.natDigits`,
+an equation. The definitions the numbers' statements are over — `Utf8`, `utf8_ok`, `String.natDigits`,
 `String.isPrefixOf` — are the view's in full, and K computes them at closed arguments;
 `utf8_ok_complete` says the decision answers yes on every text's bytes. Of `String.splitOn` the view
 states that its pieces, the separator between each two, are the text
@@ -517,7 +529,7 @@ Lean's own text functions — `Init.String.append`, `Init.Nat.repr`, `Init.Strin
 does not import them: its text is the library's.
 
 **`v3/std/uint`** and **`v3/std/bytearray`**, two modules behind views: the library's own byte
-and run of bytes. `(import "…/std/uint")`, `(import "…/std/bytearray")`, `(use std.uint)`,
+and run of bytes, which a text's bytes are. `(import "…/std/uint")`, `(import "…/std/bytearray")`, `(use std.uint)`,
 `(use std.bytearray)`. `UInt8` is a structure in full, a number below 256 with its evidence;
 `ByteArray` is opaque, known by the list of its bytes. They bear the names of Lean's two
 types, which `v3/std/bytes.shard` and the host file above are on: a file opens the library's
@@ -531,7 +543,7 @@ run by `(Bytes.ofNats (ByteArray.toNats b))` (`v3/examples/bytes/bytes_main.shar
 | `UInt8.ofNat?` | `((n Nat)) (Option UInt8)` | the byte of a number below 256; `none` from 256 up |
 | `UInt8.compare` | `((a UInt8) (b UInt8)) Ordering` | the order of two bytes, their numbers'; `(if (= a b) X Y)` at two bytes calls `UInt8.decEq`, which the view registers |
 | `ByteArray.ofList`, `ByteArray.toList` | `((l (List UInt8))) ByteArray`, `((b ByteArray)) (List UInt8)` | a run of bytes of a list, and the list of a run's bytes: each the other's inverse. A run is scanned by a recursion of your own over the list |
-| `ByteArray.ofNats`, `ByteArray.toNats` | `((ns (List Nat))) ByteArray`, `((b ByteArray)) (List Nat)` | a run of numbers, each taken mod 256, and a run's bytes as numbers: `(ByteArray.ofNats (String.toUTF8 s))` is a text's bytes |
+| `ByteArray.ofNats`, `ByteArray.toNats` | `((ns (List Nat))) ByteArray`, `((b ByteArray)) (List Nat)` | a run of numbers, each taken mod 256, and a run's bytes as numbers: `(ByteArray.toNats (String.toUTF8 s))` is the numbers of a text's bytes |
 | `ByteArray.empty`, `ByteArray.size` | `() ByteArray`, `((b ByteArray)) Nat` | the run of no bytes; how many bytes |
 | `ByteArray.push`, `ByteArray.append` | `((b ByteArray) (x UInt8)) ByteArray`, `((a ByteArray) (b ByteArray)) ByteArray` | a byte put after a run; two runs, one after the other |
 | `ByteArray.get?` | `((b ByteArray) (i Nat)) (Option UInt8)` | the byte at index `i`, counted from 0; `none` past the end |
@@ -542,7 +554,10 @@ A proof about a byte or a run cites the views' requirements by name, as for a te
 `UInt8.toNat_ofNat`, `UInt8.ext`, `ByteArray.toList_ofList`, `ByteArray.size_is`,
 `ByteArray.toList_push`, `ByteArray.toList_append`, `ByteArray.get?_is`,
 `ByteArray.toList_extract`, `ByteArray.compare_is`, `ByteArray.toList_ofNats`,
-`ByteArray.toNats_is`; `ByteArray.ext` makes two runs of the same bytes one. That the two
+`ByteArray.toNats_is`, and of a run's numbers `ByteArray.ofNats_toNats`,
+`ByteArray.toNats_ofNats`, `ByteArray.length_toNats`, `ByteArray.toNats_append`,
+`ByteArray.toNats_extract`; `ByteArray.ext` makes two runs of the same bytes one, and
+`ByteArray.ext_nats` two of the same numbers. That the two
 types are Lean's is proven in `v3/std/tie/bytes.shard`, which a program does not import.
 
 **`v3/std/derive.shard`**, `(use std.derive)`: numbers as text.

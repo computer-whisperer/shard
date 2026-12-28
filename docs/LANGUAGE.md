@@ -569,7 +569,7 @@ file; two things about how they are written set them apart.
   symbol is `(sym "…")` (`kernel/sym.shard`), which holds its text as a `String`, and the
   printers that build a text join `String`s (`String.append`, `String.ofNat`, `String.ofInt`). A
   proof that needs a literal's bytes cites `kernel.util.utf8_lit`, which is the view's
-  requirement `String.toUTF8_fromUTF8` under `utf8`: no step computes through the module
+  requirement `String.toUTF8_fromUTF8Nats` under `utf8`: no step computes through the module
   (`kernel/json.shard`).
 - **A value the position gives no type to states it.** A `match`, a list literal, a
   comparison meant as a `Bool` or a negative numeral bound by a `let` takes its type from the
@@ -866,6 +866,7 @@ used.
 | a parameter whose directory was not a root, or whose discharge is `pending`, `fn` or refused | enters as the parameter it is; what rests on it lists it in the record's `params=` (`v3/pins/loader/view_link_partial`) |
 | K refuses a declaration in the linked environment | `LINK-ERROR NAME REASON: at CONSTANT`, an error of the load |
 | a consumer's function defined by a measure, its obligation proved in the consumer's file | the proof is linked as any theorem is, and the function rests on what the proof rests on there: no parameter the implementation discharged (`v3/pins/loader/view_link_measured`) |
+| an IMPLEMENTATION's function defined by a measure, its obligation proved from the laws of another view the implementation consumes — the text module's `String.splitOn`, whose descent is the byte array's | the same: where that other view's directory is a root too, the proof is linked, K checking it where the other view's calls are their implementations, and a consumer of the first view rests on no parameter of either. The proof's account in the implementation's own check, which names the other view's parameters, is not what the link reports (`v3/pins/loader/view_link_measured_impl`) |
 | two implementations each proved from the other's parameters | every discharge is recorded — each check passes in its own fork — and no environment holds both: `LINK-ERROR NAME link_cycle` (`v3/pins/loader/view_link_cycle`) |
 | a load without `--link`, or one where no implementation was checked | no `LINK` record, and nothing is checked twice: a theorem stays conditional on its parameters |
 
@@ -1060,11 +1061,14 @@ behind a view as in a plain file; a path in an `import` is no literal, and the t
 own files are never asked. Lean's `String` is no type of a literal: a file that wants one
 builds it of Lean's own functions, as the files that tie the library to Lean do
 (`v3/std/tie/`). `"abc"` is
-`(std.string.String.fromUTF8 BYTES EVIDENCE)`: the bytes written, a `(List Nat)`, and the evidence
+`(std.string.String.fromUTF8Nats BYTES EVIDENCE)`: the bytes written, as numbers, a `(List Nat)`, and the evidence
 that they are well-formed UTF-8, which K has by evaluating a decision the view states on them
 — `utf8_ascii` where every byte is below 128, `utf8_ok` otherwise —, so a record of what
-holds a literal names `std.string.String`, `std.string.String.fromUTF8` and `std.string.utf8_ascii_sound`
-(or `utf8_ok_sound`) under `params=` until the load links the module's directory. Its program
+holds a literal names `std.string.String`, `std.string.String.fromUTF8Nats` and `std.string.utf8_ascii_sound`
+(or `utf8_ok_sound`) under `params=` until the load links the module's directory. The text's
+bytes are then a run of the library's bytes, the run of those numbers
+(`(ByteArray.toNats (String.toUTF8 "abc"))` is the numbers written: the view's
+`String.toUTF8_fromUTF8Nats`). Its program
 is that function's call at the bytes, the same in the three readings; a binary computes it
 once in a run, the evaluators at each evaluation. THE PROGRAM RUNS AS ANY VIEW'S DOES: the
 view is given, and the module's implementation is linked by reach where a program that makes
@@ -1073,7 +1077,7 @@ for a root that holds no library; a build; `prove`, where a tactic library holds
 No command names `v3/std/string`.
 A literal of 8,188 bytes or more has no checked reading (K's depth; `OPEN.md` §1). `(if (= s "abc") …)` at two texts is the
 decision the view registers ("What a view holds"), and a proof about a literal cites the
-view's requirements, `(rw String.toUTF8_fromUTF8)`; `reduce` and `rfl` do not compute a
+view's requirements, `(rw String.toUTF8_fromUTF8Nats)`; `reduce` and `rfl` do not compute a
 literal's bytes, which stand behind the view (`LAW.md` §6, 64). A file that NAMES the type
 writes `(use std.string)` or the full name: the import is given, no name is opened. Example
 and what holds it: `v3/examples/string/literal_main.shard` with `v3/examples/string/banner`, `std_test.sh`
@@ -1646,7 +1650,7 @@ types and type arguments; proofs — any term whose type is a proposition, a bin
 `let` that binds one; universe levels. Kept: constructors and calls at their runtime arguments.
 Rewritten: a generated matcher becomes a `match` on its rows; `ite` and `dite` become `if` on the
 decision; a case analysis of a two-constructor type that ignores the fields becomes `if`; an
-operator becomes its primitive; a string literal is the call of the text module's function at its bytes (`String.fromUTF8`); Init's `absurd` becomes
+operator becomes its primitive; a string literal is the call of the text module's function at its bytes (`String.fromUTF8Nats`); Init's `absurd` becomes
 *absurd*. Some Init structures are represented by their one runtime field and have no cell of
 their own: `Fin`, `Subtype`, `BitVec`, `UInt8`, `UInt32`, `Char`, `Array`, `ByteArray`, `String`
 — Lean's, each of them: the library's own types of those names (`v3/std/string`, `v3/std/uint`,

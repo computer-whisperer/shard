@@ -120,18 +120,26 @@ mod tests {
     // UTF-8 —, and a file that holds one is given the module.
     // ------------------------------------------------------------------
 
-    /// The library's text module and the list file its implementation imports, as the tree
-    /// has them: a scratch root that holds them is a root with a library.
-    const TEXT_MODULE: [(&str, &str); 3] = [
+    /// The library's text module, the two modules it stands on — a run of bytes and a byte —
+    /// and the list file their implementations import, as the tree has them: a scratch root
+    /// that holds them is a root with a library.
+    const TEXT_MODULE: [(&str, &str); 7] = [
         ("std/list.shard", include_str!("../../v3/std/list.shard")),
+        ("std/uint/mod.req.shard", include_str!("../../v3/std/uint/mod.req.shard")),
+        ("std/uint/uint.shard", include_str!("../../v3/std/uint/uint.shard")),
+        ("std/bytearray/mod.req.shard", include_str!("../../v3/std/bytearray/mod.req.shard")),
+        ("std/bytearray/bytearray.shard", include_str!("../../v3/std/bytearray/bytearray.shard")),
         ("std/string/mod.req.shard", include_str!("../../v3/std/string/mod.req.shard")),
         ("std/string/string.shard", include_str!("../../v3/std/string/string.shard")),
     ];
 
     /// The value of `call`, a `(List Nat)`, in a toolchain file holding `src` under a root
-    /// that holds the text module.
+    /// that holds the text module. `(bytes s)` is there the numbers of a text's bytes: the
+    /// text's run of bytes, which the byte array's module gives as numbers.
     fn eval_with_text(src: &str, call: &str) -> ast::Expr {
-        let file = format!("{OPEN}{src}\n(fn probe () (List Nat) {call})\n");
+        let bytes = "(fn bytes ((s std.string.String)) (List Nat) \
+                     (std.bytearray.ByteArray.toNats (std.string.String.toUTF8 s)))";
+        let file = format!("(import \"../std/bytearray\")\n{OPEN}{bytes}\n{src}\n(fn probe () (List Nat) {call})\n");
         let mut files: Vec<(&str, &str)> = TEXT_MODULE.to_vec();
         files.push(("kernel/t.shard", &file));
         let (root, l) = closure(&files, FACTS);
@@ -145,24 +153,24 @@ mod tests {
     fn string_literal_is_the_librarys_text() {
         let m = "(fn id ((x Int)) Int x)";
         // 'x'=120, '+'=43, 'y'=121.
-        assert_eq!(eval_with_text(m, "(std.string.String.toUTF8 \"x+y\")"), int_list(&[120, 43, 121]));
+        assert_eq!(eval_with_text(m, "(bytes \"x+y\")"), int_list(&[120, 43, 121]));
         // The empty text has no byte.
-        assert_eq!(eval_with_text(m, "(std.string.String.toUTF8 \"\")"), int_list(&[]));
+        assert_eq!(eval_with_text(m, "(bytes \"\")"), int_list(&[]));
         // Digits are their ASCII codes, not their numeric value.
-        assert_eq!(eval_with_text(m, "(std.string.String.toUTF8 \"0\")"), int_list(&[48]));
+        assert_eq!(eval_with_text(m, "(bytes \"0\")"), int_list(&[48]));
         // Bytes, not code points: λ (U+03BB) is two.
-        assert_eq!(eval_with_text(m, "(std.string.String.toUTF8 \"λ\")"), int_list(&[0xCE, 0xBB]));
+        assert_eq!(eval_with_text(m, "(bytes \"λ\")"), int_list(&[0xCE, 0xBB]));
     }
 
-    /// A text is no list: a list-shaped fn takes its bytes, which the module's function
-    /// reads, and two texts joined have the bytes of both.
+    /// A text is no list: a list-shaped fn takes the numbers of its bytes, which the two
+    /// modules' functions read, and two texts joined have the bytes of both.
     #[test]
     fn text_bytes_are_a_list() {
         let m = "(fn tail ((xs (List Nat))) (List Nat) \
                    (match xs (nil nil) ((cons _ r) r)))";
-        assert_eq!(eval_with_text(m, "(tail (std.string.String.toUTF8 \"hello\"))"), int_list(&[101, 108, 108, 111]));
+        assert_eq!(eval_with_text(m, "(tail (bytes \"hello\"))"), int_list(&[101, 108, 108, 111]));
         assert_eq!(
-            eval_with_text(m, "(std.string.String.toUTF8 (std.string.String.append \"a\" \"bc\"))"),
+            eval_with_text(m, "(bytes (std.string.String.append \"a\" \"bc\"))"),
             int_list(&[97, 98, 99])
         );
     }

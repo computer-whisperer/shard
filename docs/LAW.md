@@ -134,23 +134,29 @@ The detail, file by file, is in `KERNEL.md`.
   of the library's functions it calls: `v3/std/list.shard` — `List.append`, `List.reverse`,
   `List.length`, `List.take`, `List.drop`, `List.get?Internal`, and `List.map` at two
   accessors —, and for text, which is the library's own (`v3/std/string`), that
-  module's programs: a text made of the bytes a literal writes and a text's bytes read, its
-  decision of well-formed UTF-8 where the import reads a string of the export as a text — a
-  name's component, a record's kind, the word of a binder, of a hint and of a definition's
-  safety —, joining and a number's digits for the names K composes itself and for what it
-  prints — a name, a level, a term, a verdict's line, the counts, which no check reads —,
-  its comparison and its decision of equality where two names are compared and where the
-  import tells a record's kind, and its order of two texts where a level's normal form
-  orders two parameters by their names. That these are Lean's `String.fromUTF8?`, `String.append`, `Nat.repr`,
-  `Int.repr` and equality is proven in `v3/std/tie/string.shard`, which no program reads
-  and CI checks — the order is the library's own, stated over a text's bytes, and has no
-  tie —; K's run rests on the programs, not on that proof: rulings 43, 61 and 67). It is reviewed
+  module's programs, and under them those of the run of bytes a text is and of a byte
+  (`v3/std/bytearray`, `v3/std/uint`): a text made of the bytes a literal writes — the run
+  of those numbers, each a byte by its remainder modulo 256, which the literal's evidence
+  bounds — and a text's bytes read as numbers, its decision of well-formed UTF-8 on a run's
+  numbers where the import reads a string of the export as a text — a name's component, a
+  record's kind, the word of a binder, of a hint and of a definition's safety —, joining,
+  which is two runs joined, and a number's digits for the names K composes itself and for
+  what it prints — a name, a level, a term, a verdict's line, the counts, which no check
+  reads —, its comparison and its decision of equality, which are the run's, a byte at a
+  time by its number, where two names are compared and where the import tells a record's
+  kind, and its order of two texts, the run's, where a level's normal form orders two
+  parameters by their names. That these are Lean's `String.fromUTF8?`, `String.append`,
+  `Nat.repr`, `Int.repr` and equality is proven in `v3/std/tie/string.shard`, and that the
+  run of bytes and the byte are Lean's `ByteArray` and `UInt8` in `v3/std/tie/bytes.shard`,
+  which no program reads and CI checks — the order is the library's own, stated over a
+  run's bytes, and has no tie —; K's run rests on the programs, not on those proofs: rulings
+  43, 61, 67 and 69). It is reviewed
   source, not proven. The evidence is the replay of all of `Init` against Lean's own verdicts and a
   battery of hostile declarations that must be refused.
 - The engine that runs K: the Rust bootstrap (about 7,700 lines and the Rust compiler; 6,000
   of them are the reader, which reads K's sources as it reads any program's — a function that
   takes a function among them, each instance read from the function's source), and the table of
-  facts about Init's constants it reads them by (`v3/kernel/init.facts`, 74 lines, printed by
+  facts about Init's constants it reads them by (`v3/kernel/init.facts`, 76 lines, printed by
   the loader from K and compared with K's by a test). When K runs
   as a native binary, also the unproven compiler, its runtime and the C compiler; the binaries are
   compared with the bootstrap, not proven equal to it.
@@ -2211,7 +2217,42 @@ admitted that the logic does not derive.
     `List.toByteArray`, and `ByteArray.get?`, the byte at an index or nothing, where Lean's
     `ByteArray.get` takes evidence —; a second way
     to make a byte, `UInt8.ofNat?`, which answers nothing from 256 up; the two functions
-    between a run of bytes and a list of numbers; and what each requirement states.
+    between a run of bytes and a list of numbers; and what each requirement states. On that
+    report, which asked whether to build landing B, put the three names up to be changed
+    and said the reading of "proceed" above: "Go ahead with B". (The release of landing B;
+    no word on the names, which stand, nor on the reading, which stands: C and D are each
+    asked for when come to.) BUILT OF IT: a text is a run of the library's bytes —
+    `String.toUTF8` answers a `ByteArray`, `String.fromUTF8` and `String.fromUTF8?` take
+    one, and what well-formed UTF-8 is stays a definition over numbers, held of a run's
+    numbers —; a string literal is the text module's function from bytes written out as
+    numbers, `String.fromUTF8Nats`, the same term but for that name, in the loader's three
+    readings and to the Rust reader, which is trusted (§4) and was edited in that one name;
+    K's symbol file and the toolchain's sources read a text's bytes through one function
+    of the helper file; and the text's tie is restated through the bytes'
+    (`DECISIONS.md`, Files, modules and views, "A text is a run of the library's bytes").
+    §4's sentence on K names the two modules' programs K now runs. The agent's, in
+    building it and reported with the build: the literal's function and its name — Lean's
+    word `String.fromUTF8` is the function from a byte array with its evidence (rule 17),
+    so the function from numbers written out is the library's own —; that a requirement
+    of the text's view is stated over the byte array's own function where it has the one
+    meant — two runs joined, a size, a piece cut out, the order — and over the numbers of
+    a text's bytes everywhere else; six laws added to the byte array's view of what a
+    run's numbers are; `String.compareBytes` gone from the text's view, the byte array's
+    order saying it; and, a departure from the page's list for this landing, NO
+    `Char.ofUInt8`: nothing calls it until the toolchain's raw input is on bytes (§5, no
+    design without a consumer). FOUND IN BUILDING IT, mended and pinned, in the loader's
+    account above K (§4): the link had K check again, where the views' calls are their
+    implementations, only the descent proofs the main line wrote; one an implementation
+    wrote from another view's laws — the text's split, whose descent is the byte
+    array's — was reported by its account in the implementation's own check, so a
+    consumer's linked theorem kept parameters that were none. The link checks such a
+    proof in the linked environment too (`KERNEL.md`, the account above K; pin
+    `view_link_measured_impl`). The fault refused to call closed what was closed, and
+    never the reverse. AND FOUND BY THE PROBE of the Rust reader's edit, which found no
+    disagreement of that edit, a hole older than this landing and not mended in it: two
+    files that construct one identity are not refused where an implementation linked by
+    reach reads one of them, and the program that runs is then not the one proven
+    (`OPEN.md` §1): the next work (§5, soundness first).
 
 The text of rules 25 and 26, written from rulings 12 and 13: "LAW 25 and 26 look good to ratify."
 

@@ -1,26 +1,43 @@
 ;;; v3/std/tie/string.shard — the library's text is Lean's: the file that ties v3/std/string to
-;;; Lean's `String` (docs/LAW.md §6, 58 and 61). No program is here and no file a program is
-;;; made of imports this one: a consumer of the text module loads none of Lean's theory of
+;;; Lean's `String` (docs/LAW.md §6, 58, 61 and 69). No program is here and no file a program
+;;; is made of imports this one: a consumer of the text module loads none of Lean's theory of
 ;;; text, and CI checks this file (v3/kernel/test/std_test.sh). It is a consumer of the module
 ;;; too — it sees the view, cites its requirements, and the link leaves no parameter under a
 ;;; theorem of it.
 ;;;
-;;; What it proves, a byte array and the list of its bytes' numbers taken for one another by
-;;; `Bytes.toNats` and `Bytes.ofNats` (std/bytes.shard):
+;;; Two kinds of bytes meet here. A text holds a run of bytes of the library's
+;;; (v3/std/bytearray) and a `String` of Lean's a byte array of Lean's; bytes.shard beside
+;;; this file proves the one the other, and its maps, `ByteArray.toInit` and
+;;; `ByteArray.ofInit`, carry a text's bytes. What well-formed UTF-8 is, is stated of a list of
+;;; NUMBERS: a byte array of Lean's and such a list are taken for one another by
+;;; `Bytes.toNats` and `Bytes.ofNats` (std/bytes.shard), a run of the library's and its
+;;; numbers by its view's `ByteArray.toNats`. In this file `ByteArray` and `UInt8` written
+;;; bare are LEAN's, which the validator's side, most of the file, is on; the library's two
+;;; types and their functions are written in full, `std.bytearray.ByteArray.toNats`. The
+;;; names of bytes.shard stand bare too (`ByteArray.toInit`, `ByteArray.size_toInit`,
+;;; `UInt8.toInit`): none of them is a name of Lean's.
+;;;
+;;; What it proves:
 ;;;   validateUTF8_eq_utf8_ok   Lean's validator of a byte array is the library's decision of
-;;;                             its bytes
-;;;   utf8_iff_isValidUTF8      so a byte array's bytes are `Utf8`, the library's definition
+;;;                             its bytes' numbers
+;;;   utf8_iff_isValidUTF8      so a byte array's numbers are `Utf8`, the library's definition
 ;;;                             of well-formed UTF-8, exactly where the array is Lean's
 ;;;                             `ByteArray.IsValidUTF8`
 ;;;   toNats_ofNats_of_utf8     a `Utf8` list goes to a byte array and back, each of its
 ;;;                             numbers a byte; `ofNats_toNats` the other way round
 ;;;   utf8_iff_isValidUTF8_ofNats   and of ANY list of numbers: it is `Utf8` exactly where it
 ;;;                             goes to a byte array and back and that array is valid for Lean
+;;;   toNats_toInit, toNats_ofInit   a run of the library's taken to Lean's keeps its numbers,
+;;;                             and so does a byte array of Lean's taken to the library's;
+;;;                             `toInit_eq_ofNats`, a run taken to Lean's is the byte array of
+;;;                             its numbers
 ;;;   String.toInit, String.ofInit   the two types, each the other's: `String.ofInit_toInit`,
-;;;                             `String.toInit_ofInit`
+;;;                             `String.toInit_ofInit`, `String.toInit_inj`
 ;;;   and the functions that are Lean's, under them: `String.toInit_fromUTF8`
-;;;   (`String.fromUTF8`), `String.toByteArray_toInit` and `String.toUTF8_ofInit` (a text's
-;;;   bytes are its `String`'s), `String.map_toInit_fromUTF8?` (`String.fromUTF8?`),
+;;;   (`String.fromUTF8`), `String.toInit_fromUTF8Nats` (`String.fromUTF8Nats`, which a string
+;;;   literal is: Lean's `String.fromUTF8` of the byte array of the numbers written),
+;;;   `String.toByteArray_toInit` and `String.toUTF8_ofInit` (a text's bytes are its
+;;;   `String`'s), `String.map_toInit_fromUTF8?` (`String.fromUTF8?`),
 ;;;   `String.toInit_append` (`String.append`), `String.toInit_join` (`String.join`),
 ;;;   `String.toInit_intercalate` (`String.intercalate`), `String.utf8ByteSize_toInit`,
 ;;;   `String.beq_iff_toInit_eq`, `String.toInit_ofNat` (`Nat.repr`), `String.toInit_ofInt`
@@ -45,14 +62,26 @@
 ;;; of the bounds; so Lean's test of two, three and four bytes is the library's (`pc2`, `pc3`,
 ;;; `pc4`). Then a byte array as the list from an index on (`bytes_at`), a step of the loop
 ;;; for each class of first byte, and the loop by induction on the bytes left (`walk_all`).
+;;; The two types of a text are then each a run of bytes with the evidence, the run taken to
+;;; the other type by bytes.shard's maps and the evidence by the theorem above
+;;; (`isValidUTF8_toInit`, `utf8_ofInit`). A function the view states by the byte array's own
+;;; — two texts joined, a text's size — is tied by bytes.shard's theorem of that function
+;;; (`ByteArray.toInit_append`, `ByteArray.size_toInit`); one it states of the numbers of a
+;;; text's bytes — a number's digits, a literal, a list of characters in char.shard — by the
+;;; bytes of the text's `String` as the byte array of those numbers
+;;; (`String.toByteArray_toInit_ofNats`).
 
 (import "../string")
+(import "../uint")
+(import "../bytearray")
+(import "bytes.shard")
 (import "init_utf8.shard")
 (import "../bytes.shard")
 (use Init And Array Bool ByteArray Eq Iff Int List Nat Not Option Or UInt32 UInt8 absurd congrArg
   dif_neg dif_pos eq_false_of_ne_true if_neg if_pos ne_true_of_eq_false)
 (use std.string)
 (use std.bytes)
+(use std.tie.bytes)
 (use std.tie.init_utf8)
 (use Init.ByteArray.utf8DecodeChar?)
 (use Init.List cons nil)
@@ -628,7 +657,6 @@
                    rfl)))))))))))
 ;; ---- a byte array as the list the library walks ------------------------------------------------
 (def bytes_at ((b ByteArray) (i Nat)) (List Nat) (Bytes.listToNats (List.drop i (Bytes.toList b))))
-(theorem size_is ((b ByteArray)) (= (ByteArray.size b) (List.length (Bytes.toList b))) (by rfl))
 (theorem drop_getD ((l (List UInt8)))
   (forall ((i Nat))
     (-> (< i (List.length l))
@@ -1411,63 +1439,179 @@
        (rw (<- (And.left q)))
        (exact (Iff.mpr (utf8_iff_isValidUTF8 (Bytes.ofNats bs)) (And.right q)))))))
 
+;; ---- a run of bytes of the library's, as Lean's byte array, by its numbers ----------------------
+;; a byte taken to Lean's keeps its number, so Lean's bytes of a run taken to Lean's are, as
+;; numbers, the run's numbers; and the numbers of a byte array of Lean's taken to the library's
+;; are its own
+(theorem listToNats_map_toInit ((l (List std.uint.UInt8)))
+  (= (Bytes.listToNats (List.map UInt8.toInit l)) (List.map std.uint.UInt8.toNat l))
+  (by
+    (induction l
+      ((nil () rfl)
+       (cons (x r ih)
+         (show
+           (= (cons (std.uint.UInt8.toNat x) (Bytes.listToNats (List.map UInt8.toInit r)))
+             (cons (std.uint.UInt8.toNat x) (List.map std.uint.UInt8.toNat r))))
+         (rw ih)
+         rfl)))))
+(theorem toNats_toInit ((a std.bytearray.ByteArray))
+  (= (Bytes.toNats (ByteArray.toInit a)) (std.bytearray.ByteArray.toNats a))
+  (by
+    (rw (std.bytearray.ByteArray.toNats_is a))
+    (exact (listToNats_map_toInit (std.bytearray.ByteArray.toList a)))))
+(theorem toNats_ofInit ((b ByteArray))
+  (= (std.bytearray.ByteArray.toNats (ByteArray.ofInit b)) (Bytes.toNats b))
+  (by (rw (<- (toNats_toInit (ByteArray.ofInit b)))) (rw (ByteArray.toInit_ofInit b)) rfl))
+;; so a run taken to Lean's is the byte array of its numbers
+(theorem toInit_eq_ofNats ((a std.bytearray.ByteArray))
+  (= (ByteArray.toInit a) (Bytes.ofNats (std.bytearray.ByteArray.toNats a)))
+  (by (rw (<- (toNats_toInit a))) (exact (Eq.symm (ofNats_toNats (ByteArray.toInit a))))))
+;; and the evidence goes with the bytes, each way: a run whose numbers are `Utf8` is valid for
+;; Lean, and a byte array valid for Lean has `Utf8` numbers as a run of the library's
+(theorem isValidUTF8_toInit
+  ((a std.bytearray.ByteArray) (h (Utf8 (std.bytearray.ByteArray.toNats a))))
+  (ByteArray.IsValidUTF8 (ByteArray.toInit a))
+  (by
+    (apply (Iff.mp (utf8_iff_isValidUTF8 (ByteArray.toInit a))) ((rw (toNats_toInit a)) (exact h)))))
+(theorem utf8_ofInit ((b ByteArray) (h (ByteArray.IsValidUTF8 b)))
+  (Utf8 (std.bytearray.ByteArray.toNats (ByteArray.ofInit b)))
+  (by (rw (toNats_ofInit b)) (exact (Iff.mpr (utf8_iff_isValidUTF8 b) h))))
+
 ;; ---- the two types: a text of the library's and a `String` of Lean's, each the other -------------
+;; each holds a run of bytes with the evidence: the text's bytes taken to Lean's, and back
 (def String.toInit ((s String)) Init.String
-  (Init.String.ofByteArray (Bytes.ofNats (String.toUTF8 s))
-    (isValidUTF8_ofNats (String.toUTF8 s) (String.valid s))))
+  (Init.String.ofByteArray (ByteArray.toInit (String.toUTF8 s))
+    (isValidUTF8_toInit (String.toUTF8 s) (String.valid s))))
 (def String.ofInit ((s Init.String)) String
-  (String.fromUTF8 (Bytes.toNats (Init.String.toByteArray s))
-    (Iff.mpr (utf8_iff_isValidUTF8 (Init.String.toByteArray s)) (Init.String.isValidUTF8 s))))
+  (String.fromUTF8 (ByteArray.ofInit (Init.String.toByteArray s))
+    (utf8_ofInit (Init.String.toByteArray s) (Init.String.isValidUTF8 s))))
 (theorem String.toUTF8_ofInit ((s Init.String))
-  (= (String.toUTF8 (String.ofInit s)) (Bytes.toNats (Init.String.toByteArray s)))
+  (= (String.toUTF8 (String.ofInit s)) (ByteArray.ofInit (Init.String.toByteArray s)))
   (by (unfold String.ofInit) (rw String.toUTF8_fromUTF8) rfl))
 (theorem String.toByteArray_toInit ((s String))
-  (= (Init.String.toByteArray (String.toInit s)) (Bytes.ofNats (String.toUTF8 s)))
+  (= (Init.String.toByteArray (String.toInit s)) (ByteArray.toInit (String.toUTF8 s)))
   (by rfl))
-;; a text of bytes with their evidence is Lean's `String` of the byte array with its own
-(theorem String.toInit_fromUTF8 ((bs (List Nat)) (h (Utf8 bs)))
-  (= (String.toInit (String.fromUTF8 bs h))
+;; and the bytes of a text's `String` are the byte array of the text's numbers, which is how
+;; a function the view states over the numbers is tied
+(theorem String.toByteArray_toInit_ofNats ((s String))
+  (= (Init.String.toByteArray (String.toInit s))
+    (Bytes.ofNats (std.bytearray.ByteArray.toNats (String.toUTF8 s))))
+  (exact (toInit_eq_ofNats (String.toUTF8 s))))
+;; a text of a run of bytes with their evidence is Lean's `String` of the run taken to Lean's
+;; with its own
+(theorem String.toInit_fromUTF8
+  ((b std.bytearray.ByteArray) (h (Utf8 (std.bytearray.ByteArray.toNats b))))
+  (= (String.toInit (String.fromUTF8 b h))
+    (Init.String.fromUTF8 (ByteArray.toInit b) (isValidUTF8_toInit b h)))
+  (by
+    (apply
+      (Iff.mp
+        (@Init.String.toByteArray_inj (String.toInit (String.fromUTF8 b h))
+          (Init.String.fromUTF8 (ByteArray.toInit b) (isValidUTF8_toInit b h))))
+      ((show (= (ByteArray.toInit (String.toUTF8 (String.fromUTF8 b h))) (ByteArray.toInit b)))
+       (rw (String.toUTF8_fromUTF8 b h))
+       rfl))))
+;; and a text of bytes written out as numbers, which a string literal is, is Lean's `String`
+;; of the byte array of those numbers
+(theorem String.toInit_fromUTF8Nats ((bs (List Nat)) (h (Utf8 bs)))
+  (= (String.toInit (String.fromUTF8Nats bs h))
     (Init.String.fromUTF8 (Bytes.ofNats bs) (isValidUTF8_ofNats bs h)))
   (by
     (apply
       (Iff.mp
-        (@Init.String.toByteArray_inj (String.toInit (String.fromUTF8 bs h))
+        (@Init.String.toByteArray_inj (String.toInit (String.fromUTF8Nats bs h))
           (Init.String.fromUTF8 (Bytes.ofNats bs) (isValidUTF8_ofNats bs h))))
-      ((show (= (Bytes.ofNats (String.toUTF8 (String.fromUTF8 bs h))) (Bytes.ofNats bs)))
-       (rw (String.toUTF8_fromUTF8 bs h))
+      ((rw (String.toByteArray_toInit_ofNats (String.fromUTF8Nats bs h)))
+       (rw (String.toUTF8_fromUTF8Nats bs h))
        rfl))))
 (theorem String.ofInit_toInit ((s String)) (= (String.ofInit (String.toInit s)) s)
   (by
     (apply (String.ext (String.ofInit (String.toInit s)) s)
       ((rw (String.toUTF8_ofInit (String.toInit s)))
-       (show (= (Bytes.toNats (Bytes.ofNats (String.toUTF8 s))) (String.toUTF8 s)))
-       (exact (toNats_ofNats_of_utf8 (String.toUTF8 s) (String.valid s)))))))
+       (exact (ByteArray.ofInit_toInit (String.toUTF8 s)))))))
 (theorem String.toInit_ofInit ((s Init.String)) (= (String.toInit (String.ofInit s)) s)
   (by
     (apply (Iff.mp (@Init.String.toByteArray_inj (String.toInit (String.ofInit s)) s))
-      ((show (= (Bytes.ofNats (String.toUTF8 (String.ofInit s))) (Init.String.toByteArray s)))
+      ((show (= (ByteArray.toInit (String.toUTF8 (String.ofInit s))) (Init.String.toByteArray s)))
        (rw (String.toUTF8_ofInit s))
-       (exact (ofNats_toNats (Init.String.toByteArray s)))))))
+       (exact (ByteArray.toInit_ofInit (Init.String.toByteArray s)))))))
 (theorem String.toInit_inj ((s String) (t String) (h (= (String.toInit s) (String.toInit t))))
   (= s t)
   (by (rw (<- (String.ofInit_toInit s))) (rw (<- (String.ofInit_toInit t))) (rw h) rfl))
 
 ;; ---- each function is Lean's, a text taken to its `String` ------------------------------------------
 ;; how many bytes
-(theorem len_ofNats ((ns (List Nat))) (= (List.length (Bytes.listOfNats ns)) (List.length ns))
-  (by
-    (induction ns
-      ((nil () rfl)
-       (cons (a r ih) (show (= (+ (List.length (Bytes.listOfNats r)) 1) (+ (List.length r) 1)))
-         (rw ih)
-         rfl)))))
 (theorem String.utf8ByteSize_toInit ((s String))
   (= (Init.String.utf8ByteSize (String.toInit s)) (String.utf8ByteSize s))
-  (by
-    (rw (String.utf8ByteSize_is s))
-    (show (= (List.length (Bytes.listOfNats (String.toUTF8 s))) (List.length (String.toUTF8 s))))
-    (exact (len_ofNats (String.toUTF8 s)))))
+  (by (rw (String.utf8ByteSize_is s)) (exact (ByteArray.size_toInit (String.toUTF8 s)))))
 ;; two texts joined
+(theorem String.toInit_append ((s String) (t String))
+  (= (String.toInit (String.append s t)) (Init.String.append (String.toInit s) (String.toInit t)))
+  (by
+    (apply
+      (Iff.mp
+        (@Init.String.toByteArray_inj (String.toInit (String.append s t))
+          (Init.String.append (String.toInit s) (String.toInit t))))
+      ((show
+         (= (ByteArray.toInit (String.toUTF8 (String.append s t)))
+           (ByteArray.append (ByteArray.toInit (String.toUTF8 s))
+             (ByteArray.toInit (String.toUTF8 t)))))
+       (rw (String.toUTF8_append s t))
+       (exact (ByteArray.toInit_append (String.toUTF8 s) (String.toUTF8 t)))))))
+;; two texts compared
+(theorem String.beq_of_eq ((s String) (t String) (e (= s t))) (= (String.beq s t) true)
+  (by (rw e) (exact (String.beq_self t))))
+(theorem String.beq_iff_toInit_eq ((s String) (t String))
+  (Iff (= (String.beq s t) true) (= (String.toInit s) (String.toInit t)))
+  (exact
+    (Iff.intro
+      (fun ((h (= (String.beq s t) true)))
+        (@congrArg String Init.String s t String.toInit (String.eq_of_beq s t h)))
+      (fun ((h (= (String.toInit s) (String.toInit t))))
+        (String.beq_of_eq s t (String.toInit_inj s t h))))))
+;; a text from bytes, decided
+(theorem some_toString
+  ((x String)
+   (b ByteArray)
+   (p (ByteArray.IsValidUTF8 b))
+   (e (= (String.toUTF8 x) (ByteArray.ofInit b))))
+  (= (String.toInit x) (Init.String.ofByteArray b p))
+  (by
+    (apply (Iff.mp (@Init.String.toByteArray_inj (String.toInit x) (Init.String.ofByteArray b p)))
+      ((show (= (ByteArray.toInit (String.toUTF8 x)) b)) (rw e) (exact (ByteArray.toInit_ofInit b))))))
+(theorem isSome_none ((T Type) (o (Option T)) (h (= (Option.isSome o) false))) (= o Option.none)
+  (by (cases o ((none () rfl) (some (v) (exact (Bool.noConfusion h)))))))
+(theorem String.map_toInit_fromUTF8? ((b ByteArray))
+  (= (Option.map String.toInit (String.fromUTF8? (ByteArray.ofInit b))) (Init.String.fromUTF8? b))
+  (by
+    (rw (fromUTF8_eq b))
+    (have ok (= (Option.isSome (String.fromUTF8? (ByteArray.ofInit b))) (ByteArray.validateUTF8 b))
+      (rw (String.fromUTF8?_isSome (ByteArray.ofInit b)))
+      (rw (toNats_ofInit b))
+      (exact (Eq.symm (validateUTF8_eq_utf8_ok b))))
+    (apply (bool_split (ByteArray.validateUTF8 b))
+      ((intro hv)
+       (rw (dif_pos hv))
+       (cases (String.fromUTF8? (ByteArray.ofInit b)) e
+         ((none ()
+            (have q (= (Option.isSome (@Option.none String)) true)
+              (rw (<- e))
+              (exact (Eq.trans ok hv)))
+            (exact (Bool.noConfusion q)))
+          (some (x)
+            (show
+              (= (Option.some (String.toInit x))
+                (Option.some
+                  (Init.String.ofByteArray b (Iff.mp (@ByteArray.validateUTF8_eq_true_iff b) hv)))))
+            (rw
+              (some_toString x b (Iff.mp (@ByteArray.validateUTF8_eq_true_iff b) hv)
+                (String.fromUTF8?_some (ByteArray.ofInit b) x e)))
+            rfl))))
+      ((intro hv)
+       (rw (dif_neg (ne_true_of_eq_false hv)))
+       (rw (isSome_none String (String.fromUTF8? (ByteArray.ofInit b)) (Eq.trans ok hv)))
+       rfl))))
+;; the byte array of two lists of numbers joined is Lean's two byte arrays joined
 (theorem ofNats_append ((xs (List Nat)) (ys (List Nat)))
   (= (Bytes.listOfNats (List.append xs ys))
     (List.append (Bytes.listOfNats xs) (Bytes.listOfNats ys)))
@@ -1489,70 +1633,6 @@
         (Bytes.ofList (List.append (Bytes.listOfNats xs) (Bytes.listOfNats ys)))))
     (rw (ofNats_append xs ys))
     rfl))
-(theorem String.toInit_append ((s String) (t String))
-  (= (String.toInit (String.append s t)) (Init.String.append (String.toInit s) (String.toInit t)))
-  (by
-    (apply
-      (Iff.mp
-        (@Init.String.toByteArray_inj (String.toInit (String.append s t))
-          (Init.String.append (String.toInit s) (String.toInit t))))
-      ((show
-         (= (Bytes.ofNats (String.toUTF8 (String.append s t)))
-           (ByteArray.append (Bytes.ofNats (String.toUTF8 s)) (Bytes.ofNats (String.toUTF8 t)))))
-       (rw (String.toUTF8_append s t))
-       (exact (ofNats_append_bytes (String.toUTF8 s) (String.toUTF8 t)))))))
-;; two texts compared
-(theorem String.beq_of_eq ((s String) (t String) (e (= s t))) (= (String.beq s t) true)
-  (by (rw e) (exact (String.beq_self t))))
-(theorem String.beq_iff_toInit_eq ((s String) (t String))
-  (Iff (= (String.beq s t) true) (= (String.toInit s) (String.toInit t)))
-  (exact
-    (Iff.intro
-      (fun ((h (= (String.beq s t) true)))
-        (@congrArg String Init.String s t String.toInit (String.eq_of_beq s t h)))
-      (fun ((h (= (String.toInit s) (String.toInit t))))
-        (String.beq_of_eq s t (String.toInit_inj s t h))))))
-;; a text from bytes, decided
-(theorem some_toString
-  ((x String)
-   (b ByteArray)
-   (p (ByteArray.IsValidUTF8 b))
-   (e (= (String.toUTF8 x) (Bytes.toNats b))))
-  (= (String.toInit x) (Init.String.ofByteArray b p))
-  (by
-    (apply (Iff.mp (@Init.String.toByteArray_inj (String.toInit x) (Init.String.ofByteArray b p)))
-      ((show (= (Bytes.ofNats (String.toUTF8 x)) b)) (rw e) (exact (ofNats_toNats b))))))
-(theorem isSome_none ((T Type) (o (Option T)) (h (= (Option.isSome o) false))) (= o Option.none)
-  (by (cases o ((none () rfl) (some (v) (exact (Bool.noConfusion h)))))))
-(theorem String.map_toInit_fromUTF8? ((b ByteArray))
-  (= (Option.map String.toInit (String.fromUTF8? (Bytes.toNats b))) (Init.String.fromUTF8? b))
-  (by
-    (rw (fromUTF8_eq b))
-    (have ok (= (Option.isSome (String.fromUTF8? (Bytes.toNats b))) (ByteArray.validateUTF8 b))
-      (rw (String.fromUTF8?_isSome (Bytes.toNats b)))
-      (exact (Eq.symm (validateUTF8_eq_utf8_ok b))))
-    (apply (bool_split (ByteArray.validateUTF8 b))
-      ((intro hv)
-       (rw (dif_pos hv))
-       (cases (String.fromUTF8? (Bytes.toNats b)) e
-         ((none ()
-            (have q (= (Option.isSome (@Option.none String)) true)
-              (rw (<- e))
-              (exact (Eq.trans ok hv)))
-            (exact (Bool.noConfusion q)))
-          (some (x)
-            (show
-              (= (Option.some (String.toInit x))
-                (Option.some
-                  (Init.String.ofByteArray b (Iff.mp (@ByteArray.validateUTF8_eq_true_iff b) hv)))))
-            (rw
-              (some_toString x b (Iff.mp (@ByteArray.validateUTF8_eq_true_iff b) hv)
-                (String.fromUTF8?_some (Bytes.toNats b) x e)))
-            rfl))))
-      ((intro hv)
-       (rw (dif_neg (ne_true_of_eq_false hv)))
-       (rw (isSome_none String (String.fromUTF8? (Bytes.toNats b)) (Eq.trans ok hv)))
-       rfl))))
 ;; a number's digits. Lean's are characters, the library's their bytes: a digit's character is one
 ;; byte, tried on the ten
 (def pdigit ((d Nat)) Bool
@@ -1620,8 +1700,7 @@
 (theorem String.toInit_ofNat ((n Nat)) (= (String.toInit (String.ofNat n)) (Nat.repr n))
   (by
     (apply (Iff.mp (@Init.String.toByteArray_inj (String.toInit (String.ofNat n)) (Nat.repr n)))
-      ((show
-         (= (Bytes.ofNats (String.toUTF8 (String.ofNat n))) (Init.String.toByteArray (Nat.repr n))))
+      ((rw (String.toByteArray_toInit_ofNats (String.ofNat n)))
        (rw (String.toUTF8_ofNat n))
        (exact (Eq.symm (natDigits_bytes n)))))))
 (theorem String.toInit_ofInt ((i Int)) (= (String.toInit (String.ofInt i)) (Int.repr i))
@@ -1635,9 +1714,10 @@
                (Init.String.append (Init.String.ofList (List.cons (Init.Char.ofNat 45) List.nil))
                  (Nat.repr (Int.natAbs i)))))
            ((show
-              (= (Bytes.ofNats (String.toUTF8 (String.ofInt i)))
+              (= (Init.String.toByteArray (String.toInit (String.ofInt i)))
                 (ByteArray.append (Bytes.ofNats (cons 45 nil))
                   (Init.String.toByteArray (Nat.repr (Int.natAbs i))))))
+            (rw (String.toByteArray_toInit_ofNats (String.ofInt i)))
             (rw (String.toUTF8_ofInt i))
             (unfold String.intDigits)
             (rw (if_pos h))
@@ -1648,25 +1728,22 @@
            (Iff.mp
              (@Init.String.toByteArray_inj (String.toInit (String.ofInt i))
                (Nat.repr (Int.natAbs i))))
-           ((show
-              (= (Bytes.ofNats (String.toUTF8 (String.ofInt i)))
-                (Init.String.toByteArray (Nat.repr (Int.natAbs i)))))
+           ((rw (String.toByteArray_toInit_ofNats (String.ofInt i)))
             (rw (String.toUTF8_ofInt i))
             (unfold String.intDigits)
             (rw (if_neg h))
             (exact (Eq.symm (natDigits_bytes (Int.natAbs i)))))))))))
 ;; a list of texts as one. The text of no bytes is Lean's empty `String`, which its `join` and
 ;; its `intercalate` answer of no text
-(theorem toInit_empty () (= (String.toInit (String.fromUTF8 nil Utf8.nil)) (Init.String.ofList nil))
+(theorem toInit_empty ()
+  (= (String.toInit (String.fromUTF8Nats nil Utf8.nil)) (Init.String.ofList nil))
   (by
     (apply
       (Iff.mp
-        (@Init.String.toByteArray_inj (String.toInit (String.fromUTF8 nil Utf8.nil))
+        (@Init.String.toByteArray_inj (String.toInit (String.fromUTF8Nats nil Utf8.nil))
           (Init.String.ofList nil)))
-      ((show
-         (= (Bytes.ofNats (String.toUTF8 (String.fromUTF8 nil Utf8.nil)))
-           (Init.String.toByteArray (Init.String.ofList nil))))
-       (rw (String.toUTF8_fromUTF8 nil Utf8.nil))
+      ((rw (String.toByteArray_toInit_ofNats (String.fromUTF8Nats nil Utf8.nil)))
+       (rw (String.toUTF8_fromUTF8Nats nil Utf8.nil))
        (rw Init.String.ofList_nil)
        (rw Init.String.toByteArray_empty)
        rfl))))

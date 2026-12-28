@@ -312,7 +312,7 @@ else echo "plain_test: comment.shard: the two readings differ (the reader exits 
 # the fixture's control `proof_captures` — a lambda whose proof names a local its program does
 # not — is three lines the two readings give differently (readings_test.sh (2); OPEN.md §1):
 # the loader's dump is the typed route's, the reader's the reading without elaboration
-partial 173 186 8 3 v3 v3/pins/readings/main.shard
+partial 197 210 8 3 v3 v3/pins/readings/main.shard
 
 # the run: one line of the differential's inputs per argument
 checks=$((checks+1))

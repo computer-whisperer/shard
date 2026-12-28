@@ -516,6 +516,9 @@ entries are explained under "Measured" at the end.
     Lean's byte and array types into the module's own files and into every proof about a
     byte —; not an `Int`. The definition's rules bound every byte of a text below 245, so
     no separate range is carried. A byte runs as a number on both engines either way.
+    (This holds of the DEFINITION still: `Utf8` is stated of numbers. What a text hands
+    out is a run of the library's bytes, a `ByteArray`, and the definition is held of
+    that run's numbers: "A text is a run of the library's bytes", below.)
   - The decision walks a byte a step and counts the bytes of a tested character still to
     pass (`utf8_go`), its look-ahead in three definitions that do not recurse. Not the
     obvious form — match the first byte, then one to three more, and go on with what is
@@ -943,8 +946,70 @@ entries are explained under "Measured" at the end.
   `empty`, `size`, `push`, `append`, `extract`, the list of a run's bytes (against Lean's
   `ByteArray.toList`, a loop by an index) and the byte at an index in range (against Lean's
   `ByteArray.get`) are Lean's. Not tied: `UInt8.ofNat?` and the order of two runs, which
-  Lean's library has no function for; `ByteArray.toNats`, until the text's tie is restated
-  through this one; the two decisions of equality.
+  Lean's library has no function for; the two decisions of equality. A run's numbers are
+  tied in the text's tie, which holds Lean's bytes as numbers (the entry below).
+- A TEXT IS A RUN OF THE LIBRARY'S BYTES (2026-12-28; `v3/std/string` on `v3/std/bytearray`;
+  `LAW.md` §6, 69, its second landing, released as "Go ahead with B"). Agreed with the
+  page of ruling 69: `String.toUTF8` answers a `ByteArray`, `String.fromUTF8` and
+  `String.fromUTF8?` take one, what well-formed UTF-8 is stays the definition over numbers,
+  and a literal keeps its form under a function of its own name. The agent's in building
+  it, reported with the build, each cheap to change:
+  - THE LITERAL'S FUNCTION IS `String.fromUTF8Nats`: the text of bytes written out as
+    numbers with the evidence that they are `Utf8`, stated by
+    `(= (ByteArray.toNats (String.toUTF8 (String.fromUTF8Nats bs h))) bs)`. A literal is
+    that call at the bytes written and the evidence of the decision K evaluates — the term
+    it was, but for the name —, in the elaborator, the reader of programs and the Rust
+    reader, the last edited in the one name. Chosen because Lean's word `String.fromUTF8`
+    is the function from a byte array with its evidence (rule 17), which the library's
+    function of that name now is. Not `String.ofNats`, which reads beside `String.ofNat`,
+    a number's digits. Not a literal as `(String.fromUTF8 (ByteArray.ofNats BYTES) …)`: its
+    evidence would be of the run's numbers, which K cannot compute through a view's
+    functions, and the trusted reader would know two functions by name where it knows one.
+  - A REQUIREMENT IS STATED OVER THE BYTE ARRAY'S OWN FUNCTION WHERE IT HAS THE ONE MEANT,
+    AND OVER THE NUMBERS ELSEWHERE. Two texts joined are `ByteArray.append` of their bytes,
+    a text's size `ByteArray.size`, a cut `ByteArray.extract`, the order
+    `ByteArray.compare` — Lean's own statements of those are of the byte array too —; the
+    digits, the tests of a prefix and an infix, a text of characters and `String.valid` are
+    over `(ByteArray.toNats (String.toUTF8 s))`, the numbers the view's definitions are
+    stated of. Not every requirement over the numbers: a cut would then make a run of a
+    piece of a list of numbers, where the byte array has the piece. No abbreviation for a
+    text's numbers in the view: one spelling, and a view's `def` has no program for a
+    consumer.
+  - THE BYTE ARRAY'S VIEW STATES WHAT A RUN'S NUMBERS ARE, six laws: a run's numbers make
+    the run and the numbers of a run made of numbers are those modulo 256
+    (`ofNats_toNats`, `toNats_ofNats`), two runs of the same numbers are one (`ext_nats`),
+    the numbers are as many as the bytes (`length_toNats`), and the numbers of two runs
+    joined and of a piece cut out are the numbers joined and cut (`toNats_append`,
+    `toNats_extract`). Each follows from what the view stated; a consumer cites them
+    where it would have derived them (the text module, its tie, the examples).
+  - `String.compareBytes` IS GONE from the text's view: `ByteArray.compare` says it.
+  - INSIDE, a text is a structure of the run and the proof of its numbers. What is asked
+    of the bytes as a run is the byte array's function — joined, the size, a piece cut
+    out, equality, the order, the bytes themselves —, the ones K runs most among them;
+    what a definition states of numbers — digits written and read, the tests of a prefix,
+    the split, a text's characters — runs on the run's numbers and makes a run of
+    numbers, a pass over the bytes each way, with one lemma that a `Utf8` list goes to a
+    run and back unchanged, each of its numbers below 256. Not a second set of programs
+    at the bytes themselves, each proven the definition's: the speed is bought back when
+    something needs it (ruling 61's "Don't worry about the time increases"). Measured on
+    the dev box, the 64 native entrypoints of the toolchain's tests, their times summed:
+    1,389 s before the byte types, 1,753 s with the text on them, a quarter more — a
+    text is three cells deep and a cell a byte where it was one cell over a list of
+    numbers —; the full replay of Init is ten minutes as it was.
+  - NO `Char.ofUInt8`, which the page listed for this landing: nothing calls it until the
+    toolchain's raw input is on bytes (the next landing).
+  - THE TOOLCHAIN reads a text's bytes as numbers through one function of the helper file
+    (`kernel/util.shard` `text_nats`), which the symbol file, the C emitter's mangling and
+    the index's row code call, and makes a text of bytes from outside by the byte array's
+    `ByteArray.ofNats` before `String.fromUTF8?`: copies, each until the raw input is a run
+    of bytes. A program that writes a text hands the host
+    `(Bytes.ofNats (ByteArray.toNats (String.toUTF8 s)))`, until the host file is the
+    library's.
+  - THE TIE (`v3/std/tie/string.shard`, `tie/char.shard`) is restated through the bytes'
+    tie: a text is Lean's `String` of `(ByteArray.toInit (String.toUTF8 s))`, a run of the
+    library's bytes and Lean's byte array of it have the same numbers
+    (`toNats_toInit`), and `String.toInit_fromUTF8Nats` says what a literal is as Lean's
+    `String`. Every theorem that was there stands, restated where it named a text's bytes.
 
 ## The toolchain as a library
 

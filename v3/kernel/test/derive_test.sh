@@ -28,7 +28,7 @@ out=$(load v3/std/derive.shard)
 want library "$out" 'runnable 0  refused 0  pending 0  realized 2  defined 30  errors 0'
 checks=$((checks+1))
 n=$(echo "$out" | grep '^DERIVE ' | grep -vc ' cap=idx ')   # a constructor index is its own record
-[ "$n" -eq 15 ] || { echo "derive_test: the library registers $n procedures, not 15"; fail=$((fail+1)); }
+[ "$n" -eq 19 ] || { echo "derive_test: the library registers $n procedures, not 19"; fail=$((fail+1)); }
 want library "$out" 'DERIVE std.derive.List_UInt8.decEq type=(List UInt8) cap=eq policy=structural fields=std.derive.Byte.decEq'
 want library "$out" 'DERIVE std.string.String.decEq type=std.string.String cap=eq policy=by fields='
 want library "$out" 'DERIVE std.string.String.compare type=std.string.String cap=ord policy=by fields='

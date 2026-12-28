@@ -1,6 +1,7 @@
 ;;; v3/examples/string/module_main.shard — the library's own text (v3/std/string, a module behind
-;;; a view): a text made of bytes with the evidence that they are UTF-8, and of bytes checked
-;;; where the program runs; texts joined and compared — by the module's function and by `=`,
+;;; a view), on the library's run of bytes (v3/std/bytearray): a text made of bytes written
+;;; out as numbers with the evidence that they are UTF-8, and of a run of bytes checked where
+;;; the program runs; texts joined and compared — by the module's function and by `=`,
 ;;; the decision its view registers —, a number's digits; and a text cut — a
 ;;; prefix and a suffix tested and dropped, a cut at a byte offset at a boundary, inside a
 ;;; character of two bytes and past the end, a split at a separator of one byte, of two, and at
@@ -9,31 +10,33 @@
 ;;;
 ;;; A literal `"…"` is the library's text (docs/LAW.md §6, 61). `t` takes one through its bytes
 ;;; and back, checked where the program runs: what `String.fromUTF8?` answers of bytes that are
-;;; a text's. `hello` is the form a literal has, written out: the bytes, and the evidence K
-;;; has by evaluating the view's decision.
+;;; a text's. `hello` is the form a literal has, written out: the bytes as numbers, and the
+;;; evidence K has by evaluating the view's decision.
 (import "../../std/string")
+(import "../../std/bytearray")
 (import "../../std/bytes.shard")
 (import "../../std/host.shard")
 (use Init Bool Eq Int List Nat Option absurd)
 (use std.host)
 (use std.bytes)
 (use std.string)
+(use std.bytearray)
 
-(fn empty () String (String.fromUTF8 List.nil Utf8.nil))
+(fn empty () String (String.fromUTF8Nats List.nil Utf8.nil))
 (fn t ((s String)) String
   (match (String.fromUTF8? (String.toUTF8 s))
     (Option.none (empty))
     ((Option.some x) x)))
 (fn hello () String
-  (String.fromUTF8 (list 104 195 169 108 108 111)
+  (String.fromUTF8Nats (list 104 195 169 108 108 111)
     (utf8_ok_sound (list 104 195 169 108 108 111) (Eq.refl Bool.true))))
 ;; what a consumer proves of a text it proves from the view's requirements, and the link leaves
 ;; no parameter under it (std_test.sh)
-(theorem hello_bytes () (= (String.toUTF8 hello) (list 104 195 169 108 108 111))
+(theorem hello_bytes () (= (ByteArray.toNats (String.toUTF8 hello)) (list 104 195 169 108 108 111))
   (by
     (unfold hello)
     (exact
-      (String.toUTF8_fromUTF8 (list 104 195 169 108 108 111)
+      (String.toUTF8_fromUTF8Nats (list 104 195 169 108 108 111)
         (utf8_ok_sound (list 104 195 169 108 108 111) (Eq.refl Bool.true))))))
 (theorem number_size ((s String) (t String))
   (= (String.utf8ByteSize (String.append s t)) (+ (String.utf8ByteSize s) (String.utf8ByteSize t)))
@@ -42,15 +45,21 @@
     (rw (String.toUTF8_append s t))
     (rw (String.utf8ByteSize_is s))
     (rw (String.utf8ByteSize_is t))
-    (exact (@List.length_append Nat (String.toUTF8 s) (String.toUTF8 t)))))
+    (rw (ByteArray.size_is (ByteArray.append (String.toUTF8 s) (String.toUTF8 t))))
+    (rw (ByteArray.toList_append (String.toUTF8 s) (String.toUTF8 t)))
+    (rw (ByteArray.size_is (String.toUTF8 s)))
+    (rw (ByteArray.size_is (String.toUTF8 t)))
+    (exact
+      (@List.length_append std.uint.UInt8 (ByteArray.toList (String.toUTF8 s))
+        (ByteArray.toList (String.toUTF8 t))))))
 ;; a text's bytes are read back as a text: the decision says yes on what the definition holds
 (theorem read_back ((s String)) (= (Option.isSome (String.fromUTF8? (String.toUTF8 s))) Bool.true)
   (by
     (rw (String.fromUTF8?_isSome (String.toUTF8 s)))
-    (exact (utf8_ok_complete (String.toUTF8 s) (String.valid s)))))
+    (exact (utf8_ok_complete (ByteArray.toNats (String.toUTF8 s)) (String.valid s)))))
 (fn cat3 ((a String) (b String) (c String)) String (String.append a (String.append b c)))
 (fn checked ((bs (List Nat))) String
-  (match (String.fromUTF8? bs)
+  (match (String.fromUTF8? (ByteArray.ofNats bs))
     (Option.none (t "not a text"))
     ((Option.some x) x)))
 (fn number ((i Int)) String
@@ -80,7 +89,8 @@
   (cat3 (yn (String.startsWith a b)) (t " ") (yn (String.endsWith a b))))
 (fn cuts ((a String) (b String)) String
   (cat3 (opt (String.dropPrefix? a b)) (t " ") (opt (String.dropSuffix? a b))))
-(fn out ((s String) (w World)) World (write_line (Bytes.ofNats (String.toUTF8 s)) w))
+(fn out ((s String) (w World)) World
+  (write_line (Bytes.ofNats (ByteArray.toNats (String.toUTF8 s))) w))
 (fn outs ((ls (List String)) (w World)) World
   (measure (struct ls))
   (match ls
