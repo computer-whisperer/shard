@@ -543,7 +543,7 @@
   (measures (List (Prod Name Name))))
 ;; the problem as read (the record `FIND goal=…`), the verdict, the bound the last round
 ;; reached as the records word it, the tally's counts (drive.shard tally_counts), the answers
-(record Result (asked (List Int)) (verdict Symbol) (bound String) (tally (List Int))
+(record Result (asked String) (verdict Symbol) (bound String) (tally (List Int))
   (answers (List Answer)))
 ;; a search held at a told function's call: what the result is made of, and the search
 (type Paused (Paused Load Ask Problem (List Place1) Held Round))
@@ -623,8 +623,7 @@
   (match o
     ((Ending.Ending verdict size sols y)
      (FindOk
-       (make Result (asked (utf8 (asked_line a pb))) (verdict verdict)
-         (bound (bound_text a pb size))
+       (make Result (asked (asked_line a pb)) (verdict verdict) (bound (bound_text a pb size))
          (tally (tally_counts y))
          (answers (answers_of l pb places sols)))))
     ((Ending.EAsk hd rd)
@@ -685,23 +684,22 @@
   (match (es_module (Load.etab l) decl)
     (none
       (Refused (sym "no_place")
-        (utf8 (String.append (show_name decl) ": the program's table has no module for it"))))
+        (String.append (show_name decl) ": the program's table has no module for it")))
     ((some md)
      (match (ld_find_mod (Load.mods l) md)
        (none
          (Refused (sym "no_place")
-           (utf8
-             (String.append (show_name decl)
-               (String.append ": its module, "
-                 (String.append (show_name md)
-                   ", is not among the load's — a module made in memory is one once it is closed"))))))
+           (String.append (show_name decl)
+             (String.append ": its module, "
+               (String.append (show_name md)
+                 ", is not among the load's — a module made in memory is one once it is closed")))))
        ((some lm) (Done (loaded_scope l lm)))))))
 ;; a hole's filling as the expression for its place: over the names the hole is handed, each
 ;; of the type the hole takes it at, read back in the scope of the module its owner stands in
 (fn filling_source ((l Load) (pb Problem) (m Mach) (id Int) (owner Name) (names (List Name)))
   (Tried SExpr)
   (match (hole_sig m id)
-    (none (Refused (sym "no_hole") (utf8 "the search holds no hole of this index")))
+    (none (Refused (sym "no_hole") "the search holds no hole of this index"))
     ((some (Prod.mk ptys rty))
      (match (place_scope l owner)
        ((Refused e why) (Refused e why))
@@ -713,7 +711,7 @@
 ;; names it
 (fn found_fn_source ((l Load) (pb Problem) (m Mach) (id Int) (n Name)) (Tried SExpr)
   (match (hole_sig m id)
-    (none (Refused (sym "no_hole") (utf8 "the search holds no hole of this index")))
+    (none (Refused (sym "no_hole") "the search holds no hole of this index"))
     ((some (Prod.mk ptys rty))
      (match (place_scope l n)
        ((Refused e why) (Refused e why))
@@ -796,23 +794,22 @@
 ;; `MEASURE F (struct x)` where the code makes F call itself; then the verdict and the tally:
 ;;   FIND: found|none|bounded|gave_up size=N work=W settled=… no=… out=… stuck=… cut=… dead=… unverified=…
 ;; (for a property `depth=E matches=D` in the place of `size=N`)
-(fn found_lines ((f Result)) (List (List Int))
+(fn found_lines ((f Result)) (List String)
   (cons (Result.asked f)
-    (append (answers_lines (Result.answers f) (utf8 (Result.bound f)))
-      (utf8_all
-        (list
-          (String.append "FIND: "
-            (String.append (sym_str (Result.verdict f))
-              (String.append (Result.bound f) (show_tally (Result.tally f))))))))))
-(fn answers_lines ((ans (List Answer)) (bound (List Int))) (List (List Int))
+    (append (answers_lines (Result.answers f) (Result.bound f))
+      (list
+        (String.append "FIND: "
+          (String.append (sym_str (Result.verdict f))
+            (String.append (Result.bound f) (show_tally (Result.tally f)))))))))
+(fn answers_lines ((ans (List Answer)) (bound String)) (List String)
   (measure (struct ans))
   (match ans
     (nil nil)
     ((cons an r)
-     (cons (append (utf8 "FOUND") bound)
-       (append (utf8_all (arg_lines (Answer.args an) 0))
+     (cons (String.append "FOUND" bound)
+       (append (arg_lines (Answer.args an) 0)
          (append (item_lines (Answer.items an))
-           (append (utf8_all (measure_lines (Answer.measures an))) (answers_lines r bound))))))))
+           (append (measure_lines (Answer.measures an)) (answers_lines r bound))))))))
 (fn arg_lines ((xs (List (Prod EType (Option Val)))) (i Int)) (List String)
   (measure (struct xs))
   (match xs
@@ -828,27 +825,27 @@
                    ((some x) (show_sexpr (value_source x)))
                    (none "?")))))))
        (arg_lines r (+ i 1))))))
-(fn item_lines ((xs (List Got))) (List (List Int))
+(fn item_lines ((xs (List Got))) (List String)
   (measure (struct xs))
   (match xs
     (nil nil)
     ((cons (GotHole n _ code) r)
      (cons
-       (append (utf8 "  HOLE ")
-         (append (utf8 (show_name n))
+       (String.append "  HOLE "
+         (String.append (show_name n)
            (match code
-             ((Done s) (utf8 (String.append " = " (show_sexpr s))))
+             ((Done s) (String.append " = " (show_sexpr s)))
              ((Refused e why) (no_source_text e why)))))
        (item_lines r)))
     ((cons (GotFn n code) r)
      (cons
-       (append (utf8 "  FN ")
+       (String.append "  FN "
          (match code
-           ((Done s) (utf8 (show_sexpr s)))
-           ((Refused e why) (append (utf8 (show_name n)) (no_source_text e why)))))
+           ((Done s) (show_sexpr s))
+           ((Refused e why) (String.append (show_name n) (no_source_text e why)))))
        (item_lines r)))))
-(fn no_source_text ((e Symbol) (why (List Int))) (List Int)
-  (append (utf8 " has no source: ") (append (chars_of_sym e) (append (utf8 ": ") why))))
+(fn no_source_text ((e Symbol) (why String)) String
+  (String.append " has no source: " (String.append (sym_str e) (String.append ": " why))))
 (fn measure_lines ((xs (List (Prod Name Name)))) (List String)
   (measure (struct xs))
   (match xs
@@ -919,7 +916,7 @@
 ;; without a name of its own has no entry to stand under; a function in a sealed directory, or
 ;; whose form its file no longer holds, is not found.
 ;; A hole function (`holes`) is not written: its form is source for its author to place.
-(type Wrote (Wrote (List (List Int)) Bool))  ; the lines; every function was written
+(type Wrote (Wrote (List String) Bool))  ; the lines; every function was written
 (fn write_fills ((l Load) (an Answer) (w World)) (Prod Wrote World)
   (write_owners l an (item_owners (Answer.items an) nil) (Wrote nil true) w))
 (fn item_owners ((xs (List Got)) (acc (List Name))) (List Name)
@@ -945,21 +942,20 @@
        ((Prod.mk (Prod.mk line ok1) w1)
         (match acc
           ((Wrote lines ok) (write_owners l an r (Wrote (cons line lines) (bool_and ok ok1)) w1))))))))
-(fn not_written ((o Name) (why (List Int))) (Prod (List Int) Bool)
-  (Prod.mk (append (utf8 "NOT-WRITTEN ") (append (utf8 (show_name o)) (append (utf8 ": ") why)))
+(fn not_written ((o Name) (why String)) (Prod String Bool)
+  (Prod.mk (String.append "NOT-WRITTEN " (String.append (show_name o) (String.append ": " why)))
     false))
-(fn write_owner ((l Load) (an Answer) (o Name) (w World)) (Prod (Prod (List Int) Bool) World)
+(fn write_owner ((l Load) (an Answer) (o Name) (w World)) (Prod (Prod String Bool) World)
   (match o
     ((Str md short)
      (match (ld_find_mod (Load.mods l) md)
-       (none (Prod.mk (not_written o (utf8 "no file of the load is its module's")) w))
+       (none (Prod.mk (not_written o "no file of the load is its module's") w))
        ((some m)
         (match (owner_pairs (Answer.items an) o nil)
           (none
             (Prod.mk
               (not_written o
-                (utf8
-                  "a hole without a name, or one whose code has no source: a sidecar's entry names its hole — write (hole NAME)"))
+                "a hole without a name, or one whose code has no source: a sidecar's entry names its hole — write (hole NAME)")
               w))
           ((some pairs)
            (let
@@ -970,12 +966,10 @@
                       ((some ps) ps)
                       (none nil))))))
              (match (read_file_at src w)
-               ((Prod.mk none w1)
-                (Prod.mk (not_written o (utf8 (String.append "cannot read " src))) w1))
+               ((Prod.mk none w1) (Prod.mk (not_written o (String.append "cannot read " src)) w1))
                ((Prod.mk (some bs) w1)
                 (match (fn_form bs short)
-                  (none
-                    (Prod.mk (not_written o (utf8 (String.append "no fn of this name in " src))) w1))
+                  (none (Prod.mk (not_written o (String.append "no fn of this name in " src)) w1))
                   ((some form)
                    (let
                      ((fl
@@ -983,15 +977,13 @@
                           (measure_clause (Answer.measures an) o))))
                      (match (fill_form form fl)
                        ((FitOk _)
-                        (put_fill (utf8 (String.append (drop_shard_suffix src) ".auto.shard")) o fl
-                          w1))
+                        (put_fill (String.append (drop_shard_suffix src) ".auto.shard") o fl w1))
                        (_
                          (Prod.mk
                            (not_written o
-                             (utf8
-                               "the code does not go into the fn's form: a hole it names is missing or stands twice, or the fn states a measure of its own"))
+                             "the code does not go into the fn's form: a hole it names is missing or stands twice, or the fn states a measure of its own")
                            w1))))))))))))))
-    (_ (Prod.mk (not_written o (utf8 "not a fn's name")) w))))
+    (_ (Prod.mk (not_written o "not a fn's name") w))))
 ;; the code of the holes that stand in `o`: each hole's own name with its code; nothing where
 ;; one has no name of its own (hole_K: elab.shard generated_name) or its code was refused a
 ;; source tree
@@ -1043,28 +1035,28 @@
     ((cons _ r) (form_named r short))))
 ;; the sidecar with the entry in: the file's own numbers kept (this writes no proof and replays
 ;; none), the current ones for a new file; a sidecar that does not read is left as it is
-(fn put_fill ((path (List Int)) (o Name) (fl Fill) (w World)) (Prod (Prod (List Int) Bool) World)
-  (match (read_file path w)
+(fn put_fill ((path String) (o Name) (fl Fill) (w World)) (Prod (Prod String Bool) World)
+  (match (read_file_at path w)
     ((Prod.mk bytes w1)
      (match (sidecar_held bytes)
-       (none (Prod.mk (not_written o (append path (utf8 " does not read: nothing was written"))) w1))
+       (none (Prod.mk (not_written o (String.append path " does not read: nothing was written")) w1))
        ((some (Prod.mk (Prod.mk schema recon) side))
         (match (render_sidecar schema recon (side_with_fill side fl))
-          ((Refused _ why) (Prod.mk (not_written o (append path (append (utf8 ": ") why))) w1))
+          ((Refused _ why)
+           (Prod.mk (not_written o (String.append path (String.append ": " why))) w1))
           ((Done text)
-           (match (write_file path (utf8 text) w1)
+           (match (write_file_at path (utf8 text) w1)
              ((Prod.mk true w2)
               (Prod.mk
                 (Prod.mk
-                  (append (utf8 "WROTE ")
-                    (append path
-                      (utf8
-                        (String.append " fill-for "
-                          (String.append (sym_str (fill_owner fl))
-                            (String.append " holes=" (fill_holes_text fl)))))))
+                  (String.append "WROTE "
+                    (String.append path
+                      (String.append " fill-for "
+                        (String.append (sym_str (fill_owner fl))
+                          (String.append " holes=" (fill_holes_text fl))))))
                   true)
                 w2))
-             ((Prod.mk false w2) (Prod.mk (not_written o (append (utf8 "cannot write ") path)) w2))))))))))
+             ((Prod.mk false w2) (Prod.mk (not_written o (String.append "cannot write " path)) w2))))))))))
 (fn fill_holes_text ((fl Fill)) String
   (match fl
     ((Fill _ _ hs _) (syms_text (fill_names hs)))))

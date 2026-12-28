@@ -85,14 +85,14 @@
 
 ;; ---- the result --------------------------------------------------------------------------------
 ;; solved: the state and the block; or not, with the budget left and the last goal tried
-(type EngRes (EngOk El (List Node) Int) (EngNo Int (List Int)))
+(type EngRes (EngOk El (List Node) Int) (EngNo Int String))
 
 ;; the entry: the state and the goal in it — a question's (reader.shard `Asked`): a theorem's
 ;; statement closed over its binders —, the hints; the block, or the refusal's text
-(type Produced (Produced (List Node)) (NotProduced (List Int)))
+(type Produced (Produced (List Node)) (NotProduced String))
 (fn engine_goal ((e El) (g Goal) (hints (List SExpr))) Produced
   (match (read_hints hints (Hints none nil (default_budget)))
-    ((HintsErr m) (NotProduced (utf8 m)))
+    ((HintsErr m) (NotProduced m))
     ((HintsOk h)
      (match (eng_solve e g h (hints_budget h) 5)
        ((EngOk _ nodes _) (Produced nodes))
@@ -102,8 +102,8 @@
 (fn eng_solve ((e El) (g Goal) (h Hints) (budget Int) (depth Int)) EngRes
   (measure (Int.natAbs depth) 0 (Int.natAbs budget))
   (if (< depth 1)
-    (EngNo budget (append (utf8 "the search is deeper than its limit at ") (goal_of g)))
-  (if (< budget 1) (EngNo budget (append (utf8 "the budget is spent at ") (goal_of g)))
+    (EngNo budget (String.append "the search is deeper than its limit at " (goal_of g)))
+  (if (< budget 1) (EngNo budget (String.append "the budget is spent at " (goal_of g)))
   (match (eng_intro e g)
     ((some (Prod.mk (Prod.mk e1 g1) nd))
      (match (eng_solve e1 g1 h (- budget 1) depth)
@@ -162,28 +162,28 @@
           ((EngNo b3 _) (eng_arith e g h b3))))))))
 ;; one closing node tried
 (fn eng_try_close ((e El) (g Goal) (nd Node) (budget Int)) EngRes
-  (if (< budget 1) (EngNo budget (utf8 "budget"))
+  (if (< budget 1) (EngNo budget "budget")
   (match (tac_step e g nd)
     ((StepOk e1 filling nil nil none)
      (EngOk (el_set_mc e1 (mc_set (el_mc e1) (goal_id g) filling)) (list nd) (- budget 1)))
-    ((StepOk _ _ _ _ _) (EngNo (- budget 1) (utf8 "the step left goals")))
+    ((StepOk _ _ _ _ _) (EngNo (- budget 1) "the step left goals"))
     ((StepErr _ m) (EngNo (- budget 1) m)))))
 ;; a sequential node, then a closing one on its continuation
 (fn eng_try_then ((e El) (g Goal) (nd Node) (closer Node) (budget Int)) EngRes
-  (if (< budget 1) (EngNo budget (utf8 "budget"))
+  (if (< budget 1) (EngNo budget "budget")
   (match (tac_step e g nd)
     ((StepOk e1 filling nil nil (some g1))
      (match
        (eng_try_close (el_set_mc e1 (mc_set (el_mc e1) (goal_id g) filling)) g1 closer (- budget 1))
        ((EngOk e2 ns b) (EngOk e2 (cons nd ns) b))
        ((EngNo b m) (EngNo b m))))
-    ((StepOk _ _ _ _ _) (EngNo (- budget 1) (utf8 "the step left goals")))
+    ((StepOk _ _ _ _ _) (EngNo (- budget 1) "the step left goals"))
     ((StepErr _ m) (EngNo (- budget 1) m)))))
 
 ;; arith only: the facts are the context's comparisons by name and the lemmas; the certificate
 ;; `arith` finds is written into the node, and the node is confirmed by the step
 (fn eng_arith ((e El) (g Goal) (h Hints) (budget Int)) EngRes
-  (if (< budget 1) (EngNo budget (utf8 "budget"))
+  (if (< budget 1) (EngNo budget "budget")
   (match (tac_open e g)
     ((Opened e1 ctx target)
      (let
@@ -191,13 +191,13 @@
           (match (ar_rel (sp_canon (el_zonk e1 target)))
             ((ARNone) true)
             (_ false))))
-       (if other (EngNo budget (utf8 "not a comparison"))
+       (if other (EngNo budget "not a comparison")
        (let ((facts (append (ctx_facts e1 ctx (sym "cmp") nil) (hints_lemmas h))))
          (match (arith_facts e1 facts nil)
            ((FactsErr _ m) (EngNo (- budget 1) m))
            ((FactsOk e2 fs)
             (match (ar_prove e2 (el_zonk e2 target) nil fs nil)
-              ((ARErr _ m _ _) (EngNo (- budget 1) (utf8 m)))
+              ((ARErr _ m _ _) (EngNo (- budget 1) m))
               ((AROk _ _ certs) (eng_try_close e g (NArith true facts certs) (- budget 1)))))))))))))
 ;; a local's type under a test: a comparison, an equation, an inductive type. A comparison is
 ;; one arithmetic can weigh: an equation denied (`x ≠ k`) is none, and given as a fact it
@@ -241,13 +241,13 @@
     ((SimpLeft e1 g1 nd b)
      (match (eng_simp_once e1 g1 h b)
        ((SimpDone e2 ns b2) (EngOk e2 (cons nd ns) b2))
-       ((SimpLeft _ _ _ b2) (EngNo b2 (utf8 "the rewrite leaves a goal nothing closes")))
+       ((SimpLeft _ _ _ b2) (EngNo b2 "the rewrite leaves a goal nothing closes"))
        ((SimpNo b2 m) (EngNo b2 m))))))
 ;; one round: closed, with its steps; or rewritten and not closed — the state, the goal left,
 ;; the rewrite's step; or nothing
-(type SimpRes (SimpDone El (List Node) Int) (SimpLeft El Goal Node Int) (SimpNo Int (List Int)))
+(type SimpRes (SimpDone El (List Node) Int) (SimpLeft El Goal Node Int) (SimpNo Int String))
 (fn eng_simp_once ((e El) (g Goal) (h Hints) (budget Int)) SimpRes
-  (if (< budget 1) (SimpNo budget (utf8 "budget"))
+  (if (< budget 1) (SimpNo budget "budget")
   (match (tac_open e g)
     ((Opened e1 ctx target)
      (let
@@ -256,7 +256,7 @@
             (append (init_equations e1 (names_dedup (expr_consts (el_zonk e1 target)) nil) nil)
               (append (ctx_facts e1 ctx (sym "eq") nil) (hints_lemmas h))))))
        (match rules
-         (nil (SimpNo budget (utf8 "no rule")))
+         (nil (SimpNo budget "no rule"))
          (_
            (let ((nd (NSimp (as_rules rules nil))))
              (match (tac_step e g nd)
@@ -268,7 +268,7 @@
                      (match (eng_arith e3 g1 h b1)
                        ((EngOk e4 ns b) (SimpDone e4 (cons nd ns) b))
                        ((EngNo b2 _) (SimpLeft e3 g1 nd b2)))))))
-               ((StepOk _ _ _ _ _) (SimpNo (- budget 1) (utf8 "the step left goals")))
+               ((StepOk _ _ _ _ _) (SimpNo (- budget 1) "the step left goals"))
                ((StepErr _ m) (SimpNo (- budget 1) m)))))))))))
 (fn as_rules ((ss (List SExpr)) (acc (List (Prod Bool SExpr)))) (List (Prod Bool SExpr))
   (measure (struct ss))
@@ -316,20 +316,18 @@
   (measure (struct ns))
   (match ns
     (nil acc)
-    ((cons n r) (cite_all e r (cons (SSym (sym_of_chars (cite e n))) acc)))))
+    ((cons n r) (cite_all e r (cons (SSym (sym (cite e n))) acc)))))
 ;; a constant's citation: its name without the module's prefix where the module's is one —
 ;; and a constant of Lean's library in full, `Init.NAME`: a script is source a tool writes,
 ;; and reads in a file whatever its lines open (scope.shard cite_full)
-(fn cite ((e El) (n Name)) (List Int)
-  (if (lean_named (cx_scope (el_cx e)) n) (chars_of_sym (cite_full (cx_scope (el_cx e)) n))
+(fn cite ((e El) (n Name)) String
+  (if (lean_named (cx_scope (el_cx e)) n) (sym_str (cite_full (cx_scope (el_cx e)) n))
   (cite_native e n)))
-(fn cite_native ((e El) (n Name)) (List Int)
+(fn cite_native ((e El) (n Name)) String
   (let ((full (show_name n)) (pre (String.append (show_name (sc_module (cx_scope (el_cx e)))) ".")))
-    (if
-      (bool_and (< (String.utf8ByteSize pre) (+ (String.utf8ByteSize full) 1))
-        (int_list_eq (List.take (String.utf8ByteSize pre) (utf8 full)) (utf8 pre)))
-      (List.drop (String.utf8ByteSize pre) (utf8 full))
-      (utf8 full))))
+    (match (String.dropPrefix? full pre)
+      ((some rest) rest)
+      (none full))))
 
 ;; ---- the engine's lemmas of Init --------------------------------------------------------------
 ;; The constants of Init the engine may cite though no source names them. Under prove's modes
@@ -417,9 +415,9 @@
   EngRes
   (measure (Int.natAbs depth) 5 (List.length cands))
   (match cands
-    (nil (EngNo budget (append (utf8 "nothing closes ") (goal_of g))))
+    (nil (EngNo budget (String.append "nothing closes " (goal_of g))))
     ((cons (Prod.mk t k) r)
-     (if (< budget 1) (EngNo budget (utf8 "budget"))
+     (if (< budget 1) (EngNo budget "budget")
      (match (tac_step e g (NApply t (empty_blocks k)))
        ((StepOk e1 filling children _ none)
         (match
@@ -449,8 +447,8 @@
 ;; each arm's goal by the ladder one level down
 (fn eng_induct ((e El) (g Goal) (h Hints) (budget Int) (depth Int)) EngRes
   (measure (Int.natAbs depth) 4 0)
-  (if (< budget 1) (EngNo budget (utf8 "budget"))
-  (if (< depth (induct_floor)) (EngNo budget (append (utf8 "nothing closes ") (goal_of g)))
+  (if (< budget 1) (EngNo budget "budget")
+  (if (< depth (induct_floor)) (EngNo budget (String.append "nothing closes " (goal_of g)))
   (match (tac_open e g)
     ((Opened e1 ctx target)
      (let
@@ -475,7 +473,7 @@
 (fn eng_induct_each ((e El) (g Goal) (h Hints) (budget Int) (depth Int) (cands (List SExpr))) EngRes
   (measure (Int.natAbs depth) 3 (List.length cands))
   (match cands
-    (nil (EngNo budget (append (utf8 "nothing closes ") (goal_of g))))
+    (nil (EngNo budget (String.append "nothing closes " (goal_of g))))
     ((cons x r)
      (match (eng_induct_on e g h budget depth x)
        ((EngOk e1 ns b) (EngOk e1 ns b))
@@ -503,10 +501,9 @@
                    (EngOk e5 (list (NInduction x none (arms_with arms blocks nil))) b))
                   ((Prod.mk none b)
                    (EngNo b
-                     (utf8
-                       (String.append "an arm of the induction on "
-                         (String.append (show_sexpr x) " does not close")))))))
-               ((StepOk _ _ _ _ _) (EngNo (- budget 1) (utf8 "the induction left a continuation"))))))))))))
+                     (String.append "an arm of the induction on "
+                       (String.append (show_sexpr x) " does not close"))))))
+               ((StepOk _ _ _ _ _) (EngNo (- budget 1) "the induction left a continuation")))))))))))
 ;; the arms with empty blocks: the names a constructor's minor premise binds
 (fn arm_shells ((e El) (iname Name) (nparams Int) (ctors (List Name)) (acc (List Node))) (List Node)
   (measure (struct ctors))

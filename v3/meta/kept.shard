@@ -46,7 +46,7 @@
 (record KcRec (dir String) (records Int) (bytes Int) (budget Int) (mods (List KcMod))
   (order (List Int))
   (files (List KcFile))
-  (recs (List (Prod Int (List Int)))))
+  (recs (List (Prod Int String))))
 ;; a record made: a `make` is written in the file that declares the record
 (fn kc_rec
   ((dir String)
@@ -56,7 +56,7 @@
    (mods (List KcMod))
    (order (List Int))
    (files (List KcFile))
-   (recs (List (Prod Int (List Int)))))
+   (recs (List (Prod Int String))))
   KcRec
   (make KcRec (dir dir) (records records) (bytes bytes) (budget budget) (mods mods) (order order)
     (files files)
@@ -164,25 +164,26 @@
     ((cons c r)
      (if (= c 10) (kc_file_onto r nil (cons (cons 124 (rev cur)) acc))
      (kc_file_onto r (cons c cur) acc)))))
-(fn kc_recs_onto ((rs (List (Prod Int (List Int)))) (acc (List (List Int)))) (List (List Int))
+(fn kc_recs_onto ((rs (List (Prod Int String))) (acc (List (List Int)))) (List (List Int))
   (measure (struct rs))
   (match rs
     (nil acc)
     ((cons (Prod.mk c line) r)
      (kc_recs_onto r
-       (cons (append (utf8 "rec ") (append (utf8 (String.ofInt c)) (cons 32 line))) acc)))))
+       (cons (utf8 (String.append "rec " (String.append (String.ofInt c) (String.append " " line))))
+         acc)))))
 ;; can the record be written: a path or a record's line that holds a line break has no line
 ;; of the text
 (fn kc_paths_plain ((fs (List KcFile))) Bool
   (measure (struct fs))
   (match fs
     (nil true)
-    ((cons (KcFile p _) r) (if (mem_int 10 (utf8 p)) false (kc_paths_plain r)))))
-(fn kc_recs_plain ((rs (List (Prod Int (List Int))))) Bool
+    ((cons (KcFile p _) r) (if (String.contains p "\n") false (kc_paths_plain r)))))
+(fn kc_recs_plain ((rs (List (Prod Int String)))) Bool
   (measure (struct rs))
   (match rs
     (nil true)
-    ((cons (Prod.mk _ line) r) (if (mem_int 10 line) false (kc_recs_plain r)))))
+    ((cons (Prod.mk _ line) r) (if (String.contains line "\n") false (kc_recs_plain r)))))
 
 ;; ---- the text read ------------------------------------------------------------------------
 ;; the reading of a record's lines: what was read so far (its lists newest first); the file
@@ -281,10 +282,13 @@
         ((some rest)
          (match (kc_word rest nil)
            ((some (Prod.mk c text))
-            (if (kc_number c)
-              (with KcSt st
-                (k (with KcRec k (recs (cons (Prod.mk (digits_val c 0) text) (KcRec.recs k))))))
-              (kc_bad st)))
+            (match (text_of_utf8? text)
+              ((some shown)
+               (if (kc_number c)
+                 (with KcSt st
+                   (k (with KcRec k (recs (cons (Prod.mk (digits_val c 0) shown) (KcRec.recs k))))))
+                 (kc_bad st)))
+              (none (kc_bad st))))
            (none (kc_bad st))))
         (none
           (match (starts_with_lit (utf8 "file ") line)

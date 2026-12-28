@@ -58,7 +58,7 @@
 ;; answering text; the goal — a question's, in the state it stands in — as goal_sx renders it,
 ;; the hints as the S text of the forms after (tactic M.FN); the answer one block (STEP…), or
 ;; empty. `fuel` is the run's, the caller's
-(type TacRun (TacSteps (List SExpr)) (TacNo (List Int)))
+(type TacRun (TacSteps (List SExpr)) (TacNo String))
 (fn run_tactic ((e1 El) (g Goal) (tfn Name) (hints (List SExpr)) (est ESt) (fuel Int)) TacRun
   (let ((prog (es_prog est)))
     (match (prog_find prog tfn)
@@ -67,50 +67,47 @@
          (bool_not
            (bool_and (= ntp 0) (bool_and (text_type gt) (bool_and (text_type ht) (text_type rt)))))
          (TacNo
-           (utf8
-             (String.append (show_name tfn)
-               " is not (fn NAME ((goal TEXT) (hints TEXT)) TEXT), TEXT a byte type of the entry codec ((List Nat) or (List Int), ByteArray)")))
-         (match (val_of_text gt (goal_sx e1 g))
-           (none (TacNo (utf8 "the goal's text has no value of the parameter's type")))
+           (String.append (show_name tfn)
+             " is not (fn NAME ((goal TEXT) (hints TEXT)) TEXT), TEXT a byte type of the entry codec ((List Nat) or (List Int), ByteArray)"))
+         (match (val_of_text gt (utf8 (goal_sx e1 g)))
+           (none (TacNo "the goal's text has no value of the parameter's type"))
            ((some gv)
             (match
               (val_of_text ht (utf8 (String.append "(" (String.append (show_sexprs hints) ")"))))
-              (none (TacNo (utf8 "the hints' text has no value of the parameter's type")))
+              (none (TacNo "the hints' text has no value of the parameter's type"))
               ((some hv)
                (match (ev prog tfn (list gv hv) fuel)
                  ((EvOk v)
                   (match (text_of_val v)
-                    (none (TacNo (utf8 "the answer is not text")))
-                    ((some nil) (TacNo (utf8 "no answer")))
+                    (none (TacNo "the answer is not text"))
+                    ((some nil) (TacNo "no answer"))
                     ((some bs)
                      (match (read_all bs)
                        ((RAErr r off)
                         (TacNo
-                          (append (utf8 "the answer does not read: ")
-                            (append (chars_of_sym r)
-                              (append (utf8 " at byte ")
-                                (append (utf8 (String.ofInt off)) (append (utf8 " of ") bs)))))))
+                          (String.append "the answer does not read: "
+                            (String.append (sym_str r)
+                              (String.append " at byte "
+                                (String.append (String.ofInt off)
+                                  (String.append " of " (shown_bytes bs))))))))
                        ((RAOk (cons (SList steps) nil)) (TacSteps steps))
                        ((RAOk _)
-                        (TacNo (append (utf8 "the answer is not one block (STEP…): ") bs)))))))
+                        (TacNo
+                          (String.append "the answer is not one block (STEP…): " (shown_bytes bs))))))))
                  ((EvStuck r f)
                   (TacNo
-                    (utf8
-                      (String.append "ev: stuck "
-                        (String.append (sym_str r) (String.append " in " (show_name f)))))))
+                    (String.append "ev: stuck "
+                      (String.append (sym_str r) (String.append " in " (show_name f))))))
                  ((EvExhausted r f)
                   (TacNo
-                    (utf8
-                      (String.append "ev: exhausted "
-                        (String.append (sym_str r) (String.append " in " (show_name f)))))))
-                 (EvOut (TacNo (utf8 "ev: the tactic performed an effect"))))))))))
+                    (String.append "ev: exhausted "
+                      (String.append (sym_str r) (String.append " in " (show_name f))))))
+                 (EvOut (TacNo "ev: the tactic performed an effect")))))))))
       ((some _)
        (TacNo
-         (utf8
-           (String.append (show_name tfn)
-             " is not (fn NAME ((goal TEXT) (hints TEXT)) TEXT): a fn of two parameters, no type parameter"))))
+         (String.append (show_name tfn)
+           " is not (fn NAME ((goal TEXT) (hints TEXT)) TEXT): a fn of two parameters, no type parameter")))
       (none
         (TacNo
-          (utf8
-            (String.append (show_name tfn)
-              " is not a fn of the load (the library is imported as any module; the name is module-qualified)")))))))
+          (String.append (show_name tfn)
+            " is not a fn of the load (the library is imported as any module; the name is module-qualified)"))))))

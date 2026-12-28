@@ -130,7 +130,7 @@ The detail, file by file, is in `KERNEL.md`.
 **For an accepted theorem to be true:**
 
 - Lean 4's type theory, and the consistency of the axioms the result lists.
-- K (`v3/kernel/k/`, about 5,800 lines, the data types it is written over, and the programs
+- K (`v3/kernel/k/`, about 6,900 lines, the data types it is written over, and the programs
   of the library's functions it calls: `v3/std/list.shard` — `List.append`, `List.reverse`,
   `List.length`, `List.take`, `List.drop`, `List.get?Internal`, and `List.map` at two
   accessors —, and for text, which is the library's own (`v3/std/string`), that
@@ -976,8 +976,8 @@ admitted that the logic does not derive.
     symbol is its text, a `String` (`v3/kernel/sym.shard`), made of other symbols' texts
     and, of bytes from outside, by Init's validator, at which the reader and K's import
     refuse; the names K's pinned references carry are literals; and the spelling for
-    bytes a printer built is a function of the public data (`v3/ast/sexpr.shard`
-    `sym_of_chars`), in a file that no file of K's imports.
+    bytes a printer built stood in the public data, in a file that no file of K's
+    imports, until the facilities' printers gave text: it is gone (ruling 68).
     Of how a text is cut — a suffix dropped, a prefix tested, a name split —, which the
     rest of the facilities' text waited on: the agent surveyed Init and put three options
     — only Init's functions of a plain signature over positions and slices, each given a
@@ -1008,9 +1008,10 @@ admitted that the logic does not derive.
     every place found by following values —, and so are a command's arguments and every
     path, bytes made text at a boundary that refuses and a path cut by the library's
     functions (`DECISIONS.md`, Programs and the back end); and K's own printers and the
-    source tree's writer give text (ruling 67); the messages and record lines of the
-    facilities that a printed term is copied into, and whatever is raw input, are on
-    bytes (`OPEN.md` §3). Said to the owner with
+    source tree's writer give text (ruling 67); and a refusal's message, a record's and
+    the lines of the facilities' view are text (ruling 68); a symbol's text where it is
+    taken apart as bytes, and whatever is raw input, are on bytes (`OPEN.md` §3). Said to
+    the owner with
     the last answer and left as the trust it is: the check a build omits is run by the
     checker built from the same source (§4).
 
@@ -2109,7 +2110,19 @@ admitted that the logic does not derive.
     has; and the order, the agent's as said with the discussion: the text port's third and
     fourth stages, then the two modules, then the toolchain's raw input and its host calls.
     The agent's reading of "not break it completely": the compile system's gates are kept
-    passing by the smallest edit, and nothing of it is rebuilt on the new types.
+    passing by the smallest edit, and nothing of it is rebuilt on the new types. Built of
+    it, the port's third stage: a message is a text — the answer of a call that can refuse
+    (`Tried`), a gap's mark, the messages of a load's records and a kept check's lines of
+    them —; the facilities' printer of a term and a goal gives text; the view's
+    `record_line`, `facts_text` and `search_lines` are texts; and the spelling that stood
+    in for bytes a printer built (ruling 43) is gone with its last caller
+    (`DECISIONS.md`, Programs and the back end, "A message and a record's line are
+    text"). The agent's, reported with the build: that raw bytes shown in a message — a
+    term's string literal, a tactic library's answer that did not read, a string of the
+    export's header — go through the printer's rule of ruling 67; that a message cut to a
+    length is cut at characters, where it was cut at bytes; that a kept check's record
+    with a line that is no UTF-8 is no record; and that the files of the compile step and
+    of the search were edited where a call they make changed its type, and no further.
 
 The text of rules 25 and 26, written from rulings 12 and 13: "LAW 25 and 26 look good to ratify."
 

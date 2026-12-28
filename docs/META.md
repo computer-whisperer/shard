@@ -86,7 +86,7 @@ the sidecar so that the same run could load it back.
 
 | value | what it is | where it is used |
 |---|---|---|
-| **text** | bytes | files, and messages for people. Nowhere else. |
+| **text** | the library's `String`; bytes where it is a file's content or a program's argument | files, and messages for people. Nowhere else. |
 | **source tree** (`SExpr`) | shard as written: numbers, symbols, strings, lists | what an author or a program *states*: a declaration, a stored proof, found code. Plain data: it can be stored, and it means the same in any session that sees the same names. |
 | **checked term** (`Expr`) | a term the checker accepts, everything explicit | what a program *reasons on* inside one session: goals, statements, proofs. Never stored. |
 | **program** (`ETerm`, `Prog`) | what runs: types and proofs dropped | running and searching |
@@ -97,7 +97,7 @@ direction: source tree to checked term (the elaborator), source tree or checked 
 
 Each tree is also written back, for three uses: a message for a person, an answer handed on as a
 value, and something to be kept. A tree is written to a source tree, and one function writes a
-source tree to text (§4.7). Today seven printers do this, every one to bytes, each losing
+source tree to text (§4.7). Today seven printers do this, each losing
 something different, and proofs that are kept depend on one of them (§8.3).
 
 **Rules.**
@@ -141,7 +141,7 @@ record of what each declaration rests on. It is a value. A call takes one and gi
 (sig fn load_file ((s Session) (file String) (w World)) (Prod Session World))                ; `load_root_file`
 (sig fn failures ((s Session)) Int)                                                          ; refusals and errors among the records
 (sig fn records ((s Session)) (List Rec))                                                    ; `ld_recs`
-(sig fn record_line ((r Rec)) (List Int))                                                    ; `show_rec`
+(sig fn record_line ((r Rec)) String)                                                        ; `show_rec`
 (sig fn counts_line ((s Session)) String)
 (sig fn session_root ((s Session)) String)
 (sig fn session_citing ((s Session) (names (List Name))) Session)                            ; `Load.kit`
@@ -387,7 +387,7 @@ shown. A step takes a proof state and a goal and gives the next state and the go
 (sig fn goal_new ((st Proof) (hyps (List Expr)) (target Expr)) (Prod Proof Goal))        ; `tac_goal`
 (sig fn goal_open ((st Proof) (g Goal)) (Prod Proof (Prod (List Expr) Expr)))            ; `tac_open`
 (sig fn goal_term ((st Proof) (g Goal)) (Tried Expr))                                    ; `el_finish`
-(type (Tried A) (Done A) (Refused Symbol (List Int)))                          ; ast/script.shard
+(type (Tried A) (Done A) (Refused Symbol String))                              ; ast/script.shard
 (sig fn goal_step ((st Proof) (g Goal) (nd Node)) (Tried (Prod Proof (List Goal))))      ; `tac_step`
 (sig fn run_script ((st Proof) (g Goal) (nodes (List Node))) (Tried Proof))              ; `tac_block`
 ```
@@ -512,7 +512,7 @@ writes the term as source (§4.7) and builds the tree around it.
 (sig fn program_linked ((s Session) (entries (Option (List Name))) (w World))
                        (Prod Session World))                          ; `ld_reached`: what `entries` reach, linked
 (sig fn program_text ((s Session)) (List String))                     ; `dump_prog`'s lines
-(sig fn facts_text ((s Session)) (List Int))                          ; `facts_lines`: the table of Init's facts
+(sig fn facts_text ((s Session)) String)                              ; `facts_lines`: the table of Init's facts, a line break after each line
 (sig fn program_c ((s Session) (file String)) (Tried Emitted))        ; `emit_prog`: the C text of a binary
 (sig fn program_run ((s Session) (entry Name) (argv (List (List Int))) (fuel Int)
                      (trace String) (lowered Bool) (w World)) (Prod RunRes World))  ; `run_load`
@@ -583,7 +583,7 @@ it: the compile step's walk, in every build (`v3/compile/walk.shard` `tw_solve`)
 (sig fn search_asks  ((x Search)) (Option (Prod Name (List Val))))
 (sig fn search_told  ((x Search) (answer (Option Val))) Search)
 (sig fn search_found ((x Search)) (Option (List Val)))
-(sig fn search_lines ((x Search)) (List (List Int)))
+(sig fn search_lines ((x Search)) (List String))
 ```
 
 The goal is a function of the session's program whose parameters are the unknown values;
@@ -625,7 +625,7 @@ Every tree can be written back. Three uses need it: a message for a person (a go
 the term a run stopped at), an answer handed on as a value (found code, a step a prover returns),
 and something to be kept (a stored proof, a generated declaration).
 
-**Today** seven printers do this. `show_sexpr`, `show_expr` and `dump_prog` return a text (`String`), the others bytes, and each loses something different.
+**Today** seven printers do this. Each returns a text (`String`) but the formatter's, which writes a file's bytes, and each loses something different.
 
 | printer | from | to | what it loses, or cannot do |
 |---|---|---|---|
@@ -664,7 +664,7 @@ program that hands the result on takes the tree; a message takes the text.
 (fn script_source ((nodes (List Node))) (List SExpr))        ; today: `nodes_sx`
 
 ;; for a person: always answers, and marks what it could not write
-(type Gap (Gap Symbol (List Int)))                           ; built (v3/ast/script.shard): a kind, and the mark
+(type Gap (Gap Symbol String))                               ; built (v3/ast/script.shard): a kind, and the mark
 (type Shown (Shown SExpr (List Gap)))                        ; built: the tree, and its marks, each once
 (fn term_show ((st Proof) (t Expr)) Shown)                   ; built (the view)
 (fn goal_show ((st Proof) (g Goal)) Shown)                   ; built (the view)

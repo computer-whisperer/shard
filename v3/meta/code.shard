@@ -118,11 +118,11 @@
     ((EExt f as) (SList (cons (code_name f) (code_trees names n as))))
     ((EMatch s arms)
      (SList (cons (SSym (sym "match")) (cons (code_tree names n s) (code_rows names n arms)))))
-    ((EPrim p _) (src_gap (sym "primitive") (utf8 (show_name p))))
-    ((ELet _ _) (src_gap (sym "let") nil))
-    ((EIf _ _ _) (src_gap (sym "if") nil))
-    ((ELam _ _ _) (src_gap (sym "lambda") nil))
-    (EAbsurd (src_gap (sym "refuted_row") nil))))
+    ((EPrim p _) (src_gap (sym "primitive") (show_name p)))
+    ((ELet _ _) (src_gap (sym "let") ""))
+    ((EIf _ _ _) (src_gap (sym "if") ""))
+    ((ELam _ _ _) (src_gap (sym "lambda") ""))
+    (EAbsurd (src_gap (sym "refuted_row") ""))))
 (fn code_trees ((names (List Symbol)) (n Int) (ts (List ETerm))) (List SExpr)
   (measure (List_ETerm.size ts))
   (match ts
@@ -173,7 +173,7 @@
 (fn code_type ((t EType)) SExpr
   (measure (EType.size t))
   (match t
-    ((ETVar i) (src_gap (sym "type_parameter") (utf8 (String.append "T" (String.ofNat i)))))
+    ((ETVar i) (src_gap (sym "type_parameter") (String.append "T" (String.ofNat i))))
     ((ETCon n as) (code_app n (code_types as)))))
 (fn code_types ((ts (List EType))) (List SExpr)
   (measure (List_EType.size ts))
@@ -318,10 +318,10 @@
 
 ;; ---- the writer with its check -------------------------------------------------------------
 ;; a gap as a refusal: the writer has no form for it
-(fn code_no_source ((kind Symbol) (what (List Int))) (List Int)
-  (append (chars_of_sym kind)
-    (append (if (= (List.length what) 0) nil (cons 32 what))
-      (utf8 ": the writer of a program's term has no form for it"))))
+(fn code_no_source ((kind Symbol) (what String)) String
+  (String.append (sym_str kind)
+    (String.append (if (= what "") "" (String.append " " what))
+      ": the writer of a program's term has no form for it")))
 ;; the variables as the reader holds them, innermost first
 (fn code_bound ((vars (List (Prod Symbol (Option EType)))) (acc (List Bd))) (List Bd)
   (measure (struct vars))
@@ -351,12 +351,11 @@
         (let ((r (Rd.Rd es sc env (code_bound vars nil) none false)))
           (match (read_et r tree)
             ((TErr e m)
-             (Refused (sym "not_read") (utf8 (String.append (sym_str e) (String.append ": " m)))))
+             (Refused (sym "not_read") (String.append (sym_str e) (String.append ": " m))))
             ((TOk t0)
              (if (code_same t (expand_rows (settle_body es sc env (rd_tys r) ret t0))) (Done tree)
              (Refused (sym "reads_differently")
-               (utf8
-                 "the tree reads, at this place, as another term than the one it was written from"))))))))))
+               "the tree reads, at this place, as another term than the one it was written from")))))))))
 
 ;; ---- a function's form -----------------------------------------------------------------------
 ;; ((x0 T0) (x1 T1) …), from position i
@@ -405,11 +404,9 @@
       ((some (Prod.mk kind what)) (Refused (sym "no_source") (code_no_source kind what)))
       (none
         (match (classify_form es sc env form)
-          ((CErr e m)
-           (Refused (sym "not_read") (utf8 (String.append (sym_str e) (String.append ": " m)))))
+          ((CErr e m) (Refused (sym "not_read") (String.append (sym_str e) (String.append ": " m))))
           ((COkT _ _ _)
-           (Refused (sym "reads_differently")
-             (utf8 "the form reads as a function that takes instances")))
+           (Refused (sym "reads_differently") "the form reads as a function that takes instances"))
           ((COk (EFn id2 _ ptys2 rty2 rec2 body2))
            (if
              (bool_and (name_eq id id2)
@@ -418,9 +415,8 @@
                    (bool_and (code_rec_same rec rec2) (code_same body body2)))))
              (Done form)
              (Refused (sym "reads_differently")
-               (utf8
-                 "the form reads, at this place, as another function than the one it was written from"))))
-          ((COk _) (Refused (sym "reads_differently") (utf8 "the form does not read as a fn"))))))))
+               "the form reads, at this place, as another function than the one it was written from")))
+          ((COk _) (Refused (sym "reads_differently") "the form does not read as a fn")))))))
 (fn code_types_same ((as (List EType)) (bs (List EType))) Bool
   (measure (struct as))
   (match as

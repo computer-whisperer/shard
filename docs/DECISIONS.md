@@ -2588,30 +2588,17 @@ entries are explained under "Measured" at the end.
   bytes that are no UTF-8: two inputs would be one symbol (the owner's third point, `LAW.md`
   §6, 43). Converted by one structural rule — the bytes of two joined are the bytes of
   each, a literal's are its symbol's, a number's digits are `sym_nat`'s — in 88 places.
-- Bytes a printer of the toolchain built become a symbol by a spelling that reads back
-  (`ast/sexpr.shard` `sym_of_chars`): bytes that are UTF-8 are the text they spell; any
-  others, and a text that begins with the mark, are the mark U+FFFD and then each byte's
-  number, so that no two byte lists make one symbol and a wrong printer shows in what it
-  made. For the places that hand a symbol's maker such bytes in code with no way to fail —
-  the source `derive` writes (mangled types, printed terms: one helper called in 73 places), an
-  instance's flattened name, a citation cut off a printed name, a bound variable's fresh
-  name, a pending proof's goals, a search's failure message, a `@` cut off a symbol —: 12
-  calls in `v3/meta` and a search tool, and 23 in the compile step's files, 10 of
-  them joins of the structural kind that need no such function. It stays until those
-  printers give text, which is the rest of the port. Not every printer converted in the
-  landing that made a symbol a `String` — no function to keep, but the checker's own message
-  printers would go onto `String` first and at once, the trust base growing more and sooner,
-  and nothing could land in stages; not a way to fail threaded through each place — pure
-  builders restructured for a failure that a right printer never produces; not some one
-  text standing in for bytes that are no UTF-8 — two inputs would be one symbol. The
-  owner, of the three options with the first as the lean: "This works -- land with the
-  reversible spelling." (`LAW.md` §6, 43.) It stands with the public data and not beside
-  `Symbol`: no file of the trust core imports that file, so K's sources cannot call a maker
-  that refuses nothing (`k_clients_test.sh`); the names of K's pinned references, eight of
-  them not ASCII, are written by the table's generator as literals for the same reason,
-  where it wrote a call of this function over their bytes. It validates a piece at a time
-  and joins the pieces from the right; not the whole text handed to Init's validator, which
-  walks a byte array by index and on a list costs the square of the length.
+- No spelling stands in for bytes that are no text. While the facilities' printers still
+  built bytes, 27 places handed a symbol's maker such bytes in code with no way to fail,
+  and a function of the public data spelled them so that they read back — bytes that are
+  UTF-8 the text they spell, any others a mark and their numbers (`sym_of_chars`; the
+  owner: "This works -- land with the reversible spelling.", `LAW.md` §6, 43). It was kept
+  only until the printers gave text and went with its last caller: a symbol of what a
+  printer built is `(sym t)`, and a symbol of bytes is made by `sym_of_chars?` alone, which
+  refuses. Turned down when it was built, and still: every printer converted in the
+  landing that made a symbol a `String` — nothing could land in stages —; a way to fail
+  threaded through pure builders for a failure that a right printer never produces; one
+  text standing in for every byte list that is no UTF-8 — two inputs would be one symbol.
 - A printer of the toolchain on `String` is written form for form as it was on bytes
   (`meta/dump.shard`, the first: the canonical text of a program): a literal is `"…"` where
   it was `(utf8 "…")`, a join Init's `String.append` where it was the list's `append`, a
@@ -2741,6 +2728,50 @@ entries are explained under "Measured" at the end.
   message in the definer, the matcher, the erasure and the derivation (`DfSkip`, `MtErr`,
   `TrErr`, `DvCsErr`), the derivation's names, and the sidecar's text, a `(Tried String)`
   in the facilities' view (`sidecar_text`). The agent's choices, reported with the build.
+- A message and a record's line are text. The answer of a call that can refuse carries
+  its message as a `String` (`ast/script.shard` `Tried`), and so do a gap's mark (`Gap`),
+  the messages of a load's records (`ast/records.shard`: a reading's error, a load's, a
+  classifier's refusal, the verdicts on a World and on the checker's state, a `bin`'s
+  failure, a hole, a kept check's outcome), the count of goals written back (`SrcTally`),
+  and every refusal type of the facilities that feeds them; the facilities' printer of a
+  term and a goal gives text (`meta/tactic.shard` `tc_show`, `goal_of`, `goal_sx`), and
+  the view's `record_line`, `facts_text` and `search_lines` are texts, written by the
+  host file's `print_line`. The owner's word: "Let's proceed with the next stage"
+  (`LAW.md` §6, 68). RAW BYTES SHOWN IN A MESSAGE go through the printer's rule
+  (`util.shard` `shown_bytes`, above): a term's string literal, a tactic library's answer
+  that did not read, a string of the export's header that is not the pinned one. A GAP'S
+  TEXT — what the writer could not write: `?12`, a constant's whole name — is held in
+  its tree as a symbol, where it was a string token's bytes: a text stays a text between
+  the writer and the one that shows it. A MESSAGE CUT TO A LENGTH is cut at characters
+  (`(String.ofList (List.take 600 (String.toList s)))`, the one place: the term a case
+  analysis waits at), where it was cut at bytes and could end inside a character; not
+  the library's `String.take?`, which cuts at a byte offset and answers none inside a
+  character; and not a function of the library for it under the name `String.take`
+  beside `take?` with another unit, which is put to the owner. A MESSAGE TAKEN APART —
+  the first word of the elaborator's `unknown_constant`, which may be one of Lean's
+  spellings; the words of a refusal that may name a constant of Lean's library — is cut
+  over its characters (`loader.shard` `msg_words`: `String.toList`, a separator tested by
+  its number, `String.ofList`), and the words are texts: a `!` ending by
+  `String.dropSuffix?`, a spelling by `String.beq`, a name by `name_of_text`. A KEPT
+  CHECK'S RECORD holds the lines its check printed: each is made a text where the record
+  is read (`kept.shard`, `text_of_utf8?`), and a record with a line that is none is no
+  record, as with its paths. A flattened name — an instance's, from its template and its
+  types — is `String.replace` of a dot by an underscore; `@` is cut off a symbol by
+  `String.dropPrefix?`; a module's prefix off a citation by the same; a dotted spelling
+  is split by `String.splitOn` (`compile/keys.shard` `tw_name`, `search/checker.shard`
+  `ck_name`). With them the spelling that stood in for bytes a printer built is gone
+  (above). STILL BYTES, and right so: what a program run under the toolchain is handed
+  and answers (a tactic library's goal is the text `goal_sx` gives, copied where the run
+  takes its arguments), a sidecar's text read (`sidecar_read`), the content of a file
+  written (the facts' table and the list of sources are texts, copied where the file is
+  written). STILL BYTES, and to go: the C text's mangled names with the map of them
+  (`cgen.shard`), 25 places that take a symbol's text apart as a copy of its bytes
+  (`chars_of_sym`), and in the compile step's two drivers the display of a term cut to a
+  length (`claim_build.shard` `cb_take`) and two tests of a record's line, each on a copy
+  — those files were edited where a call they make changed its type and no further
+  (`LAW.md` §6, 68). The places were found as before, by following values; every one is
+  checked by the load that type-checks the toolchain's sources. The agent's choices,
+  reported with the build.
 - A symbol is written as an ordinary call, `(sym "x")`; not `(quote x)` kept as syntax — a
   form of the readers for one type is what rule 26 removes, and a call needs nothing of them.
   Assent: "(sym "x") sounds reasonable". `(quote x)` and the mark `'x` are refused with the

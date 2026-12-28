@@ -113,14 +113,14 @@
               (String.append " states=" (String.ofInt (TwJ.states j))))))))))
 (fn judge_line ((j TwJ)) String (String.append "JUDGE " (judge_counts j)))
 ;; a search's own records, or why none was begun
-(fn ran_lines ((ran (Tried Search))) (List (List Int))
+(fn ran_lines ((ran (Tried Search))) (List String)
   (match ran
     ((Done x) (search_lines x))
     ((Refused _ msg) (list msg))))
-(fn print_lines ((ls (List (List Int))) (w World)) World
+(fn print_lines ((ls (List String)) (w World)) World
   (match ls
     (nil w)
-    ((cons x r) (print_lines r (write_line x w)))))
+    ((cons x r) (print_lines r (print_line x w)))))
 
 ;; ---- the measure --------------------------------------------------------------------------------
 ;; the theorems measured so far, oldest first, each with what the search answered: the
@@ -157,32 +157,31 @@
     ((Added s _ _) s)
     ((Wants s _ _) s)
     ((Needs s _ _ _) s)))
-(fn measured_line ((s Session) (tail (List Int))) (List Int)
+(fn measured_line ((s Session) (tail String)) String
   (match (last_measured (measured (records s)))
-    (none (utf8 "MEASURED ?"))
+    (none "MEASURED ?")
     ((some (Prod.mk n ok))
-     (append (utf8 "MEASURED ")
-       (append (chars_of_sym n) (append (utf8 (if ok " found " " none ")) tail))))))
+     (String.append "MEASURED "
+       (String.append (sym_str n) (String.append (if ok " found " " none ") tail))))))
 ;; what the checker's search came to, as a record's words
-(fn checker_counts ((f CkFound)) (List Int)
+(fn checker_counts ((f CkFound)) String
   (match f
     ((CkFound lines picks st refused out)
-     (append (ck_last lines)
-       (utf8
-         (String.append " picks="
-           (String.append (String.ofInt picks)
-             (String.append " lacks="
-               (String.append (String.ofInt out)
-                 (if refused " replay=refused"
-                 (match st
-                   ((some _) " replay=ok")
-                   (none " replay=none"))))))))))))
-(fn checker_line ((f CkFound)) (List Int) (append (utf8 "CHECKER ") (checker_counts f)))
+     (String.append (ck_last lines)
+       (String.append " picks="
+         (String.append (String.ofInt picks)
+           (String.append " lacks="
+             (String.append (String.ofInt out)
+               (if refused " replay=refused"
+               (match st
+                 ((some _) " replay=ok")
+                 (none " replay=none")))))))))))
+(fn checker_line ((f CkFound)) String (String.append "CHECKER " (checker_counts f)))
 (fn checker_found ((f CkFound)) (Option Proof)
   (match f
     ((CkFound _ _ st _ _) st)))
 ;; the search's records before its verdict: the problem as given and the proof found
-(fn but_last ((ls (List (List Int)))) (List (List Int))
+(fn but_last ((ls (List String))) (List String)
   (match ls
     (nil nil)
     ((cons _ nil) nil)
@@ -247,12 +246,12 @@
       ((Hunts jh ch mode show)
        (if (= mode 1)
          (match ch
-           (none (measured_with s m p false (utf8 "no search") w))
+           (none (measured_with s m p false "no search" w))
            ((some hc)
             (let ((f (ck_asked hc st g names (tw_depth))))
               (measured_with s m p (found_term (checker_found f) g) (checker_counts f) w))))
          (match jh
-           (none (measured_with s m p false (utf8 "no search") w))
+           (none (measured_with s m p false "no search" w))
            ((some hj)
             (match
               (tw_hunted hj none st (list (TwG.TwG g (tw_depth))) (tw_keyed st names) (tw_budget)
@@ -260,18 +259,18 @@
               ((TwFound (TwR _ found) j _)
                (if (= mode 2)
                  (match ch
-                   (none (measured_with s m p false (utf8 "no search") w))
+                   (none (measured_with s m p false "no search" w))
                    ((some hc)
                     (let ((f (ck_asked hc st g names (tw_depth))))
                       (measured_with s m p (found_term (checker_found f) g) (both_tail found g j f)
                         w))))
-                 (measured_with s m p (found_term found g) (utf8 (judge_counts j)) w)))))))))))
+                 (measured_with s m p (found_term found g) (judge_counts j) w)))))))))))
 ;; a question answered as a build answers it, with what a search found recorded beside it,
 ;; and the line of it
-(fn measured_with ((s Session) (m Module) (p Proving) (ok Bool) (tail (List Int)) (w World))
+(fn measured_with ((s Session) (m Module) (p Proving) (ok Bool) (tail String) (w World))
   (Prod (Added Session Module Proving) World)
   (match (theorem_counted s m p ok none w)
-    ((Prod.mk r1 w1) (Prod.mk r1 (write_line (measured_line (added_session r1) tail) w1)))))
+    ((Prod.mk r1 w1) (Prod.mk r1 (print_line (measured_line (added_session r1) tail) w1)))))
 ;; the words of a theorem asked of both: the judge's verdict, what its proof used, its
 ;; counts, the checker's
 ;; are two proofs of a goal one term: `-` where either is none
@@ -288,16 +287,16 @@
           (_ "-")))
        (none "-")))
     (none "-")))
-(fn both_tail ((found (Option Proof)) (g Goal) (j TwJ) (f CkFound)) (List Int)
-  (append (utf8 "judge=")
-    (append (utf8 (found_word found g))
-      (append (utf8 " ")
-        (append (utf8 (uses_text found g))
-          (append (utf8 " ")
-            (append (utf8 (judge_counts j))
-              (append (utf8 " ")
-                (append (checker_counts f)
-                  (utf8 (String.append " same=" (same_word found (checker_found f) g))))))))))))
+(fn both_tail ((found (Option Proof)) (g Goal) (j TwJ) (f CkFound)) String
+  (String.append "judge="
+    (String.append (found_word found g)
+      (String.append " "
+        (String.append (uses_text found g)
+          (String.append " "
+            (String.append (judge_counts j)
+              (String.append " "
+                (String.append (checker_counts f)
+                  (String.append " same=" (same_word found (checker_found f) g)))))))))))
 
 ;; ---- the loop ------------------------------------------------------------------------------------
 ;; a question given to the search: the theorem closed by the proof state found, or left —
@@ -328,7 +327,7 @@
           (ck_asked hunt (proof_quiet (proving_state p) true) (proving_goal p)
             (hint_lemmas (proving_hints p))
             (tw_depth)))
-        (w1 (write_line (checker_line f) (checker_shown show f w))))
+        (w1 (print_line (checker_line f) (checker_shown show f w))))
        (match (checker_found f)
          ((some st1) (theorem_close s m p (proof_quiet st1 false) w1))
          (none (theorem_leave s m p w1)))))))
@@ -354,7 +353,7 @@
                ((f (ck_asked hc st (proving_goal p) names (tw_depth)))
                 (w1
                   (print_line (same_line found (checker_found f) (proving_goal p))
-                    (write_line (checker_line f) (print_line (judge_line j) w)))))
+                    (print_line (checker_line f) (print_line (judge_line j) w)))))
                (match (checker_found f)
                  ((some st1) (theorem_close s m p (proof_quiet st1 false) w1))
                  (none (theorem_leave s m p w1))))))))))))
@@ -429,7 +428,7 @@
 (fn print_recs ((rs (List Rec)) (w World)) World
   (match rs
     (nil w)
-    ((cons x r) (print_recs r (write_line (record_line x) w)))))
+    ((cons x r) (print_recs r (print_line (record_line x) w)))))
 ;; the search over a session that holds the outline's program and nothing else; where it
 ;; cannot start, a line that says why, and every question is left
 (fn hunt_in ((a PArgs) (s0 Session) (w World)) (Prod (Option TwHunt) World)
@@ -438,11 +437,11 @@
      (match (tw_hunt_of so)
        ((Done h) (Prod.mk (some (tw_hunt_with h (PArgs.first a) (PArgs.size a))) w1))
        ((Refused _ msg)
-        (Prod.mk none (write_line (append (utf8 "FINDPROOF-ERROR no search: ") msg) w1)))))))
+        (Prod.mk none (print_line (String.append "FINDPROOF-ERROR no search: " msg) w1)))))))
 ;; the functions with a bound, as the judge's arithmetic is handed them (v3/compile/judge.shard
 ;; `tw_bounds`): a machine word's number is below 2^64
 (fn word_bounds () (List (Prod Name Symbol))
-  (list (Prod.mk (ck_text (utf8 "models.x86.word.w64_val")) (sym "models.x86.word.w64_val_lt"))))
+  (list (Prod.mk (ck_text "models.x86.word.w64_val") (sym "models.x86.word.w64_val_lt"))))
 ;; the same over a session that holds the checker's program
 (fn checker_in ((a PArgs) (s0 Session) (w World)) (Prod (Option CkHunt) World)
   (match (load_file s0 (String.append (PArgs.root a) "/search/proof/check.shard") w)
@@ -450,7 +449,7 @@
      (match (ck_hunt_of sc (PArgs.first a) (PArgs.size a) (PArgs.budget a) (word_bounds))
        ((Done h) (Prod.mk (some h) w1))
        ((Refused _ msg)
-        (Prod.mk none (write_line (append (utf8 "FINDPROOF-ERROR no checker: ") msg) w1)))))))
+        (Prod.mk none (print_line (String.append "FINDPROOF-ERROR no checker: " msg) w1)))))))
 ;; the searches a run asks: the judge's unless the checker alone is asked, the checker's
 ;; unless the judge alone is
 (fn hunts_in ((a PArgs) (s0 Session) (w World)) (Prod Hunts World)

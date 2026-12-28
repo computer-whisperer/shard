@@ -53,17 +53,17 @@
 
 ;; ---- gaps --------------------------------------------------------------------------------
 ;; what could not be written, where it stands: a list no source reads to (its head holds a
-;; space), with the kind a program tests and what it was
+;; space), with the kind a program tests and what it was, a text held as a symbol
 (fn src_gap_head () Symbol (sym " gap"))
-(fn src_gap ((kind Symbol) (what (List Int))) SExpr
-  (SList (list (SSym (src_gap_head)) (SSym kind) (SStr what))))
-(fn src_gap_of ((xs (List SExpr))) (Option (Prod Symbol (List Int)))
+(fn src_gap ((kind Symbol) (what String)) SExpr
+  (SList (list (SSym (src_gap_head)) (SSym kind) (SSym (sym what)))))
+(fn src_gap_of ((xs (List SExpr))) (Option (Prod Symbol String))
   (match xs
-    ((cons (SSym h) (cons (SSym kind) (cons (SStr what) nil)))
-     (if (sym_eq h (src_gap_head)) (some (Prod.mk kind what)) none))
+    ((cons (SSym h) (cons (SSym kind) (cons (SSym what) nil)))
+     (if (sym_eq h (src_gap_head)) (some (Prod.mk kind (sym_str what))) none))
     (_ none)))
 ;; the first gap of a tree
-(fn src_first_gap ((s SExpr)) (Option (Prod Symbol (List Int)))
+(fn src_first_gap ((s SExpr)) (Option (Prod Symbol String))
   (measure (SExpr.size s))
   (match s
     ((SList xs)
@@ -72,7 +72,7 @@
        (none (src_gap_among xs))))
     ((SSymU _ ls) (src_gap_among ls))
     (_ none)))
-(fn src_gap_among ((xs (List SExpr))) (Option (Prod Symbol (List Int)))
+(fn src_gap_among ((xs (List SExpr))) (Option (Prod Symbol String))
   (measure (List_SExpr.size xs))
   (match xs
     (nil none)
@@ -84,15 +84,15 @@
 (fulfills src_first_gap.dec_2 (by (intro s w ls h) (rw h) (rw SExpr.size.eq_3) (arith)))
 (fulfills src_gap_among.dec_1 (by (intro xs x r h) (rw h) (rw List_SExpr.size.eq_2) (arith)))
 (fulfills src_gap_among.dec_2 (by (intro xs x r h) (rw h) (rw List_SExpr.size.eq_2) (arith)))
-(fn src_gap_msg ((kind Symbol) (what (List Int))) (List Int)
+(fn src_gap_msg ((kind Symbol) (what String)) String
   (if (sym_eq kind (sym "unsolved_unknown"))
-    (append (utf8 "the term holds an unknown that is not solved: ") what)
-  (if (sym_eq kind (sym "hidden_local")) (append (utf8 "a later name hides the hypothesis ") what)
+    (String.append "the term holds an unknown that is not solved: " what)
+  (if (sym_eq kind (sym "hidden_local")) (String.append "a later name hides the hypothesis " what)
   (if (sym_eq kind (sym "unnamed_local"))
-    (append (utf8 "the state has no name for a local of the term: ") what)
+    (String.append "the state has no name for a local of the term: " what)
   (if (sym_eq kind (sym "no_spelling"))
-    (append (utf8 "no name the scope resolves reaches the constant ") what)
-    (append (utf8 "the term mentions a variable bound outside it: ") what))))))
+    (String.append "no name the scope resolves reaches the constant " what)
+    (String.append "the term mentions a variable bound outside it: " what))))))
 
 ;; ---- levels and sorts ----------------------------------------------------------------------
 ;; succ^k 0 as the numeral k
@@ -113,7 +113,7 @@
     ((LMax a b) (SList (list (SSym (sym "max")) (src_level a) (src_level b))))
     ((LIMax a b) (SList (list (SSym (sym "imax")) (src_level a) (src_level b))))
     ((LParam n) (SSym (name_sym n)))
-    ((LMVar i) (src_gap (sym "unsolved_unknown") (utf8 (String.append "?u" (String.ofInt i)))))))
+    ((LMVar i) (src_gap (sym "unsolved_unknown") (String.append "?u" (String.ofInt i))))))
 (fn src_levels ((ls (List Level))) (List SExpr)
   (measure (struct ls))
   (match ls
@@ -196,7 +196,7 @@
 ;; written, its levels in the explicit spelling
 (fn src_head ((e El) (short Bool) (names (List Symbol)) (n Name) (ls (List Level)) (at Bool)) SExpr
   (match (src_cite e short names n)
-    (none (src_gap (sym "no_spelling") (utf8 (show_name n))))
+    (none (src_gap (sym "no_spelling") (show_name n)))
     ((some s)
      (let ((x (if at (sym_append (sym "@") s) s)))
        (if short (SSym x)
@@ -248,13 +248,13 @@
     ((cons _ r) (src_local_name r id))))
 (fn src_local ((e El) (names (List Symbol)) (id Int)) SExpr
   (match (src_local_name (cx_bound (el_cx e)) id)
-    (none (src_gap (sym "unnamed_local") (utf8 (String.append "?f" (String.ofInt id)))))
+    (none (src_gap (sym "unnamed_local") (String.append "?f" (String.ofInt id))))
     ((some n)
      (let ((s (name_sym n)))
-       (if (mem_sym s names) (src_gap (sym "hidden_local") (chars_of_sym s))
+       (if (mem_sym s names) (src_gap (sym "hidden_local") (sym_str s))
        (match (cx_lookup (el_cx e) n)
-         ((some (FVar _ j)) (if (= j id) (SSym s) (src_gap (sym "hidden_local") (chars_of_sym s))))
-         (_ (src_gap (sym "hidden_local") (chars_of_sym s)))))))))
+         ((some (FVar _ j)) (if (= j id) (SSym s) (src_gap (sym "hidden_local") (sym_str s))))
+         (_ (src_gap (sym "hidden_local") (sym_str s)))))))))
 
 ;; ---- which arguments the short spelling writes -------------------------------------------
 ;; one mark an argument: 0 — not written, the reader fills it in; 1 — written; 2 — written in
@@ -578,9 +578,9 @@
     ((BVar _ i)
      (match (List.get?Internal names i)
        ((some s) (SSym s))
-       (none (src_gap (sym "loose_variable") (utf8 (String.append "#" (String.ofNat i)))))))
+       (none (src_gap (sym "loose_variable") (String.append "#" (String.ofNat i))))))
     ((FVar _ id) (src_local e names id))
-    ((MVar _ i) (src_gap (sym "unsolved_unknown") (utf8 (String.append "?" (String.ofInt i)))))
+    ((MVar _ i) (src_gap (sym "unsolved_unknown") (String.append "?" (String.ofInt i))))
     ((Sort _ u) (src_sort u))
     ((Const _ n ls) (src_app e short names n ls nil))
     ((App _ _ _)
@@ -614,7 +614,7 @@
        (list (SSym (sym "proj"))
          (match (src_cite e short names sn)
            ((some s) (SSym s))
-           (none (src_gap (sym "no_spelling") (utf8 (show_name sn)))))
+           (none (src_gap (sym "no_spelling") (show_name sn))))
          (SNum i)
          (src_term e short names x))))))
 ;; a constant applied
@@ -741,19 +741,18 @@
     ((some (Prod.mk kind what)) (Refused kind (src_gap_msg kind what)))
     (none
       (match (source_text sx)
-        (none
-          (Refused (sym "no_text") (utf8 (String.append "no text reads back as " (show_sexpr sx)))))
+        (none (Refused (sym "no_text") (String.append "no text reads back as " (show_sexpr sx))))
         ((some _)
          (match (elab e sx (some ty) (budget_depth))
            ((EErr r m)
             (Refused (sym "not_read")
-              (append (utf8 (show_sexpr sx))
-                (append (utf8 " is refused where it is read back — ")
-                  (append (chars_of_sym r) (append (utf8 ": ") m))))))
+              (String.append (show_sexpr sx)
+                (String.append " is refused where it is read back — "
+                  (String.append (sym_str r) (String.append ": " m))))))
            ((EOk e1 v _)
             (if (expr_eq (el_zonk e1 v) z) (Done sx)
             (Refused (sym "reads_differently")
-              (utf8 (String.append (show_sexpr sx) " reads back as another term")))))))))))
+              (String.append (show_sexpr sx) " reads back as another term"))))))))))
 ;; a term's source and which spelling it is — true: the short one. Refused with the gap's
 ;; kind where the term cannot be written (`unsolved_unknown`, `hidden_local`,
 ;; `unnamed_local`, `no_spelling`, `loose_variable`), `untyped` where K gives it no type, and
@@ -764,14 +763,14 @@
       (Refused (sym "unsolved_unknown")
         (src_gap_msg (sym "unsolved_unknown")
           (match (first_mvar z)
-            ((some i) (utf8 (String.append "?" (String.ofInt i))))
-            (none (utf8 "a universe")))))
+            ((some i) (String.append "?" (String.ofInt i)))
+            (none "a universe"))))
       (let ((short (src_term e true nil z)))
         (match (src_first_gap short)
           ((some (Prod.mk kind what)) (Refused kind (src_gap_msg kind what)))
           (none
             (match (el_infer_checked e z)
-              ((Prod.mk _ none) (Refused (sym "untyped") (utf8 "K gives the term no type")))
+              ((Prod.mk _ none) (Refused (sym "untyped") "K gives the term no type"))
               ((Prod.mk e1 (some ty))
                (match (src_reads_back e1 z ty short)
                  ((Done sx) (Done (Prod.mk true sx)))
@@ -787,8 +786,8 @@
 ;; ---- shown: the tree a person reads, which is always answered -----------------------------
 ;; A gap as it is shown, its mark: what it was — `?N`, `?uN`, `?fN`, `#N`, a constant's whole
 ;; name —, a hidden hypothesis its name and `✝`
-(fn src_mark ((kind Symbol) (what (List Int))) (List Int)
-  (if (sym_eq kind (sym "hidden_local")) (append what (utf8 (src_dagger))) what))
+(fn src_mark ((kind Symbol) (what String)) String
+  (if (sym_eq kind (sym "hidden_local")) (String.append what (src_dagger)) what))
 (fn src_dagger () String "✝")
 ;; the tree with its mark at each gap
 (fn src_marks_in ((s SExpr)) SExpr
@@ -796,7 +795,7 @@
   (match s
     ((SList xs)
      (match (src_gap_of xs)
-       ((some (Prod.mk kind what)) (SSym (sym_of_chars (src_mark kind what))))
+       ((some (Prod.mk kind what)) (SSym (sym (src_mark kind what))))
        (none (SList (src_marks_among xs)))))
     ((SSymU x ls) (SSymU x (src_marks_among ls)))
     (_ s)))
@@ -810,13 +809,13 @@
 (fulfills src_marks_among.dec_1 (by (intro xs x r h) (rw h) (rw List_SExpr.size.eq_2) (arith)))
 (fulfills src_marks_among.dec_2 (by (intro xs x r h) (rw h) (rw List_SExpr.size.eq_2) (arith)))
 ;; a tree's gaps before `acc`, each mark once, the last met first
-(fn src_gap_put ((acc (List Gap)) (kind Symbol) (mark (List Int))) (List Gap)
+(fn src_gap_put ((acc (List Gap)) (kind Symbol) (mark String)) (List Gap)
   (if (src_gap_has acc mark) acc (cons (Gap kind mark) acc)))
-(fn src_gap_has ((gs (List Gap)) (mark (List Int))) Bool
+(fn src_gap_has ((gs (List Gap)) (mark String)) Bool
   (measure (struct gs))
   (match gs
     (nil false)
-    ((cons (Gap _ m) r) (if (int_list_eq m mark) true (src_gap_has r mark)))))
+    ((cons (Gap _ m) r) (if (= m mark) true (src_gap_has r mark)))))
 (fn src_gaps_in ((s SExpr) (acc (List Gap))) (List Gap)
   (measure (SExpr.size s))
   (match s
@@ -882,8 +881,7 @@
     (nil acc)
     ((cons h r)
      (src_hidden r
-       (if (src_ends_dagger (chars_of_sym h)) (cons (Gap (sym "hidden_local") (chars_of_sym h)) acc)
-       acc)))))
+       (if (src_ends_dagger (chars_of_sym h)) (cons (Gap (sym "hidden_local") (sym_str h)) acc) acc)))))
 (fn src_ends_dagger ((bs (List Int))) Bool
   (let ((d (src_dagger)))
     (if (< (List.length bs) (String.utf8ByteSize d)) false
@@ -908,7 +906,7 @@
 ;; goals, how many in the short spelling, how many in the explicit one, how many that hold an
 ;; unknown still (a premise whose witness no step gave is closed by K's conversion and never
 ;; solved), how many refused for another reason, and the first such refusal
-(fn src_tally_none () SrcTally (SrcTally 0 0 0 0 0 nil))
+(fn src_tally_none () SrcTally (SrcTally 0 0 0 0 0 ""))
 (fn src_tally_one ((t SrcTally) (r (Tried (Prod Bool SExpr)))) SrcTally
   (match t
     ((SrcTally met short explicit open refused why)
@@ -920,9 +918,7 @@
         (if (sym_eq k (sym "unsolved_unknown"))
           (SrcTally (+ met 1) short explicit (+ open 1) refused why)
           (SrcTally (+ met 1) short explicit open (+ refused 1)
-            (match why
-              (nil (append (chars_of_sym k) (append (utf8 ": ") m)))
-              (_ why)))))))))
+            (if (= why "") (String.append (sym_str k) (String.append ": " m)) why))))))))
 (fn src_goals_go ((e El) (ids (List Int)) (acc SrcTally)) SrcTally
   (measure (struct ids))
   (match ids
@@ -940,26 +936,21 @@
     ((SrcTally m1 s1 e1 o1 r1 w1)
      (match b
        ((SrcTally m2 s2 e2 o2 r2 w2)
-        (SrcTally (+ m1 m2) (+ s1 s2) (+ e1 e2) (+ o1 o2) (+ r1 r2)
-          (match w1
-            (nil w2)
-            (_ w1))))))))
+        (SrcTally (+ m1 m2) (+ s1 s2) (+ e1 e2) (+ o1 o2) (+ r1 r2) (if (= w1 "") w2 w1)))))))
 (fn src_tally_refused ((t SrcTally)) Int
   (match t
     ((SrcTally _ _ _ _ r _) r)))
-(fn src_tally_show ((t SrcTally)) (List Int)
+(fn src_tally_show ((t SrcTally)) String
   (match t
     ((SrcTally met short explicit open refused why)
-     (append (utf8 "met=")
-       (append (utf8 (String.ofInt met))
-         (append (utf8 " short=")
-           (append (utf8 (String.ofInt short))
-             (append (utf8 " explicit=")
-               (append (utf8 (String.ofInt explicit))
-                 (append (utf8 " open=")
-                   (append (utf8 (String.ofInt open))
-                     (append (utf8 " refused=")
-                       (append (utf8 (String.ofInt refused))
-                         (match why
-                           (nil nil)
-                           (_ (append (utf8 ": ") why))))))))))))))))
+     (String.append "met="
+       (String.append (String.ofInt met)
+         (String.append " short="
+           (String.append (String.ofInt short)
+             (String.append " explicit="
+               (String.append (String.ofInt explicit)
+                 (String.append " open="
+                   (String.append (String.ofInt open)
+                     (String.append " refused="
+                       (String.append (String.ofInt refused)
+                         (if (= why "") "" (String.append ": " why)))))))))))))))

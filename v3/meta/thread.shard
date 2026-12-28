@@ -1265,7 +1265,7 @@
     ((cons p r) (sv_all_adv wk r (+ k 1) (if (carries wk p) (+ acc (sv_bit k)) acc)))))
 ;; a function's verdict, its detail and its mode. Every function is walked; None when it neither
 ;; takes nor returns the state, opens or builds none, and calls no source
-(type SvV (SvV Symbol (List Int) Int))
+(type SvV (SvV Symbol String Int))
 (fn sv_fn ((es ESt) (wk Wk) (md (IntMap (List (Prod Name Int)))) (d EDecl)) (Option SvV)
   (match d
     ((EFn _ _ ps rt _ body)
@@ -1283,10 +1283,10 @@
                  (if (Th.handed st0)
                    (some
                      (SvV (sym "unsupported")
-                       (utf8 "a primitive that passes a state on to a function that advances it")
+                       "a primitive that passes a state on to a function that advances it"
                        (sv_all_adv wk ps 1 0)))
                    (some
-                     (SvV (sym "primitive") (utf8 (sv_note 0 ns))
+                     (SvV (sym "primitive") (sv_note 0 ns)
                        (if (carries wk rt) (sv_all_adv wk ps 1 0) 0))))
                  (let
                    ((st1
@@ -1298,8 +1298,8 @@
                      (let ((fin (if (< 0 p) st1 (sv_consume st1 a "returned"))))
                        (let ((m (+ (sv_cmask env (List.length env) fin 0) (* 1099511627776 p))))
                          (match (Th.bad fin)
-                           ((some (Prod.mk r msg)) (some (SvV r (utf8 msg) m)))
-                           (none (some (SvV (sym "ok") (utf8 (sv_note (sv_resumes body) ns)) m))))))))))))))))
+                           ((some (Prod.mk r msg)) (some (SvV r msg m)))
+                           (none (some (SvV (sym "ok") (sv_note (sv_resumes body) ns) m))))))))))))))))
     (_ none)))
 ;; a file's functions (in the order written) with the modes of the files before: each judged
 ;; under the modes so far until a pass changes none — a callee is in this file or an earlier
@@ -1323,8 +1323,8 @@
    (md (IntMap (List (Prod Name Int))))
    (ds (List EDecl))
    (changed Bool)
-   (acc (List (Prod Name (Prod Symbol (List Int))))))
-  (Prod (Prod (IntMap (List (Prod Name Int))) Bool) (List (Prod Name (Prod Symbol (List Int)))))
+   (acc (List (Prod Name (Prod Symbol String)))))
+  (Prod (Prod (IntMap (List (Prod Name Int))) Bool) (List (Prod Name (Prod Symbol String))))
   (measure (struct ds))
   (match ds
     (nil (Prod.mk (Prod.mk md changed) (rev acc)))
@@ -1341,7 +1341,7 @@
             (sv_pass es wk (if same md (ords_add md n m)) r (if same changed true)
               (cons (Prod.mk n (Prod.mk k msg)) acc)))))))))
 (fn sv_settle ((es ESt) (wk Wk) (md (IntMap (List (Prod Name Int)))) (ds (List EDecl)) (fuel Int))
-  (Prod (IntMap (List (Prod Name Int))) (List (Prod Name (Prod Symbol (List Int)))))
+  (Prod (IntMap (List (Prod Name Int))) (List (Prod Name (Prod Symbol String))))
   (measure (Int.natAbs fuel))
   (match (sv_pass es wk md ds false nil)
     ((Prod.mk (Prod.mk md1 changed) vs)
@@ -1349,19 +1349,16 @@
        (if (< fuel 1) (Prod.mk md1 (sv_unsettled vs nil)) (sv_settle es wk md1 ds (- fuel 1)))
        (Prod.mk md1 vs)))))
 (fn sv_unsettled
-  ((vs (List (Prod Name (Prod Symbol (List Int)))))
-   (acc (List (Prod Name (Prod Symbol (List Int))))))
-  (List (Prod Name (Prod Symbol (List Int))))
+  ((vs (List (Prod Name (Prod Symbol String)))) (acc (List (Prod Name (Prod Symbol String)))))
+  (List (Prod Name (Prod Symbol String)))
   (measure (struct vs))
   (match vs
     (nil (rev acc))
     ((cons (Prod.mk n _) r)
      (sv_unsettled r
-       (cons
-         (Prod.mk n (Prod.mk (sym "unsupported") (utf8 "the modes of this file did not settle")))
-         acc)))))
+       (cons (Prod.mk n (Prod.mk (sym "unsupported") "the modes of this file did not settle")) acc)))))
 ;; here, not after `sv_settle`: it stands once its callee `sv_unsettled` is read
 (fulfills sv_settle.dec_1 (by (intro p md1 changed vs h hc hf) (apply natAbs_pred (arith))))
 (fn sv_file ((es ESt) (md (IntMap (List (Prod Name Int)))) (ds (List EDecl)))
-  (Prod (IntMap (List (Prod Name Int))) (List (Prod Name (Prod Symbol (List Int)))))
+  (Prod (IntMap (List (Prod Name Int))) (List (Prod Name (Prod Symbol String))))
   (sv_settle es (sv_kinds es) (sv_seed md ds) ds 64))

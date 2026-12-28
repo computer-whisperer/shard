@@ -79,7 +79,7 @@
 (fn lb_recs ((rs (List Rec)) (w World)) World
   (match rs
     (nil w)
-    ((cons r t) (lb_recs t (write_line (record_line r) w)))))
+    ((cons r t) (lb_recs t (print_line (record_line r) w)))))
 ;; a record's line says a law was left: `DISCHARGE NAME pending`
 (fn lb_has ((pat (List Int)) (xs (List Int))) Bool
   (match xs
@@ -91,11 +91,11 @@
 (fn lb_pending ((rs (List Rec))) Int
   (match rs
     (nil 0)
-    ((cons r t) (+ (if (lb_has (utf8 " pending") (record_line r)) 1 0) (lb_pending t)))))
+    ((cons r t) (+ (if (lb_has (utf8 " pending") (utf8 (record_line r))) 1 0) (lb_pending t)))))
 ;; `mode`: the run's way (claim_build.shard, "the proofs kept for a module"); the directory's
 ;; kept proofs stand beside its implementation, and a run asked to fill writes them
 (fn lb_check
-  ((kit CbKit) (mode CbMode) (kfile (List Int)) (s Session) (md String) (dir String) (w World))
+  ((kit CbKit) (mode CbMode) (kfile String) (s Session) (md String) (dir String) (w World))
   World
   (match (cb_kept_read mode kfile w)
     ((Prod.mk kp wk)
@@ -127,8 +127,7 @@
            (exit 1 (print_line "the view stopped: a question or an import is open" w2)))))))))
 ;; the program's file, where a path is asked for: written of the claim's theorem that states
 ;; one, where K holds it on no parameter after the link
-(fn lb_file
-  ((kit CbKit) (s Session) (md (List Int)) (rs (List Rec)) (out (Option String)) (w World))
+(fn lb_file ((kit CbKit) (s Session) (md String) (rs (List Rec)) (out (Option String)) (w World))
   World
   (match (cb_write kit s md rs (records s) out w)
     ((Prod.mk none w1) (exit 1 w1))
@@ -141,8 +140,8 @@
     (nil w)
     ((cons r t)
      (lb_links t
-       (match (cb_drop (utf8 "LINK") (record_line r))
-         ((some _) (write_line (record_line r) w))
+       (match (cb_drop (utf8 "LINK") (utf8 (record_line r)))
+         ((some _) (print_line (record_line r) w))
          (none w))))))
 ;; the views' directories, each checked in the session the one before left, its questions
 ;; answered from the directory's own kept proofs — or, in a run asked to find, with the
@@ -172,7 +171,7 @@
      (match (String.dropPrefix? dir (String.append root "/"))
        (none (Prod.mk none (print_line (String.append "not a directory under the root: " dir) w)))
        ((some rel)
-        (match (cb_kept_read mode (utf8 (cb_kept_dir_path dir)) w)
+        (match (cb_kept_read mode (cb_kept_dir_path dir) w)
           ((Prod.mk kp wk)
            (match (check_open (cb_citing s kp) dir (print_line "-- the library's check --" wk))
              ((Prod.mk r2 w3)
@@ -194,7 +193,7 @@
    (kits (List (Prod String CbKit)))
    (libkit CbKit)
    (mode CbMode)
-   (kfile (List Int))
+   (kfile String)
    (s Session)
    (root String)
    (md String)
@@ -207,7 +206,7 @@
     ((Prod.mk none w2) (exit 1 w2))
     ((Prod.mk (some (Prod.mk s1 rs)) w2)
      (match dirs
-       (nil (lb_file kit s1 (utf8 md) rs out w2))
+       (nil (lb_file kit s1 md rs out w2))
        ((cons _ _)
         (match (lb_dirs kits libkit (cb_mode_beside mode) s1 root dirs 0 w2)
           ((Prod.mk none w4) (exit 1 w4))
@@ -217,7 +216,7 @@
                ((w5 World
                   (print_line (counts_line s3)
                     (lb_links (records s3) (print_line "-- the link --" w4)))))
-               (if (bool_and (= (failures s3) 0) (= pend 0)) (lb_file kit s3 (utf8 md) rs out w5)
+               (if (bool_and (= (failures s3) 0) (= pend 0)) (lb_file kit s3 md rs out w5)
                (exit 1
                  (match out
                    (none w5)
@@ -242,7 +241,7 @@
           ((some rel)
            (match (cb_start root export index w1)
              ((Prod.mk s0 w2)
-              (lb_check kit mode (utf8 (cb_kept_at kfile (cb_kept_dir_path dir))) s0
+              (lb_check kit mode (cb_kept_at kfile (cb_kept_dir_path dir)) s0
                 (String.replace rel "/" ".")
                 dir
                 w2))))))
@@ -282,7 +281,7 @@
      (match (cb_module root f)
        (none (Prod.mk none (print_line (String.append "not a .shard file under the root: " f) w)))
        ((some md)
-        (match (cb_build kit mode (utf8 (cb_kept_path f)) s md f w)
+        (match (cb_build kit mode (cb_kept_path f) s md f w)
           ((Prod.mk none w1) (Prod.mk none w1))
           ((Prod.mk (some (Prod.mk s1 _)) w1) (lb_before kit mode s1 root r w1))))))))
 (fn link_build_by
@@ -307,9 +306,7 @@
                     (match (lb_before kit (cb_mode_beside mode) s0 root before w0)
                       ((Prod.mk none w2) (exit 1 w2))
                       ((Prod.mk (some s1) w2)
-                       (lb_link kit kits libkit mode (utf8 (cb_kept_at kfile (cb_kept_path file)))
-                         s1
-                         root
+                       (lb_link kit kits libkit mode (cb_kept_at kfile (cb_kept_path file)) s1 root
                          md
                          file
                          dirs

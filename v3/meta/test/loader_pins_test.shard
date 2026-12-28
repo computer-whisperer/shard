@@ -645,7 +645,7 @@
        (match (first_bad rs)
          ((some (RHole n g))
           (bool_and (int_list_eq (utf8 (show_name n)) name)
-            (int_list_eq (append (utf8 "[") (append g (utf8 "]"))) (join_words rest))))
+            (int_list_eq (utf8 (String.append "[" (String.append g "]"))) (join_words rest))))
          (_ false))
      (if (int_list_eq kind (utf8 "policy"))
        (match (first_bad rs)
@@ -816,7 +816,7 @@
 ;; re-roots from it: Init's load carried, the case's own declarations not), whether the
 ;; outcome is the header's with the line that says so, the records as text. `mode` is the
 ;; proofs' mode of the case's load (a load re-rooted starts in the build's)
-(type Ran (Ran Load Bool (List Int) (List Int)) (RanNot String))
+(type Ran (Ran Load Bool (List Int) String) (RanNot String))
 (fn run_case ((c String) (l0 Load) (mode Symbol) (w World)) (Prod Ran World)
   (let ((main (String.append (case_root c) "/main.shard")))
     (match (read_file_at main w)
@@ -847,21 +847,22 @@
                          (append (utf8 c)
                            (append (utf8 " expected ")
                              (append (show_words ws)
-                               (append (utf8 " got ")
-                                 (match (first_bad (ld_recs l))
-                                   ((some x) (show_rec x))
-                                   (none (utf8 "all accepted"))))))))
+                               (utf8
+                                 (String.append " got "
+                                   (match (first_bad (ld_recs l))
+                                     ((some x) (show_rec x))
+                                     (none "all accepted"))))))))
                        (recs_text (ld_recs l))))
                    w2)))))))))))
 ;; the records as text, the mode `goals`'s own set aside
-(fn recs_text ((rs (List Rec))) (List Int)
+(fn recs_text ((rs (List Rec))) String
   (measure (struct rs))
   (match rs
-    (nil nil)
+    (nil "")
     ((cons x r)
      (match (unwrap_impl x)
        ((RWritten _ _) (recs_text r))
-       (_ (append (show_rec x) (cons 10 (recs_text r))))))))
+       (_ (String.append (show_rec x) (String.append "\n" (recs_text r))))))))
 ;; the counts of the goals written back, over a load's records; and a line for each theorem
 ;; with a goal refused
 (fn written_sum ((rs (List Rec)) (acc SrcTally)) SrcTally
@@ -872,7 +873,7 @@
      (match (unwrap_impl x)
        ((RWritten _ tl) (written_sum r (src_tally_add acc tl)))
        (_ (written_sum r acc))))))
-(fn written_fails ((c (List Int)) (rs (List Rec)) (w World)) World
+(fn written_fails ((c String) (rs (List Rec)) (w World)) World
   (measure (struct rs))
   (match rs
     (nil w)
@@ -881,19 +882,19 @@
        ((RWritten n tl)
         (if (< 0 (src_tally_refused tl))
           (written_fails c r
-            (write_line
-              (append (utf8 "FAIL ")
-                (append c
-                  (append (utf8 " — a goal no source reads back to: ") (show_rec (RWritten n tl)))))
+            (print_line
+              (String.append "FAIL "
+                (String.append c
+                  (String.append " — a goal no source reads back to: " (show_rec (RWritten n tl)))))
               w))
           (written_fails c r w)))
        (_ (written_fails c r w))))))
 ;; the cases in the list's order: each one's outcome against its header, its records kept —
 ;; newest first — and the records of Init it fetched after its first declaration, which the
 ;; base it leaves does not hold (Load.beyond)
-(type First (First Load Int (List (List Int)) (List Int)))
+(type First (First Load Int (List String) (List Int)))
 (fn run_first
-  ((cs (List String)) (l0 Load) (fails Int) (texts (List (List Int))) (beyond (List Int)) (w World))
+  ((cs (List String)) (l0 Load) (fails Int) (texts (List String)) (beyond (List Int)) (w World))
   (Prod First World)
   (measure (struct cs))
   (match cs
@@ -901,7 +902,7 @@
     ((cons c r)
      (match (run_case c l0 (sym "off") w)
        ((Prod.mk (RanNot line) w1)
-        (run_first r l0 (+ fails 1) (cons nil texts) beyond (print_line line w1)))
+        (run_first r l0 (+ fails 1) (cons "" texts) beyond (print_line line w1)))
        ((Prod.mk (Ran l ok line text) w1)
         (run_first r l (if ok fails (+ fails 1)) (cons text texts) (append (Load.beyond l) beyond)
           (write_line line w1)))))))
@@ -933,9 +934,9 @@
           ((Prod.mk (RanNot _) w1) (run_again r tr l0 (+ n 1) differ tally w1))
           ((Prod.mk (Ran l _ _ text2) wr)
            (let
-             ((w1 World (written_fails (utf8 c) (ld_recs l) wr))
+             ((w1 World (written_fails c (ld_recs l) wr))
               (tally1 SrcTally (written_sum (ld_recs l) tally)))
-             (if (int_list_eq text text2) (run_again r tr l (+ n 1) differ tally1 w1)
+             (if (int_list_eq text (utf8 text2)) (run_again r tr l (+ n 1) differ tally1 w1)
              (run_again r tr l (+ n 1) (+ differ 1) tally1
                (write_line
                  (append (utf8 "FAIL ")
@@ -943,7 +944,7 @@
                      (append
                        (utf8
                          " — its records on the base every case left are not its records in the list's order: ")
-                       (first_difference (text_lines text nil nil) (text_lines text2 nil nil)))))
+                       (first_difference (text_lines text nil nil) (text_lines (utf8 text2) nil nil)))))
                  w1)))))))))))
 (fn text_lines ((bs (List Int)) (cur (List Int)) (acc (List (List Int)))) (List (List Int))
   (measure (struct bs))
@@ -976,20 +977,19 @@
     ((Prod.mk (First l fails texts beyond) w1)
      (match (init_load (ld_reroot l (list "v3" "pins")) beyond (ld_init_mode l) w1)
        ((Prod.mk (Prod.mk lb _) w2)
-        (match (run_again (rev (cases)) texts lb 0 0 (src_tally_none) w2)
+        (match (run_again (rev (cases)) (utf8_all texts) lb 0 0 (src_tally_none) w2)
           ((Prod.mk (Prod.mk (Prod.mk n differ) tally) w3)
            (exit (+ (+ (+ fails differ) (src_tally_refused tally)) (goals_short tally))
              (print_line
                (String.append "loader_pins_test: failures = "
                  (String.ofInt
                    (+ (+ (+ fails differ) (src_tally_refused tally)) (goals_short tally))))
-               (write_line
-                 (append (utf8 "loader_pins_test: goals written back as source and read again: ")
-                   (append (src_tally_show tally)
-                     (utf8
-                       (if (= (goals_short tally) 0) ""
-                       (String.append " — FAIL: fewer goals met than the floor of "
-                         (String.ofInt (goals_floor)))))))
+               (print_line
+                 (String.append "loader_pins_test: goals written back as source and read again: "
+                   (String.append (src_tally_show tally)
+                     (if (= (goals_short tally) 0) ""
+                     (String.append " — FAIL: fewer goals met than the floor of "
+                       (String.ofInt (goals_floor))))))
                  (print_line
                    (String.append "loader_pins_test: order: "
                      (String.append (String.ofInt n)

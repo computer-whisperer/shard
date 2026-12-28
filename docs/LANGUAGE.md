@@ -63,9 +63,8 @@ joined and `sym_nat` a number's digits — ordinary functions over
 come from outside — a source file's, the export's — is made by `sym_of_chars?`, the text
 module's decision of well-formed UTF-8 (`String.fromUTF8?`), which answers none where they are
 none: the reader refuses such a symbol
-(`bad_symbol`). `sym_of_chars` (`v3/ast/sexpr.shard`) makes one of bytes the toolchain's own
-printers built, where nothing can refuse: the text they spell, or, were they no UTF-8, a
-mark (U+FFFD) and each byte's number, so that no two byte lists make one symbol. `(quote x)` is refused `no_quote`
+(`bad_symbol`). Nothing else makes a symbol of bytes: the toolchain's own printers give
+texts, and a symbol of one is `(sym t)`. `(quote x)` is refused `no_quote`
 with the spelling to write (pin `quote_refused`), and so is the mark `'x` by the reader
 (`sexpr_test.shard`).
 
@@ -423,8 +422,8 @@ file; two things about how they are written set them apart.
 
 - **All but 118 of their functions are definitions.** The checker reads every one: of the
   loader's closure — its command, K, the directory behind the view and the library's text
-  module —, 10,521
-  functions — 4,792 of them the rows of a generated table —, it holds 10,403 as definitions. The
+  module —, 10,516
+  functions — 4,792 of them the rows of a generated table —, it holds 10,398 as definitions. The
   other 118, the search's library and five calls of the view over it, are programs with the
   reason: a function that calls
   itself with no measure (`realize_recursion`: six), a member of a group whose functions call

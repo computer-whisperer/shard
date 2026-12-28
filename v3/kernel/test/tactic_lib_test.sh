@@ -17,7 +17,9 @@
 # added replays unchanged. (6) --measure runs both producers on every statement. (7) A library's
 # block that cites a lemma of Lean's library no file of the load names: its replay is refused
 # for the constant, the constant is fetched, the delegation is asked again, and the theorem is
-# proved once — the file's own demand does not hold the lemma, the sidecar's does.
+# proved once — the file's own demand does not hold the lemma, the sidecar's does. (8) A library
+# whose answer is bytes that are no UTF-8: the refusal shows them as escapes, and what `prove`
+# writes is text.
 # Exit code = the number of checks that failed.
 set -u
 cd "$(dirname "$0")/../../.."
@@ -122,5 +124,17 @@ checks=$((checks+1)); [ "$(grep -c "^PROVED $MC.cite_use.back " "$OUT/proveC.txt
 load --facts "$OUT/facts_after.txt" "$C/cite_use.shard" > "$OUT/citeC1.txt" 2>&1
 checks=$((checks+1)); { grep -q "^ACCEPT $MC.cite_use.back " "$OUT/citeC1.txt" && grep -q 'pending 0 .*errors 0$' "$OUT/citeC1.txt" && grep -q '^(thm Nat.mul_one ' "$OUT/facts_after.txt"; } || bad "the build does not replay the block, the lemma fetched for the sidecar's token"
 echo "tactic_lib_test: a block citing a lemma no file names is replayed after the lemma is fetched, and proved once"
+
+# ---- (8) an answer that is no text: a message is a text, and shows such bytes as escapes
+cat > "$C/raw_lib.shard" <<'EOF'
+(use Init Int List)
+(use Init.List cons nil)
+(fn solve ((goal (List Int)) (hints (List Int))) (List Int) (list 40 255 41))
+EOF
+printf '%s\n' '(import "raw_lib.shard")' '(use Init Nat)' "(theorem back ((n Nat)) (= (* n 1) n) (auto (tactic $MC.raw_lib.solve)))" > "$C/raw_use.shard"
+prove "$C/raw_use.shard" > "$OUT/proveR.txt" 2>&1
+checks=$((checks+1)); grep -qF ': the answer does not read: bad_symbol at byte 1 of \x28\xff\x29' "$OUT/proveR.txt" || { bad "an answer that is no UTF-8 is not shown as escapes"; grep -a '^PENDING' "$OUT/proveR.txt" | head -2 | cut -c1-300; }
+checks=$((checks+1)); LC_ALL=C grep -q $'\xff' "$OUT/proveR.txt" && bad "prove wrote the answer's byte 255 as it stood"
+echo "tactic_lib_test: an answer that is no UTF-8 is shown as escapes, in a line that is text"
 echo "tactic_lib_test: $checks checks, $fail failed"
 exit $fail

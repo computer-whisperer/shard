@@ -69,37 +69,36 @@
 
 ;; ---- names ------------------------------------------------------------------------------------------
 ;; a name from its dotted spelling
-(fn ck_name_go ((cs (List Int)) (acc (List Int)) (n Name)) Name
+(fn ck_name_go ((cs (List String)) (n Name)) Name
   (match cs
-    (nil (Str n (sym_of_chars (rev acc))))
-    ((cons c r)
-     (if (= c 46) (ck_name_go r nil (Str n (sym_of_chars (rev acc)))) (ck_name_go r (cons c acc) n)))))
-(fn ck_name ((x Symbol)) Name (ck_name_go (chars_of_sym x) nil Anon))
-(fn ck_text ((t (List Int))) Name (ck_name_go t nil Anon))
-(fn ck_goal () Name (ck_text (utf8 "search.proof.check.proved")))
-(fn ck_said () Name (ck_text (utf8 "search.proof.check.resolved")))
+    (nil n)
+    ((cons c r) (ck_name_go r (Str n (sym c))))))
+(fn ck_name ((x Symbol)) Name (ck_text (sym_str x)))
+(fn ck_text ((t String)) Name (ck_name_go (String.splitOn t ".") Anon))
+(fn ck_goal () Name (ck_text "search.proof.check.proved"))
+(fn ck_said () Name (ck_text "search.proof.check.resolved"))
 
 ;; ---- plain terms as values --------------------------------------------------------------------------
 (fn v_list ((xs (List Val))) Val
   (match xs
-    (nil (VCtor (ck_text (utf8 "List.nil")) nil))
-    ((cons x r) (VCtor (ck_text (utf8 "List.cons")) (list x (v_list r))))))
+    (nil (VCtor (ck_text "List.nil") nil))
+    ((cons x r) (VCtor (ck_text "List.cons") (list x (v_list r))))))
 (fn v_tm ((c String) (k Int)) Val
-  (VCtor (ck_text (utf8 (String.append "search.proof.term.Tm." c))) (list (VInt k))))
+  (VCtor (ck_text (String.append "search.proof.term.Tm." c)) (list (VInt k))))
 (fn v_con ((k Int)) Val (v_tm "TCon" k))
 (fn v_loc ((k Int)) Val (v_tm "TLoc" k))
 (fn v_num ((k Int)) Val (v_tm "TNum" k))
 (fn v_tok ((k Int)) Val (v_tm "TTok" k))
 (fn v_bnd ((k Int)) Val (v_tm "TBnd" k))
-(fn v_ap ((f Val) (x Val)) Val (VCtor (ck_text (utf8 "search.proof.term.Tm.TAp")) (list f x)))
-(fn v_bool ((b Bool)) Val (VCtor (ck_text (if b (utf8 "Bool.true") (utf8 "Bool.false"))) nil))
+(fn v_ap ((f Val) (x Val)) Val (VCtor (ck_text "search.proof.term.Tm.TAp") (list f x)))
+(fn v_bool ((b Bool)) Val (VCtor (ck_text (if b "Bool.true" "Bool.false")) nil))
 (fn v_pi ((prop Bool) (named Bool) (d Val) (b Val)) Val
-  (VCtor (ck_text (utf8 "search.proof.term.Tm.TPi")) (list (v_bool prop) (v_bool named) d b)))
+  (VCtor (ck_text "search.proof.term.Tm.TPi") (list (v_bool prop) (v_bool named) d b)))
 ;; a statement under its number: a hypothesis's place, a lemma's in its kit
-(fn v_stated ((i Int) (t Val)) Val (VCtor (ck_text (utf8 "Prod.mk")) (list (VInt i) t)))
+(fn v_stated ((i Int) (t Val)) Val (VCtor (ck_text "Prod.mk") (list (VInt i) t)))
 ;; a function's equations under its constant's number
 (fn v_equations ((c Int) (eqs (List Val))) Val
-  (VCtor (ck_text (utf8 "Prod.mk")) (list (VInt c) (v_list eqs))))
+  (VCtor (ck_text "Prod.mk") (list (VInt c) (v_list eqs))))
 (fn v_problem
   ((hs (List Val))
    (ls (List Val))
@@ -110,10 +109,10 @@
    (eqs (List Val))
    (bd (List Val)))
   Val
-  (VCtor (ck_text (utf8 "search.proof.check.Problem.Problem"))
+  (VCtor (ck_text "search.proof.check.Problem.Problem")
     (list (v_list hs) (v_list ls) t (VInt d) nm (VInt n) (v_list eqs) (v_list bd))))
 (fn v_names ((eq Int) (lt Int) (le Int)) Val
-  (VCtor (ck_text (utf8 "search.proof.check.Names.Names")) (list (VInt eq) (VInt lt) (VInt le))))
+  (VCtor (ck_text "search.proof.check.Names.Names") (list (VInt eq) (VInt lt) (VInt le))))
 
 ;; a value of the checker's as text, for a person: a constructor by its last word over its
 ;; fields, a list's cells written out
@@ -501,11 +500,11 @@
   (if (= kind 2)
     (match (ck_nth_expr hyps i)
       ((some h) (apply_term st g hyps h))
-      (none (Refused (sym "no_hypothesis") nil)))
+      (none (Refused (sym "no_hypothesis") "")))
   (if (= kind 3)
     (match (ck_nth_sym kit i)
       ((some l) (goal_step st g (NApply (SSym l) nil)))
-      (none (Refused (sym "no_lemma") nil)))
+      (none (Refused (sym "no_lemma") "")))
     (goal_step st g (NArith false (ck_facts st hyps t bd) nil)))))))
 ;; a goal closed as the picks say: the state after, or why not
 (fn ck_replay ((st Proof) (g Goal) (kit (List Symbol)) (bd (List (Prod Name Symbol))) (rp Val))
@@ -513,14 +512,14 @@
   (match rp
     ((VCtor _ (cons (VInt kind) (cons (VInt i) (cons subs nil))))
      (match (ck_unlist subs nil)
-       (none (Refused (sym "picks_unread") nil))
+       (none (Refused (sym "picks_unread") ""))
        ((some rps)
         (match (ck_ready st g)
           ((CkIn st1 g1 hyps t)
            (match (ck_step st1 g1 hyps t kit bd kind i)
              ((Refused x msg) (Refused x msg))
              ((Done (Prod.mk st2 left)) (ck_replay_all st2 (ck_rev_goals left nil) kit bd rps))))))))
-    (_ (Refused (sym "picks_unread") nil))))
+    (_ (Refused (sym "picks_unread") ""))))
 (fn ck_replay_all
   ((st Proof) (gs (List Goal)) (kit (List Symbol)) (bd (List (Prod Name Symbol))) (rps (List Val)))
   (Tried Proof)
@@ -528,10 +527,10 @@
     (nil
       (match rps
         (nil (Done st))
-        (_ (Refused (sym "goals_fewer") nil))))
+        (_ (Refused (sym "goals_fewer") ""))))
     ((cons g r)
      (match rps
-       (nil (Refused (sym "goals_more") nil))
+       (nil (Refused (sym "goals_more") ""))
        ((cons rp rr)
         (match (ck_replay st g kit bd rp)
           ((Refused x msg) (Refused x msg))
@@ -563,32 +562,31 @@
      (match (search_given g (ck_goal) nil 1 1 1)
        ((Refused _ _)
         (Refused (sym "checker_absent")
-          (utf8 "the session does not hold the checker's program (search/proof/check.shard)")))
+          "the session does not hold the checker's program (search/proof/check.shard)"))
        ((Done _) (Done (CkHunt sc g first size budget bd)))))))
 ;; what a question came to: the search's records — the problem as it was given, the proof
 ;; found, and last the verdict —, the picks' count, the state the proof run again ends in —
 ;; none: no proof found, or (`refused`) one the steps refused —, and how many lemmas of the
 ;; kit the problem does not hold: not in the session, or not plain
-(type CkFound (CkFound (List (List Int)) Int (Option Proof) Bool Int))
-(fn ck_last ((ls (List (List Int)))) (List Int)
+(type CkFound (CkFound (List String) Int (Option Proof) Bool Int))
+(fn ck_last ((ls (List String))) String
   (match ls
-    (nil nil)
+    (nil "")
     ((cons x nil) x)
     ((cons _ r) (ck_last r))))
 ;; a search's records under the problem it was given, as text
-(fn ck_lines ((pb Val) (x Search)) (List (List Int))
-  (cons (append (utf8 "PROBLEM ") (utf8 (ck_show pb))) (search_lines x)))
+(fn ck_lines ((pb Val) (x Search)) (List String)
+  (cons (String.append "PROBLEM " (ck_show pb)) (search_lines x)))
 (fn ck_asked ((h CkHunt) (st Proof) (g Goal) (kit (List Symbol)) (d Int)) CkFound
   (match h
     ((CkHunt sc gr first size budget bd)
      (match (ck_problem st g kit d bd)
        (none
-         (CkFound (utf8_all (list "FIND: not asked: the target is not plain")) 0 none false
-           (List.length kit)))
+         (CkFound (list "FIND: not asked: the target is not plain") 0 none false (List.length kit)))
        ((some (Prod.mk pb held))
         (match (search_given gr (ck_goal) (list pb) first size budget)
           ((Refused _ msg)
-           (CkFound (list (append (utf8 "FIND: not begun: ") msg)) 0 none false
+           (CkFound (list (String.append "FIND: not begun: " msg)) 0 none false
              (- (List.length kit) held)))
           ((Done x)
            (match (search_found x)

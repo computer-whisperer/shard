@@ -120,7 +120,7 @@
   (match s
     ((MkSession l) (ld_recs l))))
 ;; a record as the line a driver prints for it, and the counts of a session's records as one
-(fn record_line ((r Rec)) (List Int) (show_rec r))
+(fn record_line ((r Rec)) String (show_rec r))
 (fn counts_line ((s Session)) String
   (match s
     ((MkSession l) (show_counts_load (rec_counts (ld_recs l) (zero_counts))))))
@@ -189,8 +189,7 @@
          (MkSession
            (ld_rec l
              (RLoadErr dir (sym "bad_std_root")
-               (utf8
-                 "the library's root is a directory under the working directory, spelled from it: not empty, no leading /, no .. above it")))))))))
+               "the library's root is a directory under the working directory, spelled from it: not empty, no leading /, no .. above it"))))))))
 (fn std_root_parts ((dir String)) (Option (List String))
   (if (= (String.utf8ByteSize dir) 0) none
   (match (starts_with_lit (utf8 "/") (utf8 dir))
@@ -240,9 +239,15 @@
     ((MkSession l) (let ((es (ld_linked l))) (dump_prog es (es_prog es))))))
 ;; what the reading of programs asks K about the constants of Init the session's files cite,
 ;; as the text of their table — the main line's and each linked implementation's as one
-(fn facts_text ((s Session)) (List Int)
+(fn facts_text ((s Session)) String
   (match s
-    ((MkSession l) (join_lines (utf8_all (facts_of (ld_cited l) nil))))))
+    ((MkSession l) (lines_text (facts_of (ld_cited l) nil)))))
+;; lines as one text, a line break after each
+(fn lines_text ((ls (List String))) String
+  (measure (struct ls))
+  (match ls
+    (nil "")
+    ((cons x r) (String.append x (String.append "\n" (lines_text r))))))
 (fn facts_of ((cs (List Cited)) (acc (List String))) (List String)
   (measure (struct cs))
   (match cs
@@ -262,13 +267,13 @@
      (match
        (let ((es (ld_linked l)))
          (emit_prog es (es_prog es) (root_module l file) (module_files (ld_recs l))))
-       ((EmitFail msg) (Refused (sym "not_emitted") (utf8 msg)))
+       ((EmitFail msg) (Refused (sym "not_emitted") msg))
        ((EmitOk fs mp entry nmod)
         (Done
           (Emitted
             (append fs
               (list (Prod.mk "map" (join_lines mp))
-                (Prod.mk "sources" (join_lines (utf8_all (source_lines (ld_recs l)))))))
+                (Prod.mk "sources" (utf8 (lines_text (source_lines (ld_recs l)))))))
             entry
             nmod
             (List.length mp))))))))
@@ -364,7 +369,7 @@
     ((some f) (fx_file f))
     (none "")))
 ;; a call the reading's state does not allow: a load error of its own, and nothing read
-(fn misused ((l Load) (m Module) (reason Symbol) (msg (List Int)) (w World))
+(fn misused ((l Load) (m Module) (reason Symbol) (msg String) (w World))
   (Prod (Added Session Module Proving) World)
   (let ((l1 (ld_rec l (RLoadErr (reading_file m) reason msg))))
     (Prod.mk (Added (MkSession l1) m (recs_since (Load.recs l) (Load.recs l1))) w)))
@@ -451,7 +456,7 @@
        ((MkModule ms) (stood (mod_add l ms forms w)))
        (_
          (misused l m (sym "not_in_memory")
-           (utf8 "forms are added to a module made in memory, and this reading is none")
+           "forms are added to a module made in memory, and this reading is none"
            w))))))
 ;; the module closed: it joins the session's modules and is imported under its name
 (fn module_close ((s Session) (m Module)) (Tried Session)
@@ -464,7 +469,7 @@
           ((Refused x why) (Refused x why))))
        (_
          (Refused (sym "not_in_memory")
-           (utf8 "a module made in memory is closed, and this reading is none")))))))
+           "a module made in memory is closed, and this reading is none"))))))
 
 ;; ---- a file, and a directory's check, as readings ------------------------------------------------
 ;; the root-relative parts of a path spelled from the root's own base — or, of a file of the
@@ -472,12 +477,11 @@
 ;; why it names nothing under the root
 (fn rel_of ((l Load) (file String)) (Prod Load (Option (List String)))
   (match (parts_of file)
-    (none (Prod.mk (ld_rec l (RLoadErr file (sym "bad_path") (utf8 ""))) none))
+    (none (Prod.mk (ld_rec l (RLoadErr file (sym "bad_path") "")) none))
     ((some parts)
      (match (named_rel l parts)
        (none
-         (Prod.mk (ld_rec l (RLoadErr file (sym "outside_root") (utf8 (join_path (Load.root l)))))
-           none))
+         (Prod.mk (ld_rec l (RLoadErr file (sym "outside_root") (join_path (Load.root l)))) none))
        ((some rel) (Prod.mk l (some rel)))))))
 ;; a file of the project opened as a module, its reading begun: where it stands. A directory
 ;; is its view. Nothing to read where the session holds the module, or the file cannot be
@@ -514,7 +518,7 @@
     ((MkCheck _ ck) (ck_need ck))
     (MkNone none)))
 (fn no_need ((l Load) (m Module) (w World)) (Prod (Added Session Module Proving) World)
-  (misused l m (sym "no_need") (utf8 "the reading is not stopped at an import") w))
+  (misused l m (sym "no_need") "the reading is not stopped at an import" w))
 ;; the module a need names, opened for the program to read its own way: where its reading
 ;; stands, or nothing to read
 (fn need_open ((s Session) (m Module) (w World)) (Prod (Added Session Module Proving) World)
@@ -601,10 +605,9 @@
           ((MkCheck lm ck)
            (if (sym_eq (Ck.phase ck) (sym "asked")) (checked lm (ck_answer l ck q rd w))
            (misused l m (sym "no_question")
-             (utf8 "the check is not stopped at a question: this answer is to none it holds")
+             "the check is not stopped at a question: this answer is to none it holds"
              w)))
-          (MkNone
-            (misused l m (sym "no_question") (utf8 "there is no reading: this answer is to none") w))))))))
+          (MkNone (misused l m (sym "no_question") "there is no reading: this answer is to none" w))))))))
 ;; the question answered by the state in which its goal is filled: the term goes to K, the
 ;; theorem is recorded accepted or refused as a load records one, and the reading goes on
 (fn theorem_close ((s Session) (m Module) (p Proving) (st Proof) (w World))
@@ -660,8 +663,8 @@
               w)
             ((Prod.mk r w1) (Prod.mk (Done r) w1))))
          ((RDErr x msg) (Prod.mk (Refused x msg) w))
-         ((RDPending _ why) (Prod.mk (Refused (sym "goals_left") (chars_of_sym why)) w))
-         (_ (Prod.mk (Refused (sym "bad_script") nil) w)))))))
+         ((RDPending _ why) (Prod.mk (Refused (sym "goals_left") (sym_str why)) w))
+         (_ (Prod.mk (Refused (sym "bad_script") "") w)))))))
 ;; the question answered as a build answers it, and two findings recorded beside the theorem
 ;; where that gives one: whether the engine closes the statement unaided (`ENGINE`), and
 ;; whether the tactic a delegation names does (`TACTIC`)
@@ -692,14 +695,14 @@
 (fn script_read ((steps (List SExpr))) (Tried (List Node))
   (match (read_block steps)
     ((BROk nodes) (Done nodes))
-    ((BRErr x msg) (Refused x (utf8 msg)))))
+    ((BRErr x msg) (Refused x msg))))
 ;; the tactic library a delegation names among the hints, `(tactic M.FN)`, with the hints that
 ;; are the library's; none where the hints name none
 (fn tactic_named ((hints (List SExpr))) (Tried (Option (Prod Name (List SExpr))))
   (match (tactic_hint hints)
     ((TacticNamed f rest) (Done (some (Prod.mk f rest))))
     (TacticNone (Done none))
-    ((TacticErr msg) (Refused (sym "bad_delegation") (utf8 msg)))))
+    ((TacticErr msg) (Refused (sym "bad_delegation") msg))))
 ;; the library's function run on the goal, of the programs the session holds: the script it
 ;; answers, as source
 (fn tactic_run ((s Session) (st Proof) (g Goal) (tfn Name) (hints (List SExpr)) (fuel Int))
@@ -728,14 +731,14 @@
 ;; a sidecar's text as its entries
 (fn sidecar_read ((text (List Int))) (Tried Side)
   (match (read_all text)
-    ((RAErr x off) (Refused x (utf8 (String.append "at byte " (String.ofInt off)))))
+    ((RAErr x off) (Refused x (String.append "at byte " (String.ofInt off))))
     ((RAOk es)
      (match (sidecar_split es)
-       ((Prod.mk none why) (Refused (sym "bad_schema") (utf8 why)))
+       ((Prod.mk none why) (Refused (sym "bad_schema") why))
        ((Prod.mk (some (Prod.mk _ rest)) _)
         (match (sidecar_entries rest nil nil)
           ((Prod.mk (some side) _) (Done side))
-          ((Prod.mk none why) (Refused (sym "bad_entry") (utf8 why)))))))))
+          ((Prod.mk none why) (Refused (sym "bad_entry") why))))))))
 ;; the entries as the file's text, in the schema this toolchain writes and under the
 ;; reconstruction version its proofs are replayed by; refused where an entry has no text that
 ;; reads back as it
@@ -763,7 +766,7 @@
     ((MkProof e)
      (if (el_quiet e)
        (match r
-         ((Refused x _) (Refused x nil))
+         ((Refused x _) (Refused x ""))
          (_ r))
        r))))
 (fn opened_all ((ps (List Name))) (List Open)
@@ -792,7 +795,7 @@
     ((MkProof e)
      (match (el_finish e (mk_mvar (goal_id g)))
        ((FinOk v) (Done v))
-       ((FinErr x m) (Refused x (utf8 m)))))))
+       ((FinErr x m) (Refused x m))))))
 
 ;; ---- steps --------------------------------------------------------------------------------------
 ;; one step of a script on a goal: the goal is filled, the blocks the step carries are run on
@@ -804,8 +807,7 @@
      (said st
        (match nd
          ((NSorry)
-          (Refused (sym "bad_step")
-            (utf8 "sorry is no step of a prover: a goal is left by not closing it")))
+          (Refused (sym "bad_step") "sorry is no step of a prover: a goal is left by not closing it"))
          (_ (stepped g (tac_step_as e g nd true))))))))
 ;; a block of steps that closes a goal
 (fn run_script ((st Proof) (g Goal) (nodes (List Node))) (Tried Proof)
@@ -814,7 +816,7 @@
      (said st
        (match (tac_block e g nodes 1 nil 100000)
          ((TacOk e1 nil) (Done (MkProof e1)))
-         ((TacOk _ _) (Refused (sym "goal_open") (utf8 "the script leaves a goal to sorry")))
+         ((TacOk _ _) (Refused (sym "goal_open") "the script leaves a goal to sorry"))
          ((TacErr x m) (Refused x m)))))))
 ;; a step's answer taken into the state: the goal's unknown assigned its filling, the children
 ;; that came with a block run
@@ -842,8 +844,7 @@
        ((cons (cons nd more) br)
         (match (tac_block e c (cons nd more) 1 nil 100000)
           ((TacOk e1 nil) (run_given e1 r br left))
-          ((TacOk _ _)
-           (Refused (sym "goal_open") (utf8 "a block of the step leaves a goal to sorry")))
+          ((TacOk _ _) (Refused (sym "goal_open") "a block of the step leaves a goal to sorry"))
           ((TacErr x m) (Refused x m))))
        ((cons nil br) (run_given e r br (cons c left)))
        (nil (run_given e r nil (cons c left)))))))
@@ -884,15 +885,15 @@
        (match (target_of e g hyps)
          ((Prod.mk e1 target)
           (match (typed e1 t)
-            ((Prod.mk _ none) (Refused (sym "ill_typed") (utf8 (no_type "the term"))))
+            ((Prod.mk _ none) (Refused (sym "ill_typed") (no_type "the term")))
             ((Prod.mk e2 (some ty))
              (match (el_unify_r e2 ty target)
                ((EUOk e3) (stepped g (exact_checked e3 hyps t)))
                (_
                  (Refused (sym "exact_mismatch")
-                   (append (utf8 "the term's type ")
-                     (append (tc_show_closed e2 hyps ty)
-                       (append (utf8 " is not the target ") (tc_show_closed e2 hyps target)))))))))))))))
+                   (String.append "the term's type "
+                     (String.append (tc_show_closed e2 hyps ty)
+                       (String.append " is not the target " (tc_show_closed e2 hyps target)))))))))))))))
 ;; the term's conclusion is the target: a goal for each premise unification did not settle
 (fn apply_term ((st Proof) (g Goal) (hyps (List Expr)) (t Expr)) (Tried (Prod Proof (List Goal)))
   (match st
@@ -901,7 +902,7 @@
        (match (target_of e g hyps)
          ((Prod.mk e1 target)
           (match (typed e1 t)
-            ((Prod.mk _ none) (Refused (sym "ill_typed") (utf8 (no_type "the term"))))
+            ((Prod.mk _ none) (Refused (sym "ill_typed") (no_type "the term")))
             ((Prod.mk e2 (some ty)) (stepped g (apply_checked e2 hyps target t ty nil true))))))))))
 ;; a statement proved first and then at hand under a name: its goal, then the goal that continues
 (fn have_term ((st Proof) (g Goal) (hyps (List Expr)) (n Name) (prop Expr))
@@ -912,7 +913,7 @@
        (match (target_of e g hyps)
          ((Prod.mk e1 target)
           (match (typed e1 prop)
-            ((Prod.mk _ none) (Refused (sym "ill_typed") (utf8 (no_type "the statement"))))
+            ((Prod.mk _ none) (Refused (sym "ill_typed") (no_type "the statement")))
             ((Prod.mk e2 (some _)) (stepped g (have_checked e2 hyps target n prop nil))))))))))
 ;; the target rewritten by a proof of an equation, left to right or — `back` — right to left,
 ;; at every occurrence: the goal rewritten, then the equation's premises
@@ -924,8 +925,7 @@
        (match (target_of e g hyps)
          ((Prod.mk e1 target)
           (match (typed e1 eq_proof)
-            ((Prod.mk _ none)
-             (Refused (sym "ill_typed") (utf8 (no_type "the proof of the equation"))))
+            ((Prod.mk _ none) (Refused (sym "ill_typed") (no_type "the proof of the equation")))
             ((Prod.mk e2 (some ty))
              (stepped g (rw_checked e2 hyps target back eq_proof ty 0 none nil true))))))))))
 
@@ -997,7 +997,7 @@
 (type Search (SHeld Name (List Val) Paused) (SEnded Result))
 (fn search_of ((r FindRes)) (Tried Search)
   (match r
-    ((FindNo msg) (Refused (sym "search_problem") (utf8 msg)))
+    ((FindNo msg) (Refused (sym "search_problem") msg))
     ((FindOk f) (Done (SEnded f)))
     ((FindAsks f args p) (Done (SHeld f args p)))))
 ;; the session's program within reach of a goal, linked: what the searches of that goal start
@@ -1006,7 +1006,7 @@
   (match s
     ((MkSession l)
      (match (ground_for l goal)
-       ((GroundNo msg) (Refused (sym "search_link") (utf8 msg)))
+       ((GroundNo msg) (Refused (sym "search_link") msg))
        ((GroundOk g) (Done g))))))
 ;; a search begun: to its end, or to the first call of a told function
 (fn search_start
@@ -1037,7 +1037,7 @@
        ((cons an _) (answer_values an))
        (nil none)))
     ((SHeld _ _ _) none)))
-(fn search_lines ((x Search)) (List (List Int))
+(fn search_lines ((x Search)) (List String)
   (match x
     ((SEnded f) (found_lines f))
     ((SHeld _ _ _) nil)))
