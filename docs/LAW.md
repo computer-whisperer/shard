@@ -2074,7 +2074,42 @@ admitted that the logic does not derive.
     import's JSON keys stay bytes. Not built: of a byte type nothing, the tree holding four
     forms of a byte — the toolchain's `Int`, the text module's `Nat`, Lean's `UInt8` and
     `ByteArray` in the programs that are no toolchain's (`v3/std/bytes.shard`,
-    `v3/std/host.shard`), and the compile system's `Nat`.
+    `v3/std/host.shard`), and the compile system's `Nat`. (The names of the two types and
+    what the arc leaves alone are ruling 68's.)
+
+68. *The byte types are to be `UInt8` and `ByteArray`, other fixed-width integers to follow;
+    the compile system is not ported with them; the work is the library, with the toolchain
+    as its first user.* With the report of the port's second stage the agent put three
+    decisions, a lean each. Of the first — a level's normal form now orders two parameters'
+    names by the library's order of two texts, an edit of the agent's instrument that the
+    agent kept, so that K runs one more function of the library on a checking path (§4):
+    keep it, the lean, or take that line back —: "1: keep it". Of the names of the two types
+    ruling 67 left under discussion — Lean's `UInt8` and `ByteArray`, the lean, as `String`
+    and `Char` took Lean's names (rule 17), or `Byte` and `ByteString` —: "2: let's plan for
+    UInt8 and ByteArray, with an expectation of expanding to other fixed-width integer types
+    eventually." Of the scope — the compile system, the platform's libraries and the machine's
+    model, which hold a byte as a `Nat` and a run of bytes as a list, left as they are in
+    this arc, the lean, or the kernel's view moved now —: "3: we can limit porting the
+    compiler world now. Focus on establishing a good std library and the toolchain as
+    dogfooder with only enough compiler updates to not break it completely when core things
+    change. Let's proceed with the next stage." (The first a bare assent to a stated lean: a
+    checkpoint. The second an assent with a direction of the owner's own added, the other
+    fixed-width integers. The third given with its direction, and wider than what was asked:
+    it says what the work is.) What it settles: the library's byte is to be a type named
+    `UInt8` and a run of bytes `ByteArray`, types of the library's own as `String` and `Char`
+    are, in a shape that `UInt16` to `UInt64` can follow; the work is a good standard library
+    and the toolchain written on it; the compile system's files are edited only as far as a
+    change of the library or the toolchain would otherwise break them; and the port's third
+    stage — messages, records and lines — is released. Not ruled, the agent's to design and
+    to put before it is built: the shape put with the discussion, which no word answered — a
+    byte stated in full in its view, a number with the evidence that it is below 256; a byte
+    array opaque behind a view, each function with a law over the list of its bytes;
+    `String` rebuilt on it; one host file where there are two; the engines still handing
+    lists of numbers (rule 26); a tie to Lean's in a file apart —; what arithmetic a `UInt8`
+    has; and the order, the agent's as said with the discussion: the text port's third and
+    fourth stages, then the two modules, then the toolchain's raw input and its host calls.
+    The agent's reading of "not break it completely": the compile system's gates are kept
+    passing by the smallest edit, and nothing of it is rebuilt on the new types.
 
 The text of rules 25 and 26, written from rulings 12 and 13: "LAW 25 and 26 look good to ratify."
 
