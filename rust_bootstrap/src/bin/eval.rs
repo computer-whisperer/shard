@@ -203,9 +203,9 @@ fn option(v: Option<ast::Expr>) -> ast::Expr {
 }
 
 /// The handler of the host calls: it performs the I/O of each call to one of
-/// the seven externs the host file declares (v3/kernel/host.shard for the toolchain,
-/// v3/std/host.shard for an ordinary closure) — get_args, read_file, read_range, write,
-/// write_line, write_file, exit — by the last component of the extern's identity, and
+/// the seven externs the host file declares (v3/std/host.shard) — get_args, read_file,
+/// read_range, write, write_line, write_file, exit — by the last component of the extern's
+/// identity, and
 /// answers in the runtime's cells. The World is a one-constructor cell
 /// over its clock; it is each extern's LAST argument and is returned with the clock
 /// advanced by one.
@@ -240,7 +240,7 @@ fn make_handler(prog_args: Vec<OsString>) -> impl FnMut(&str, &[ast::Expr]) -> R
             // a byte range of a file: at most n bytes from offset off, as
             // (Some bytes) — fewer at the file's end, an empty list past it —
             // or None on any read error or a negative offset or count
-            // (v3/kernel/host.shard `read_range`).
+            // (v3/std/host.shard `read_range`).
             "read_range" => {
                 let off = match &args[1] { ast::Expr::IntLit(n) => n.to_u64(), _ => None };
                 let n = match &args[2] { ast::Expr::IntLit(n) => n.to_usize(), _ => None };

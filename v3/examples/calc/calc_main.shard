@@ -3,19 +3,22 @@
 ;;; through `calc_app.shard`'s pure `step` and each `Action` performed on the host's World
 ;;; (`v3/std/host.shard`). `calc_app_world.shard`'s `run_world` is the same loop against a world
 ;;; *datum*; `kernel/test/calc_main_test.sh` ties this program's output to that model's, byte
-;;; for byte. The line's bytes become calc's codes and back through `v3/std/bytes.shard`.
+;;; for byte. A line is a run of the library's bytes (`v3/std/bytearray`): its bytes become
+;;; calc's codes, and the codes calc prints a run again.
 ;;; `perform`, `drive_host` and `main` call externs, opaque constants in the logic: each is a
 ;;; definition with its equations, and `calc_bin.shard` proves main's contract over them.
 ;;;
 ;;;   load.shard --root v3 --init … --run examples.calc.calc_main.main v3/examples/calc/calc_main.shard -- "1+2" "10 - 3"
 
 (import "calc_app.shard")
-(import "../../std/bytes.shard")
+(import "../../std/uint")
+(import "../../std/bytearray")
 (import "../../std/host.shard")
-(use Init ByteArray Int List Prod UInt8)
+(use Init Int List Prod)
 (use examples.calc.calc_app)
-(use std.bytes)
+(use std.bytearray)
 (use std.host)
+(use std.uint)
 (use Init.List cons nil)
 (use Init.Option)
 (use examples.calc.calc_app.Action)
@@ -33,12 +36,12 @@
   (measure (struct cs))
   (match cs
     (nil nil)
-    ((cons c t) (cons (Byte.ofNat (Int.natAbs c)) (bytes_of t)))))
+    ((cons c t) (cons (UInt8.ofNat (Int.natAbs c)) (bytes_of t)))))
 
 ;; one Action on the host
 (fn perform ((a Action) (w World)) World
   (match a
-    ((Print cs) (write_line (Bytes.ofList (bytes_of cs)) w))
+    ((Print cs) (write_bytes_line (ByteArray.ofList (bytes_of cs)) w))
     ((Exit n) (exit n w))
     (Nop w)))
 ;; the loop: each line stepped, its action performed, the state carried
@@ -47,8 +50,8 @@
   (match lines
     (nil w)
     ((cons l rest)
-     (match (step s (codes_of (Bytes.toList l)))
+     (match (step s (codes_of (ByteArray.toList l)))
        ((Step s1 a) (drive_host s1 rest (perform a w)))))))
 (fn main ((w World)) World
-  (match (get_args w)
+  (match (args_bytes w)
     ((Prod.mk lines w1) (drive_host (CalcState none) lines w1))))

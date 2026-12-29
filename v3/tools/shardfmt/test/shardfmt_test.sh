@@ -24,7 +24,8 @@
 #   (5) THE CONTRACT (shardfmt_bin.shard): the load records the bin with both
 #       requirements met — `fmt_gate` and `fmt_main_contract` —, the program's four effectful
 #       functions threaded, and each requirement's assumptions are exactly the views'
-#       parameters (the printer, the reader) and the bolts it uses: nothing else is assumed.
+#       parameters (the printer, the reader, and what it names of the library's bytes and
+#       texts) and the bolts it uses: nothing else is assumed.
 #       And the printer behind its view is a definition:
 #       `DISCHARGE … print defined`, no function of it a program without a definition, its
 #       three groups fixpoints, every descent obligation discharged.
@@ -145,14 +146,17 @@ for f in refuse run_fmt usage main; do
   checks=$((checks+1)); grep -qx "THREAD tools.shardfmt.shardfmt.$f ok" "$OUT/bin.txt" || bad "shardfmt.$f is not THREAD ok"
 done
 closure() { sed -nE "s/^ACCEPT $1 .* axioms=([^ ]*) .*/\1/p" "$OUT/bin.txt" | tr ',' '\n' | LC_ALL=C sort | tr '\n' ' '; }
-want_gate="tools.shardfmt.print.print tools.shardfmt.reads.reads_same "
+# a source and its text are runs of the library's bytes, a type its view keeps opaque: the
+# gate's statement names it
+want_gate="std.bytearray.ByteArray tools.shardfmt.print.print tools.shardfmt.reads.reads_same "
 # the contract's statement holds a text the program writes — a string literal, the library's
 # text —, so it rests on the text module's view as well: the type, a text made of a literal's
 # bytes, its bytes read, and the evidence of the literal's decision; and on the byte array's,
-# whose run a text's bytes are: the type, and a run's numbers, which the host is handed
-want_main="std.bytearray.ByteArray std.bytearray.ByteArray.toNats std.string.String std.string.String.fromUTF8Nats std.string.String.toUTF8 std.string.utf8_ascii_sound tools.shardfmt.print.print tools.shardfmt.reads.read_error tools.shardfmt.reads.reads_same $B.exit_exit $B.exit_output $B.exit_reads $B.get_args_output $B.get_args_reads $B.read_file_output $B.read_file_reads $B.write_output $B.write_reads "
-checks=$((checks+1)); [ "$(closure $B.fmt_gate)" = "$want_gate" ] || { bad "fmt_gate's assumptions are not the printer and the reader alone"; closure $B.fmt_gate; }
-checks=$((checks+1)); [ "$(closure $B.fmt_main_contract)" = "$want_main" ] || { bad "fmt_main_contract's assumptions are not the views' three parameters, the text module's four and the nine bolts"; closure $B.fmt_main_contract; }
+# whose run a text's bytes are: the type, a run's numbers, which the host is handed, the run
+# of the numbers a read hands back, and the list of a run's bytes, which the program compares
+want_main="std.bytearray.ByteArray std.bytearray.ByteArray.ofNats std.bytearray.ByteArray.toList std.bytearray.ByteArray.toNats std.string.String std.string.String.fromUTF8Nats std.string.String.toUTF8 std.string.utf8_ascii_sound tools.shardfmt.print.print tools.shardfmt.reads.read_error tools.shardfmt.reads.reads_same $B.exit_exit $B.exit_output $B.exit_reads $B.get_args_output $B.get_args_reads $B.read_file_output $B.read_file_reads $B.write_output $B.write_reads "
+checks=$((checks+1)); [ "$(closure $B.fmt_gate)" = "$want_gate" ] || { bad "fmt_gate's assumptions are not the printer, the reader and the byte array's type alone"; closure $B.fmt_gate; }
+checks=$((checks+1)); [ "$(closure $B.fmt_main_contract)" = "$want_main" ] || { bad "fmt_main_contract's assumptions are not the views' three parameters, the byte array's four, the text module's four and the nine bolts"; closure $B.fmt_main_contract; }
 # the printer behind its view is a definition: the view's function is
 # discharged by it, not linked; none of the printer's functions is a program without a
 # definition; its three groups are fixpoints; every descent obligation is discharged

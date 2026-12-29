@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # v3/kernel/test/derive_test.sh — deriving under a declared policy, on real files:
 #   1. v3/std/derive.shard loads clean and registers the library's procedures —
-#      Bool's derived, UInt8's and ByteArray's by hand, a text's rendering (its
-#      equality and its ordering are its own view's, std/string), Nat's and Int's
-#      renderers;
+#      Bool's derived, a text's rendering (its equality and its ordering are its
+#      own view's, std/string, as the byte's and the byte array's are theirs,
+#      std/uint and std/bytearray), Nat's and Int's renderers;
 #   2. v3/examples/derive/derive_main.shard runs on the host and prints its
 #      values as source would write them: derived equality in an `if`, the
 #      derived ordering as a sort key, the renderings, and every row of
@@ -25,11 +25,12 @@ want() {   # NAME TEXT PATTERN
 }
 
 out=$(load v3/std/derive.shard)
-want library "$out" 'runnable 0  refused 0  pending 0  realized 2  defined 30  errors 0'
+want library "$out" 'runnable 0  refused 0  pending 0  realized 0  defined 15  errors 0'
 checks=$((checks+1))
 n=$(echo "$out" | grep '^DERIVE ' | grep -vc ' cap=idx ')   # a constructor index is its own record
-[ "$n" -eq 19 ] || { echo "derive_test: the library registers $n procedures, not 19"; fail=$((fail+1)); }
-want library "$out" 'DERIVE std.derive.List_UInt8.decEq type=(List UInt8) cap=eq policy=structural fields=std.derive.Byte.decEq'
+[ "$n" -eq 12 ] || { echo "derive_test: the library registers $n procedures, not 12"; fail=$((fail+1)); }
+want library "$out" 'DERIVE std.uint.UInt8.decEq type=std.uint.UInt8 cap=eq policy=by fields='
+want library "$out" 'DERIVE std.bytearray.ByteArray.compare type=std.bytearray.ByteArray cap=ord policy=by fields='
 want library "$out" 'DERIVE std.string.String.decEq type=std.string.String cap=eq policy=by fields='
 want library "$out" 'DERIVE std.string.String.compare type=std.string.String cap=ord policy=by fields='
 want library "$out" 'DERIVE std.string.Char.decEq type=std.string.Char cap=eq policy=by fields='
@@ -54,7 +55,7 @@ if [ "$rc" -ne 0 ] || ! cmp -s "$got" "$exp"; then
   echo "derive_test: the example's output is not the expected lines (exit $rc)"; diff "$got" "$exp" | head -8; fail=$((fail+1))
 fi
 out=$(load v3/examples/derive/derive_main.shard)
-want example "$out" 'refused 0  pending 0  realized 2 '
+want example "$out" 'refused 0  pending 0  realized 0 '
 want example "$out" 'DERIVE examples.derive.derive_main.Hand.decEq type=examples.derive.derive_main.Hand cap=eq policy=structural fields=std.string.String.decEq,examples.derive.derive_main.List_Card.decEq,examples.derive.derive_main.Option_Card.decEq,instDecidableEqBool,Int.decEq'
 want example "$out" 'ACCEPT examples.derive.derive_main.sorted '
 want example "$out" 'ACCEPT examples.derive.derive_main.truth_is '

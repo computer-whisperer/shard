@@ -17,15 +17,13 @@
 ;;;   … -- cases STEPS FILE SPEC ARG… / SPEC ARG… …  the file run once for each case, a line
 ;;;                                each: on the answers SPEC, with the arguments ARG…
 ;;;   … -- wrap CODE FILE …     the bytes of CODE as the executable file FILE that runs them
-(import "../../std/bytes.shard")
 (import "../../std/derive.shard")
 (import "../../std/host.shard")
 (import "../../std/list.shard")
 (import "../../std/bytearray")
 (import "elf.shard")
 (import "linux.shard")
-(use Init Bool ByteArray List Nat Option Prod)
-(use std.bytes)
+(use Init Bool List Nat Option Prod)
 (use std.derive)
 (use std.host)
 (use std.mem)
@@ -139,7 +137,7 @@
     (nil acc)
     ((cons d r) (nat_of r (+ (* 10 acc) (- d 48))))))
 (fn fail ((w World)) World
-  (exit 2 (write_line (Bytes.ofNats (text "x86run: a file cannot be read or written")) w)))
+  (exit 2 (write_line (text "x86run: a file cannot be read or written") w)))
 ;; the kernel's answers from their text: items between commas — a number N (it takes N bytes,
 ;; all for 0), `e` and a number (it fails with that error), `k` (it ends the process). The two
 ;; registers an answer leaves are given two words no program has a use for.
@@ -183,34 +181,25 @@
        (match mm
          (none nil)
          ((some t) (answers_all t)))))))
-(fn run_one ((steps Nat) (st Start) (as Kern) (path ByteArray) (w World)) World
+(fn run_one ((steps Nat) (st Start) (as Kern) (path (List Nat)) (w World)) World
   (match (read_file path w)
     ((Prod.mk r w1)
      (match r
        (none (fail w1))
-       ((some bs)
-        (write_line (Bytes.ofNats (show_res (run_file (fuel_of steps) (Bytes.toNats bs) st as))) w1))))))
+       ((some bs) (write_line (show_res (run_file (fuel_of steps) bs st as)) w1))))))
 ;; a file's bytes run once on each list of answers, a line each
-(fn run_specs ((steps Nat) (bs (List Nat)) (specs (List ByteArray)) (w World)) World
+(fn run_specs ((steps Nat) (bs (List Nat)) (specs (List (List Nat))) (w World)) World
   (measure (struct specs))
   (match specs
     (nil w)
     ((cons sp r)
      (run_specs steps bs r
-       (write_line
-         (Bytes.ofNats
-           (show_res (run_file (fuel_of steps) bs start_zero (kern_of (Bytes.toNats sp)))))
-         w)))))
-(fn run_each ((steps Nat) (paths (List ByteArray)) (w World)) World
+       (write_line (show_res (run_file (fuel_of steps) bs start_zero (kern_of sp))) w)))))
+(fn run_each ((steps Nat) (paths (List (List Nat))) (w World)) World
   (measure (struct paths))
   (match paths
     (nil w)
     ((cons p r) (run_each steps r (run_one steps start_zero (kern_of nil) p w)))))
-(fn nats_each ((bs (List ByteArray))) (List (List Nat))
-  (measure (struct bs))
-  (match bs
-    (nil nil)
-    ((cons b r) (cons (Bytes.toNats b) (nats_each r)))))
 ;; a command line's arguments split at each argument `/`: the lists between them, `cur` the one
 ;; being read, its arguments the last first
 (fn is_sep ((bs (List Nat))) Bool
@@ -233,18 +222,16 @@
        (nil (run_cases steps bs r w))
        ((cons spec argv)
         (run_cases steps bs r
-          (write_line
-            (Bytes.ofNats (show_res (run_file (fuel_of steps) bs (start_args argv) (kern_of spec))))
-            w)))))))
-(fn wrap_one ((src ByteArray) (dst ByteArray) (w World)) World
+          (write_line (show_res (run_file (fuel_of steps) bs (start_args argv) (kern_of spec))) w)))))))
+(fn wrap_one ((src (List Nat)) (dst (List Nat)) (w World)) World
   (match (read_file src w)
     ((Prod.mk r w1)
      (match r
        (none (fail w1))
        ((some bs)
-        (match (write_file dst (Bytes.ofNats (elf_exec (Bytes.toNats bs))) w1)
+        (match (write_file dst (elf_exec bs) w1)
           ((Prod.mk ok w2) (if ok w2 (fail w2)))))))))
-(fn wrap_each ((paths (List ByteArray)) (w World)) World
+(fn wrap_each ((paths (List (List Nat))) (w World)) World
   (measure (struct paths))
   (match paths
     ((cons src (cons dst r)) (wrap_each r (wrap_one src dst w)))
@@ -254,39 +241,31 @@
     ((Prod.mk args w1)
      (match args
        ((cons cmd rest)
-        (if (same (Bytes.toNats cmd) (text "wrap")) (wrap_each rest w1)
+        (if (same cmd (text "wrap")) (wrap_each rest w1)
         (match rest
           ((cons steps files)
-           (if (same (Bytes.toNats cmd) (text "run"))
-             (run_each (nat_of (Bytes.toNats steps) 0) files w1)
-           (if (same (Bytes.toNats cmd) (text "args"))
+           (if (same cmd (text "run")) (run_each (nat_of steps 0) files w1)
+           (if (same cmd (text "args"))
              (match files
-               ((cons file argv)
-                (run_one (nat_of (Bytes.toNats steps) 0) (start_args (nats_each argv)) (kern_of nil)
-                  file
-                  w1))
+               ((cons file argv) (run_one (nat_of steps 0) (start_args argv) (kern_of nil) file w1))
                (nil (fail w1)))
-           (if (same (Bytes.toNats cmd) (text "answers"))
+           (if (same cmd (text "answers"))
              (match files
                ((cons file specs)
                 (match (read_file file w1)
                   ((Prod.mk r w2)
                    (match r
                      (none (fail w2))
-                     ((some bs)
-                      (run_specs (nat_of (Bytes.toNats steps) 0) (Bytes.toNats bs) specs w2))))))
+                     ((some bs) (run_specs (nat_of steps 0) bs specs w2))))))
                (nil (fail w1)))
-           (if (same (Bytes.toNats cmd) (text "cases"))
+           (if (same cmd (text "cases"))
              (match files
                ((cons file rest2)
                 (match (read_file file w1)
                   ((Prod.mk r w2)
                    (match r
                      (none (fail w2))
-                     ((some bs)
-                      (run_cases (nat_of (Bytes.toNats steps) 0) (Bytes.toNats bs)
-                        (cases_of (nats_each rest2) nil)
-                        w2))))))
+                     ((some bs) (run_cases (nat_of steps 0) bs (cases_of rest2 nil) w2))))))
                (nil (fail w1)))
              (fail w1))))))
           (nil (fail w1)))))

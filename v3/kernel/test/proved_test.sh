@@ -29,7 +29,7 @@
 #   the link of a load that took a theorem by a record is refused (`link_proved`) and makes no
 #     LINK record, where the same load without the flag links;
 #   a library file with files under it (v3/std/tie/init_string.shard: std/list.shard and
-#     std/bytes.shard) loads by its records to the records of the load that checked every
+#     std/tie/init_bytes.shard) loads by its records to the records of the load that checked every
 #     proof;
 #   a file that holds a string literal, which is the library's text (`texts`, the fixture's
 #     root given the tree's library by `--std-root`), is given the text module's view, and so

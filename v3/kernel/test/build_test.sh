@@ -27,12 +27,11 @@ bad() { echo "build_test: $*"; fail=$((fail+1)); }
 ROOT=$SCRATCH/p; SRC=$ROOT/kernel/main.shard; OTHER=$ROOT/kernel/other.shard; OUT=$SCRATCH/$NAME
 mkdir -p "$ROOT/kernel" "$SCRATCH/stub"
 cat > "$SRC" <<'EOF'
-(import "../std/bytes.shard")
 (import "../std/bytearray")
-(use Init ByteArray Int)
+(use Init Int List Nat)
 (type World (World Int))
-(extern write_line ((bytes ByteArray) (w World)) World)
-(fn main ((w World)) World (write_line (std.bytes.Bytes.ofNats (std.bytearray.ByteArray.toNats (std.string.String.toUTF8 "version one"))) w))
+(extern write_line ((bytes (List Nat)) (w World)) World)
+(fn main ((w World)) World (write_line (std.bytearray.ByteArray.toNats (std.string.String.toUTF8 "version one")) w))
 EOF
 echo ";; a file under the root that the program does not import" > "$OTHER"
 cat > "$SCRATCH/stub/cc" <<'EOF'
@@ -93,11 +92,10 @@ checks=$((checks+1)); [ "$rc" = 0 ] && current || { bad "a source touched and no
 # 7. a type error: `kind`'s body is a text where its result is a list. The checked load
 # refuses it and `main`, which calls it, so there is nothing to emit from
 cat > "$SRC" <<'EOF'
-(import "../std/bytes.shard")
 (import "../std/bytearray")
-(use Init ByteArray Int List Nat)
+(use Init Int List Nat)
 (type World (World Int))
-(extern write_line ((bytes ByteArray) (w World)) World)
+(extern write_line ((bytes (List Nat)) (w World)) World)
 (fn kind () (List Nat) "unchecked")
 (fn count ((l (List Nat))) Nat
   (measure (struct l))
@@ -105,7 +103,7 @@ cat > "$SRC" <<'EOF'
     (List.nil 0)
     ((List.cons _ r) (+ 1 (count r)))))
 (fn main ((w World)) World
-  (if (= (count (kind)) 9) (write_line (std.bytes.Bytes.ofNats (std.bytearray.ByteArray.toNats (std.string.String.toUTF8 "version three"))) w) w))
+  (if (= (count (kind)) 9) (write_line (std.bytearray.ByteArray.toNats (std.string.String.toUTF8 "version three")) w) w))
 EOF
 build none
 checks=$((checks+1)); [ "$rc" != 0 ] && grep -q "^FAIL: $NAME: the emit" "$SCRATCH/build.txt" || { bad "a checked build of a source with a type error did not fail at the emit (exit $rc)"; head -3 "$SCRATCH/build.txt" | cut -c1-300; }

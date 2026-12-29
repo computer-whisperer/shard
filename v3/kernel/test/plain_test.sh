@@ -8,7 +8,7 @@
 # toolchain's own closures, read by the tree's table (v3/kernel/init.facts).
 #
 #   complete  a closure the reader reads whole (it exits 0): the two dumps byte for byte
-#             — v3/examples/calc/calc_main.shard (calc over the host, std/bytes, std/list)
+#             — v3/examples/calc/calc_main.shard (calc over the host, the library's bytes, std/list)
 #             — v3/std/mem.shard and v3/pins/loader/record_basic (records: the type, the
 #               accessors and the updaters, `make` and `with` rewritten)
 #             — v3/pins/loader/view_basic (a directory module: the view's sigs under the
@@ -188,8 +188,8 @@ complete v3 v3/examples/bytes/bytes_main.shard
 cp "$d/facts" "$d/bytes.facts"
 UNCHECKED=--unchecked complete v3 v3/examples/bytes/bytes_main.shard
 # a root that holds no library, read under the library's root (`--std-root`, the loader's flag
-# and the reader's): the library's plain files, which the program imports by `std/…` from its
-# own root, and the text module it is given for its literals — the module's directory named
+# and the reader's): the library's host file and the byte array's module, which the program
+# imports by `std/…` from its own root, and the text module it is given for its literals — the module's directory named
 # to the loader by the path it has on the host
 FAR=v3/pins/readings/far_text
 STDROOT="--std-root v3" complete $FAR $FAR/main.shard
@@ -312,7 +312,7 @@ else echo "plain_test: comment.shard: the two readings differ (the reader exits 
 # the fixture's control `proof_captures` — a lambda whose proof names a local its program does
 # not — is three lines the two readings give differently (readings_test.sh (2); OPEN.md §1):
 # the loader's dump is the typed route's, the reader's the reading without elaboration
-partial 197 210 8 3 v3 v3/pins/readings/main.shard
+partial 195 208 8 3 v3 v3/pins/readings/main.shard
 
 # the run: one line of the differential's inputs per argument
 checks=$((checks+1))

@@ -1,51 +1,31 @@
 ;;; v3/tools/shardfmt/reads/reads.shard — the view's implementation: the loader's reader itself
-;;; (`ast/sexpr.shard`), called over the text's bytes as a run of the library's
-;;; (std/bytearray), made of their numbers. Two texts read the same when both read and their
-;;; trees are the same (`sexprs_eq`: numerals by value, strings by their decoded bytes,
-;;; symbols by name, a universe list term by term). The view's two signatures are what a
+;;; (`ast/sexpr.shard`), handed the text's bytes as they are, a run of the library's
+;;; (std/bytearray). Two texts read the same when both read and their trees are the same
+;;; (`sexprs_eq`: numerals by value, strings by their decoded bytes, symbols by name, a
+;;; universe list term by term). A refusal's text is the bytes of the reader's reason, of
+;;; ` at byte ` and of the offset's digits, joined. The view's two signatures are what a
 ;;; consumer reasons with.
 (import "../../../ast/sexpr.shard")
-(import "../../../std/bytes.shard")
 (import "../../../std/bytearray")
-(use Init Bool ByteArray Int List Option UInt8)
+(use Init Bool Option)
 (use ast.sexpr)
 (use kernel.sym)
-(use kernel.util)
-(use std.bytes)
+(use std.bytearray)
+(use std.string)
 (use ast.sexpr.RAll)
 
-;; a text's bytes as the toolchain's integers, and a toolchain text back
-(fn to_codes ((bs (List UInt8))) (List Int)
-  (measure (struct bs))
-  (match bs
-    (List.nil List.nil)
-    ((List.cons b t) (List.cons (Int.ofNat (UInt8.toNat b)) (to_codes t)))))
-(fn of_codes ((cs (List Int))) (List UInt8)
-  (measure (struct cs))
-  (match cs
-    (List.nil List.nil)
-    ((List.cons c t) (List.cons (Byte.ofNat (Int.natAbs c)) (of_codes t)))))
-(fn read_text ((src ByteArray)) RAll (read_all (std.bytearray.ByteArray.ofNats (Bytes.toNats src))))
-
 (fn reads_same ((a ByteArray) (b ByteArray)) Bool
-  (match (read_text a)
+  (match (read_all a)
     ((RAErr _ _) Bool.false)
     ((RAOk xs)
-     (match (read_text b)
+     (match (read_all b)
        ((RAErr _ _) Bool.false)
        ((RAOk ys) (sexprs_eq xs ys))))))
 
 (fn read_error ((src ByteArray)) (Option ByteArray)
-  (match (read_text src)
+  (match (read_all src)
     ((RAOk _) Option.none)
     ((RAErr why at)
      (Option.some
-       (Bytes.ofList
-         (of_codes
-           (append (ints_of_run (std.string.String.toUTF8 (sym_str why)))
-             (append
-               (to_codes
-                 (Bytes.toList
-                   (Bytes.ofNats
-                     (std.bytearray.ByteArray.toNats (std.string.String.toUTF8 " at byte ")))))
-               (ints_of_run (std.string.String.toUTF8 (std.string.String.ofInt at)))))))))))
+       (ByteArray.append (String.toUTF8 (sym_str why))
+         (ByteArray.append (String.toUTF8 " at byte ") (String.toUTF8 (String.ofInt at))))))))

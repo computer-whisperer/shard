@@ -5,7 +5,7 @@
 # `load.shard --both` every fn the typed route gives a program is read by the classifier too
 # and the two programs are compared: `BOTH NAME same`, `differs` with both texts, or `unread`
 # with the classifier's refusal. Over v3/pins/readings/main.shard:
-# (1) the fns of its first three parts, and `say` and `report`, are `same`: the operators by
+# (1) the fns of its first three parts, and `row_nats`, `say` and `report`, are `same`: the operators by
 #     the type expected and by the operands, a comparison as a Bool, Init's operations written
 #     by name; then what is written and erased — a type, a proof, a hypothesis, a value in a
 #     type — a row's constructor, projection and pattern, a projection at its field's type, a
@@ -28,7 +28,7 @@
 #     and `%` at Int are the Euclidean pair, Int.natAbs is a Nat, a comparison is Init's Bool,
 #     `=` at a derived equality is its decision, a lambda lifted there and a registry
 #     constant passed run, a package's instance runs, numeral rows are tests in row order, a
-#     row built there is its field;
+#     row built there is its field, written by the numbers of its bytes;
 # (4) v3/pins/readings/unchecked.shard: where the classifier's is the only reading a written
 #     proof and a refuted row are refused — nothing checks them — and the same row without a
 #     proof is a program;
@@ -95,7 +95,7 @@ for f in sub_nat sub_int numeral_right numerals_at_int numerals_at_nat div_both 
          Coin.ctorIdx Coin.decEq row_make row_field row_pattern value_in_type proof_binder proof_call alias_type hypothesis decision_value decision_cond decision_cells eq_bool eq_derived every_binder width_written row_typed \
          inc scale lam_closed lam_closed.lam_1 lam_captures lam_captures.lam_1 lam_nested lam_nested.lam_1 lam_nested.lam_2 lam_expected lam_expected.lam_1 lam_inner lam_inner.lam_1 lam_inner.lam_2 \
          named named_partial by_registry registry_partial package rows_local rows_bound let_run \
-         say report; do
+         row_nats say report; do
   checks=$((checks+1))
   grep -Eq "^BOTH $M\.$f same\$" "$OUT/both.txt" || { bad "$f is not read the same both ways"; grep -E "^BOTH $M\.$f " "$OUT/both.txt" | cut -c1-400; }
 done

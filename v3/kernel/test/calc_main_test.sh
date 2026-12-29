@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # calc's loop closed against the host: v3/examples/calc/calc_main.shard, an S program
-# over v3/std/host.shard and v3/std/bytes.shard, run by the driver with one
+# over v3/std/host.shard and the library's bytes (v3/std/uint, v3/std/bytearray), run by the driver with one
 # line of the differential's inputs per argument. Its output must be the
 # model world's — `run_world`, the same loop against a world datum, which
 # calc_test.sh ties to the recorded reference — byte for byte: the harness prints the

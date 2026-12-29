@@ -108,7 +108,7 @@
 # built —, and CI's native job runs it before the compile step's builds start (v3/native.sh).
 #
 # THE STAMP: sha256 over the root's closure sources (the emit's `sources` list),
-# the toolchain's sources — v3/kernel/*.shard v3/ast/*.shard v3/meta/*.shard v3/meta/prog/*.shard, the back end among them, the loader's command v3/tools/load.shard, k/*.shard, k's view, and of the library what those call: v3/std/list.shard, v3/std/string/*.shard and, under the text, v3/std/bytearray/*.shard and v3/std/uint/*.shard —,
+# the toolchain's sources — v3/kernel/*.shard v3/ast/*.shard v3/meta/*.shard v3/meta/prog/*.shard, the back end among them, the loader's command v3/tools/load.shard, k/*.shard, k's view, and of the library what those call: v3/std/list.shard, the host file v3/std/host.shard, v3/std/string/*.shard and, under the text, v3/std/bytearray/*.shard and v3/std/uint/*.shard —,
 # the runtime (v3/kernel/rt.h) and the compiler's flags — v3/bin/NAME.stamp beside the binary;
 # the tie and the shim refuse a stale one. A stamp covers every file that can enter the binary:
 # the `sources` list names a view by its mod.req.shard alone, never the implementation behind
@@ -151,7 +151,7 @@ stamp_files() {
   if [ -s "v3/bin/emit/$1/extra" ]; then
     while IFS= read -r d; do find "$d" -name '*.shard' | LC_ALL=C sort; done < "v3/bin/emit/$1/extra"
   fi
-  printf '%s\n' v3/kernel/*.shard v3/ast/*.shard v3/meta/*.shard v3/meta/prog/*.shard v3/tools/load.shard v3/kernel/k/*.shard v3/std/list.shard v3/std/string/*.shard v3/std/bytearray/*.shard v3/std/uint/*.shard v3/kernel/init.facts v3/kernel/rt.h
+  printf '%s\n' v3/kernel/*.shard v3/ast/*.shard v3/meta/*.shard v3/meta/prog/*.shard v3/tools/load.shard v3/kernel/k/*.shard v3/std/list.shard v3/std/host.shard v3/std/string/*.shard v3/std/bytearray/*.shard v3/std/uint/*.shard v3/kernel/init.facts v3/kernel/rt.h
 }
 # the stamp of NAME from its emitted sources list; empty when never emitted
 stamp_of() {

@@ -3,12 +3,15 @@
 ;;; gates. A World's observables — the lines written, the files read, the exit — are opaque
 ;;; constants over it (never unfolded: the value a typing witness), given meaning by the bolts:
 ;;; nine axioms, each of the three externs calc touches on its own observable and preserving the
-;;; other two, `get_args` preserving all three. The requirements are over main's observables
-;;; only (never an internal function or state): `main_output` — the lines main writes are the
-;;; model world's lines for the arguments, through `run_world` and `run_eq_spec_world` to the
-;;; spec — and `main_reads`, no file read. Proven through I: induction on the lines,
-;;; `drive_host` against `run_world`, the bolts rewriting the observables, the model's
-;;; accumulator split off.
+;;; other two, `get_args` preserving all three. An extern hands and takes plain data
+;;; (`v3/std/host.shard`), so a line is a list of naturals in the bolts and in the observables;
+;;; the program reaches `get_args` and `write_line` through the host file's `args_bytes` and
+;;; `write_bytes_line`, which the proofs open by their equations. The requirements are over
+;;; main's observables only (never an internal function or state): `main_output` — the lines
+;;; main writes are the model world's lines for the arguments, through `run_world` and
+;;; `run_eq_spec_world` to the spec — and `main_reads`, no file read. Proven through I:
+;;; induction on the lines, `drive_host` against `run_world`, the bolts rewriting the
+;;; observables, the model's accumulator split off.
 ;;;
 ;;;   load.shard --root v3 --init … v3/examples/calc/calc_bin.shard
 ;;;     → BIN examples.calc.calc_bin.calc entry examples.calc.calc_main.main externs 3 trusts 9 requires 2/2
@@ -17,12 +20,12 @@
 (import "calc_app_world.shard")
 (trusts get_args_output get_args_reads get_args_exit write_line_output write_line_reads
   write_line_exit exit_output exit_reads exit_exit)
-(use Init ByteArray Int List Option Prod)
+(use Init Int List Nat Option Prod)
 (use examples.calc.calc_main)
 (use examples.calc.calc_app)
 (use examples.calc.calc_app_world)
 (use examples.calc.calc_app_trace)
-(use std.bytes)
+(use std.bytearray)
 (use std.host)
 (use Init.List cons nil)
 (use Init.Option)
@@ -32,32 +35,33 @@
 (use examples.calc.calc_app_world.CalcWorld)
 
 ;; ---- the observables --------------------------------------------------------------------------
-(opaque w_output ((w World)) (List ByteArray) nil)
-(opaque w_reads ((w World)) (List ByteArray) nil)
+(opaque w_output ((w World)) (List (List Nat)) nil)
+(opaque w_reads ((w World)) (List (List Nat)) nil)
 (opaque w_exit ((w World)) (Option Int) none)
 
 ;; ---- the bolts ----------------------------------------------------------------------------------
 ;; get_args: the arguments read, nothing observed changes (the premise form: the pair it returns)
-(axiom get_args_output ((w World) (lines (List ByteArray)) (w1 World))
+(axiom get_args_output ((w World) (lines (List (List Nat))) (w1 World))
   (-> (= (get_args w) (Prod.mk lines w1)) (= (w_output w1) (w_output w))))
-(axiom get_args_reads ((w World) (lines (List ByteArray)) (w1 World))
+(axiom get_args_reads ((w World) (lines (List (List Nat))) (w1 World))
   (-> (= (get_args w) (Prod.mk lines w1)) (= (w_reads w1) (w_reads w))))
-(axiom get_args_exit ((w World) (lines (List ByteArray)) (w1 World))
+(axiom get_args_exit ((w World) (lines (List (List Nat))) (w1 World))
   (-> (= (get_args w) (Prod.mk lines w1)) (= (w_exit w1) (w_exit w))))
 ;; write_line: one more line written, nothing else
-(axiom write_line_output ((bs ByteArray) (w World))
+(axiom write_line_output ((bs (List Nat)) (w World))
   (= (w_output (write_line bs w)) (List.append (w_output w) (cons bs nil))))
-(axiom write_line_reads ((bs ByteArray) (w World)) (= (w_reads (write_line bs w)) (w_reads w)))
-(axiom write_line_exit ((bs ByteArray) (w World)) (= (w_exit (write_line bs w)) (w_exit w)))
+(axiom write_line_reads ((bs (List Nat)) (w World)) (= (w_reads (write_line bs w)) (w_reads w)))
+(axiom write_line_exit ((bs (List Nat)) (w World)) (= (w_exit (write_line bs w)) (w_exit w)))
 ;; exit: the code recorded, nothing else
 (axiom exit_output ((code Int) (w World)) (= (w_output (exit code w)) (w_output w)))
 (axiom exit_reads ((code Int) (w World)) (= (w_reads (exit code w)) (w_reads w)))
 (axiom exit_exit ((code Int) (w World)) (= (w_exit (exit code w)) (some code)))
 
 ;; ---- the model's lines as the bytes calc writes --------------------------------------------------
-;; a model line's codes as the bytes `perform` writes for it; the world's lines; the arguments' bytes as codes
-(fn line_bytes ((cs (List Int))) ByteArray (Bytes.ofList (bytes_of cs)))
-(fn out_bytes ((ls (List (List Int)))) (List ByteArray)
+;; a model line's codes as the bytes `perform` writes for it, the numbers the host is handed;
+;; the world's lines; the arguments' bytes as codes, an argument the numbers the host hands
+(fn line_bytes ((cs (List Int))) (List Nat) (ByteArray.toNats (ByteArray.ofList (bytes_of cs))))
+(fn out_bytes ((ls (List (List Int)))) (List (List Nat))
   (measure (struct ls))
   (match ls
     (nil nil)
@@ -65,11 +69,11 @@
 (fn world_lines ((w CalcWorld)) (List (List Int))
   (match w
     ((CalcWorld out) out)))
-(fn codes_of_lines ((ls (List ByteArray))) (List (List Int))
+(fn codes_of_lines ((ls (List (List Nat)))) (List (List Int))
   (measure (struct ls))
   (match ls
     (nil nil)
-    ((cons l r) (cons (codes_of (Bytes.toList l)) (codes_of_lines r)))))
+    ((cons l r) (cons (codes_of (ByteArray.toList (ByteArray.ofNats l))) (codes_of_lines r)))))
 
 (theorem out_bytes_append ((xs (List (List Int))))
   (forall ((ys (List (List Int))))
@@ -121,34 +125,37 @@
   (= (w_output (perform a w)) (List.append (w_output w) (out_bytes (action_lines a))))
   (by
     (cases a
-      ((Print (cs) (rw perform.eq_1) (rw write_line_output) (reduce rhs) rfl)
+      ((Print (cs) (rw perform.eq_1) (rw write_bytes_line.eq_1) (rw write_line_output) (reduce rhs)
+         rfl)
        (Exit (n) (rw perform.eq_2) (rw exit_output) (reduce rhs) (rw List.append_nil) rfl)
        (Nop () (rw perform.eq_3) (reduce rhs) (rw List.append_nil) rfl)))))
 (theorem perform_reads ((a Action) (w World)) (= (w_reads (perform a w)) (w_reads w))
   (by
     (cases a
-      ((Print (cs) (rw perform.eq_1) (rw write_line_reads) rfl)
+      ((Print (cs) (rw perform.eq_1) (rw write_bytes_line.eq_1) (rw write_line_reads) rfl)
        (Exit (n) (rw perform.eq_2) (rw exit_reads) rfl)
        (Nop () (rw perform.eq_3) rfl)))))
 
-;; the loop against the model: induction on the lines, the state and the World generalized
-(theorem drive_output ((lines (List ByteArray)))
+;; the loop against the model, over the arguments as the host hands them (`runs_of` makes the
+;; runs `main` drives): induction on the lines, the state and the World generalized
+(theorem drive_output ((lines (List (List Nat))))
   (forall ((s CalcState) (w World))
-    (= (w_output (drive_host s lines w))
+    (= (w_output (drive_host s (runs_of lines) w))
       (List.append (w_output w)
         (out_bytes (world_lines (run_world (CalcWorld nil) s (codes_of_lines lines)))))))
   (by
     (induction lines
-      ((nil () (intro s w) (rw drive_host.eq_1) (rw codes_of_lines.eq_1) (rw run_world.eq_1)
+      ((nil () (intro s w) (rw runs_of.eq_1) (rw drive_host.eq_1) (rw codes_of_lines.eq_1)
+         (rw run_world.eq_1)
          (rw world_lines.eq_1)
          (rw out_bytes.eq_1)
          (rw List.append_nil)
          rfl)
-       (cons (l rest ih) (intro s w) (rw drive_host.eq_2) (rw codes_of_lines.eq_2)
+       (cons (l rest ih) (intro s w) (rw runs_of.eq_2) (rw drive_host.eq_2) (rw codes_of_lines.eq_2)
          (rw run_world.eq_2)
          (rw emitted.eq_1)
          (rw next_state.eq_1)
-         (cases (step s (codes_of (Bytes.toList l)))
+         (cases (step s (codes_of (ByteArray.toList (ByteArray.ofNats l))))
            ((Step (s1 a) (reduce) (rw (ih s1 (perform a w))) (rw (perform_output a w))
               (rw (apply_action_lines nil a))
               (rw List.nil_append)
@@ -158,13 +165,13 @@
                   (world_lines (run_world (CalcWorld nil) s1 (codes_of_lines rest)))))
               (rw List.append_assoc)
               rfl))))))))
-(theorem drive_reads ((lines (List ByteArray)))
-  (forall ((s CalcState) (w World)) (= (w_reads (drive_host s lines w)) (w_reads w)))
+(theorem drive_reads ((lines (List (List Nat))))
+  (forall ((s CalcState) (w World)) (= (w_reads (drive_host s (runs_of lines) w)) (w_reads w)))
   (by
     (induction lines
-      ((nil () (intro s w) (rw drive_host.eq_1) rfl)
-       (cons (l rest ih) (intro s w) (rw drive_host.eq_2)
-         (cases (step s (codes_of (Bytes.toList l)))
+      ((nil () (intro s w) (rw runs_of.eq_1) (rw drive_host.eq_1) rfl)
+       (cons (l rest ih) (intro s w) (rw runs_of.eq_2) (rw drive_host.eq_2)
+         (cases (step s (codes_of (ByteArray.toList (ByteArray.ofNats l))))
            ((Step (s1 a) (reduce) (rw (ih s1 (perform a w))) (rw (perform_reads a w)) rfl))))))))
 
 ;; ---- the requirements ---------------------------------------------------------------------------
@@ -178,6 +185,7 @@
           (run_world_spec (CalcWorld nil) (CalcState none) (codes_of_lines (Prod.fst (get_args w))))))))
   (by
     (rw main.eq_1)
+    (rw args_bytes.eq_1)
     (cases (get_args w) hg
       ((Prod.mk (lines w1) (reduce) (rw (drive_output lines (CalcState none) w1))
          (rw (get_args_output w lines w1 hg))
@@ -187,6 +195,7 @@
 (theorem main_reads ((w World)) (= (w_reads (main w)) (w_reads w))
   (by
     (rw main.eq_1)
+    (rw args_bytes.eq_1)
     (cases (get_args w) hg
       ((Prod.mk (lines w1) (reduce) (rw (drive_reads lines (CalcState none) w1))
          (rw (get_args_reads w lines w1 hg))

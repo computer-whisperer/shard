@@ -31,7 +31,7 @@ secs() { echo $(( $(date +%s) - $1 )); }
 
 # ---- the load -------------------------------------------------------------------------------
 s=$(date +%s); load "${FILES[@]}" > "$OUT/load.txt" 2>&1; rc=$?; t_load=$(secs $s)
-checks=$((checks+1)); [ "$rc" = 0 ] && grep -q "^LOAD: modules 8 .* refused 0  pending 0 .* errors 0$" "$OUT/load.txt" || { bad "the examples do not load clean (exit $rc)"; grep -E 'ERROR|REFUSE|PENDING|^LOAD:' "$OUT/load.txt" | head -5 | cut -c1-300; }
+checks=$((checks+1)); [ "$rc" = 0 ] && grep -q "^LOAD: modules 10 .* refused 0  pending 0 .* errors 0$" "$OUT/load.txt" || { bad "the examples do not load clean (exit $rc)"; grep -E 'ERROR|REFUSE|PENDING|^LOAD:' "$OUT/load.txt" | head -5 | cut -c1-300; }
 # the six templates of std/list, the package template, and no program of their own
 for t in "List.map static=f" "List.filter static=p" "List.foldl static=f" "List.foldr static=f" "List.any static=p" "List.all static=p" "examples.template.package.fold_m static=m" "examples.template.package.scale_all static=m"; do
   checks=$((checks+1)); grep -q "^TEMPLATE $t " "$OUT/load.txt" || bad "missing record: TEMPLATE $t"
@@ -62,7 +62,7 @@ checks=$((checks+1)); [ "$n_wl" = 64 ] || bad "the workload took $n_wl instances
 checks=$((checks+1)); [ "$(grep -c '^DEFINE examples.template.workload.[mfal][0-9]*.lam_1 ' "$OUT/load.txt")" = 64 ] || bad "the workload's lambdas are not 64 lifted fns"
 # main takes List.map at digit on the typed route — the instance with its equations, main defined
 # (an instance with no equations is the pin template_e_first's, below)
-checks=$((checks+1)); grep -q "^INSTANCE examples.template.template_main.List_map_Int_UInt8.of.examples_template_template_main_digit_0 of=List.map shapes=examples.template.template_main.digit/0 equations=examples.template.template_main.List_map_Int_UInt8.of.examples_template_template_main_digit_0.eq_1" "$OUT/load.txt" || bad "missing record: the INSTANCE at digit with its equations"
+checks=$((checks+1)); grep -q "^INSTANCE examples.template.template_main.List_map_Int_std_uint_UInt8.of.examples_template_template_main_digit_0 of=List.map shapes=examples.template.template_main.digit/0 equations=examples.template.template_main.List_map_Int_std_uint_UInt8.of.examples_template_template_main_digit_0.eq_1" "$OUT/load.txt" || bad "missing record: the INSTANCE at digit with its equations"
 checks=$((checks+1)); grep -q "^DEFINE examples.template.template_main.main " "$OUT/load.txt" || bad "the entry is not defined"
 # the E-first instance: a body E-first through a fn over a Symbol takes
 # a template at a named fn — the instance built with no equations, the body RUNNABLE no_l_identity
@@ -89,7 +89,7 @@ checks=$((checks+1)); [ "$n_art" = 0 ] || { bad "a program holds a lambda or a f
 checks=$((checks+1)); grep -q "^fn [A-Za-z_.]*List_map_Int_Int.of.[A-Za-z_.]*add_offset_lam_1_1 " "$OUT/dump.txt" || bad "the lambda's instance is not a program of the artifact"
 checks=$((checks+1)); grep -q "^fn [A-Za-z_.]*add_offset.lam_1 " "$OUT/dump.txt" || bad "the lifted lambda is not a program of the artifact"
 checks=$((checks+1)); grep -q "^fn [A-Za-z_.]*fold_m_Int.of.[A-Za-z_.]*IntAdd_0 " "$OUT/dump.txt" || bad "the package instance is not a program of the artifact"
-checks=$((checks+1)); grep -q "^fn [A-Za-z_.]*List_map_Int_UInt8.of.[A-Za-z_.]*digit_0 " "$OUT/dump.txt" || bad "the instance main takes (List.map at digit) is not a program of the artifact"
+checks=$((checks+1)); grep -q "^fn [A-Za-z_.]*List_map_Int_std_uint_UInt8.of.[A-Za-z_.]*digit_0 " "$OUT/dump.txt" || bad "the instance main takes (List.map at digit) is not a program of the artifact"
 checks=$((checks+1)); grep -q "^fn List.map \|^fn [A-Za-z_.]*fold_m [0-9]" "$OUT/dump.txt" && bad "a template has a program of its own"
 n_inst=$(grep -c "^fn [A-Za-z0-9_.]*\.of\." "$OUT/dump.txt")
 checks=$((checks+1)); [ "$n_inst" -ge 80 ] || bad "fewer than 80 instances in the artifact ($n_inst)"

@@ -1,23 +1,23 @@
 ;; expect: ok
-;; the wire by declared type. The six externs under the naming law — ByteArray, Init's List,
-;; Option, Prod and Bool — performed by the driver, which builds and reads each value by these
-;; types (the toolchain's own signatures, text as `(List Int)`: the `entry` case). `main` prints a
-;; literal and echoes its arguments; `copy` is a checked entry over two ByteArray parameters:
-;; FILE to OUT, exit 7 when written, 8 when not, 9 for a missing FILE.
+;; the wire by declared type. The seven externs on plain data — a run of bytes a list of naturals,
+;; Init's List, Option, Prod and Bool — performed by the driver, which builds and reads each
+;; value by these types (a run as `(List Int)`: the `entry` case). `main` prints a literal and
+;; echoes its arguments; `copy` is a checked entry over two parameters that are runs of bytes,
+;; each a `(List Nat)`: FILE to OUT, exit 7 when written, 8 when not, 9 for a missing FILE.
 ;; kernel/test/wire_test.sh runs both and compares the bytes
-(import "std/bytes.shard")
 (import "std/bytearray")
-(use Init Bool ByteArray Int List Nat Option Prod)
+(use Init Bool Int List Nat Option Prod)
 (type World (World Nat))
-(extern get_args ((w World)) (Prod (List ByteArray) World))
-(extern read_file ((path ByteArray) (w World)) (Prod (Option ByteArray) World))
-(extern write ((bytes ByteArray) (w World)) World)
-(extern write_line ((bytes ByteArray) (w World)) World)
-(extern write_file ((path ByteArray) (bytes ByteArray) (w World)) (Prod Bool World))
+(extern get_args ((w World)) (Prod (List (List Nat)) World))
+(extern read_file ((path (List Nat)) (w World)) (Prod (Option (List Nat)) World))
+(extern read_range ((path (List Nat)) (off Int) (n Int) (w World)) (Prod (Option (List Nat)) World))
+(extern write ((bytes (List Nat)) (w World)) World)
+(extern write_line ((bytes (List Nat)) (w World)) World)
+(extern write_file ((path (List Nat)) (bytes (List Nat)) (w World)) (Prod Bool World))
 (extern exit ((code Int) (w World)) World)
-(fn text ((s std.string.String)) ByteArray
-  (std.bytes.Bytes.ofNats (std.bytearray.ByteArray.toNats (std.string.String.toUTF8 s))))
-(fn echo ((xs (List ByteArray)) (w World)) World
+(fn text ((s std.string.String)) (List Nat)
+  (std.bytearray.ByteArray.toNats (std.string.String.toUTF8 s)))
+(fn echo ((xs (List (List Nat))) (w World)) World
   (measure (struct xs))
   (match xs
     (List.nil w)
@@ -25,9 +25,15 @@
 (fn main ((w World)) World
   (match (get_args w)
     ((Prod.mk xs w1) (echo xs (write_line (text "wire: héllo") w1)))))
-(fn copy ((src ByteArray) (dst ByteArray) (w World)) World
+(fn copy ((src (List Nat)) (dst (List Nat)) (w World)) World
   (match (read_file src w)
     ((Prod.mk Option.none w1) (exit 9 (write_line (text "no such file") w1)))
     ((Prod.mk (Option.some bytes) w1)
      (match (write_file dst bytes w1)
        ((Prod.mk ok w2) (exit (if ok 7 8) (write (text "copied") w2)))))))
+;; `part`: a checked entry over a run and two integers — at most N bytes of FILE from OFF to
+;; standard output, exit 7; 9 where the host answers none
+(fn part ((src (List Nat)) (off Int) (n Int) (w World)) World
+  (match (read_range src off n w)
+    ((Prod.mk Option.none w1) (exit 9 (write_line (text "no range") w1)))
+    ((Prod.mk (Option.some bytes) w1) (exit 7 (write bytes w1)))))

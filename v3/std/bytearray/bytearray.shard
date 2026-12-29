@@ -3,7 +3,8 @@
 ;;; of its bytes: each function is the list's, by the programs of std/list.shard, and its
 ;;; requirement holds by computation. The proofs that are more: two lists of bytes that the
 ;;; comparison passes are one, a byte being its number (the byte module's `UInt8.ext`), and a
-;;; list passes it against itself.
+;;; list passes it against itself; and the two functions between a run and a list of numbers,
+;;; which are loops that keep no frame for a byte and are proven the view's maps.
 
 (import "../list.shard")
 (use Init Bool Decidable Eq List Nat Not Option Ordering)
@@ -103,13 +104,65 @@
 (fulfills ByteArray.compare_is (by rfl))
 
 ;; ---- bytes as numbers -----------------------------------------------------------------------------
-;; the library's `List.map` at the byte's two functions
-(fn ByteArray.ofNats ((ns (List Nat))) ByteArray
-  (ByteArray.mk (List.map (fun ((n Nat)) UInt8 (UInt8.ofNat n)) ns)))
-(fulfills ByteArray.toList_ofNats (by rfl))
-(fn ByteArray.toNats ((b ByteArray)) (List Nat)
-  (List.map (fun ((x UInt8)) Nat (UInt8.toNat x)) (ByteArray.data b)))
-(fulfills ByteArray.toNats_is (by rfl))
+;; Each walks its list once and keeps no frame for a byte — the bytes gathered last first, then
+;; turned by the library's `List.reverse` —, so that a file of megabytes handed over by the host
+;; is made a run, and a run handed back, on an engine whose stack is small. Each is the
+;; library's `List.map` at the byte's function, which the view states and this file proves
+(fn ofNats_onto ((ns (List Nat)) (acc (List UInt8))) (List UInt8)
+  (measure (struct ns))
+  (match ns
+    (nil acc)
+    ((cons n r) (ofNats_onto r (cons (UInt8.ofNat n) acc)))))
+(theorem ofNats_onto_is ((ns (List Nat)))
+  (forall ((acc (List UInt8)))
+    (= (List.reverse (ofNats_onto ns acc))
+      (List.append (List.reverse acc) (List.map UInt8.ofNat ns))))
+  (by
+    (induction ns
+      ((nil () (intro acc) (rw ofNats_onto.eq_1)
+         (exact (Eq.symm (List.append_nil (List.reverse acc)))))
+       (cons (n r ih) (intro acc) (rw ofNats_onto.eq_2) (rw (ih (cons (UInt8.ofNat n) acc)))
+         (rw (@List.reverse_cons UInt8 (UInt8.ofNat n) acc))
+         (rw
+           (List.append_assoc (List.reverse acc) (cons (UInt8.ofNat n) nil) (List.map UInt8.ofNat r)))
+         rfl)))))
+(fn ByteArray.ofNats ((ns (List Nat))) ByteArray (ByteArray.mk (List.reverse (ofNats_onto ns nil))))
+(theorem ofNats_data ((ns (List Nat)))
+  (= (ByteArray.ofNats ns) (ByteArray.mk (List.map UInt8.ofNat ns)))
+  (by
+    (show
+      (= (ByteArray.mk (List.reverse (ofNats_onto ns nil))) (ByteArray.mk (List.map UInt8.ofNat ns))))
+    (rw (ofNats_onto_is ns nil))
+    rfl))
+(fulfills ByteArray.toList_ofNats (by (rw (ofNats_data ns)) rfl))
+(fn toNats_onto ((bs (List UInt8)) (acc (List Nat))) (List Nat)
+  (measure (struct bs))
+  (match bs
+    (nil acc)
+    ((cons x r) (toNats_onto r (cons (UInt8.toNat x) acc)))))
+(theorem toNats_onto_is ((bs (List UInt8)))
+  (forall ((acc (List Nat)))
+    (= (List.reverse (toNats_onto bs acc))
+      (List.append (List.reverse acc) (List.map UInt8.toNat bs))))
+  (by
+    (induction bs
+      ((nil () (intro acc) (rw toNats_onto.eq_1)
+         (exact (Eq.symm (List.append_nil (List.reverse acc)))))
+       (cons (x r ih) (intro acc) (rw toNats_onto.eq_2) (rw (ih (cons (UInt8.toNat x) acc)))
+         (rw (@List.reverse_cons Nat (UInt8.toNat x) acc))
+         (rw
+           (List.append_assoc (List.reverse acc) (cons (UInt8.toNat x) nil) (List.map UInt8.toNat r)))
+         rfl)))))
+(fn ByteArray.toNats ((b ByteArray)) (List Nat) (List.reverse (toNats_onto (ByteArray.data b) nil)))
+(theorem toNats_map ((b ByteArray))
+  (= (ByteArray.toNats b) (List.map UInt8.toNat (ByteArray.data b)))
+  (by
+    (show
+      (= (List.reverse (toNats_onto (ByteArray.data b) nil))
+        (List.map UInt8.toNat (ByteArray.data b))))
+    (rw (toNats_onto_is (ByteArray.data b) nil))
+    rfl))
+(fulfills ByteArray.toNats_is (exact (toNats_map b)))
 ;; a byte's number is below 256, so it makes the byte again; and a number's byte has the
 ;; number modulo 256
 (theorem ofNat_toNat ((x UInt8)) (= (UInt8.ofNat (UInt8.toNat x)) x)
@@ -129,6 +182,8 @@
          rfl)))))
 (fulfills ByteArray.ofNats_toNats
   (by
+    (rw (toNats_map b))
+    (rw (ofNats_data (List.map UInt8.toNat (ByteArray.data b))))
     (cases b
       ((mk (d)
          (show (= (ByteArray.mk (List.map UInt8.ofNat (List.map UInt8.toNat d))) (ByteArray.mk d)))
@@ -146,16 +201,23 @@
          (rw ih)
          (rw (UInt8.toNat_ofNat n))
          rfl)))))
-(fulfills ByteArray.toNats_ofNats (exact (map_toNat_ofNat ns)))
+(fulfills ByteArray.toNats_ofNats
+  (by (rw (toNats_map (ByteArray.ofNats ns))) (rw (ofNats_data ns)) (exact (map_toNat_ofNat ns))))
 (fulfills ByteArray.ext_nats
   (by (rw (<- (ByteArray.ofNats_toNats a))) (rw (<- (ByteArray.ofNats_toNats b))) (rw h) rfl))
 ;; the map over a list's length, over two lists joined, and over a list dropped and taken
 (fulfills ByteArray.length_toNats
-  (exact (@List.length_map UInt8 Nat (ByteArray.data b) UInt8.toNat)))
+  (by (rw (toNats_map b)) (exact (@List.length_map UInt8 Nat (ByteArray.data b) UInt8.toNat))))
 (fulfills ByteArray.toNats_append
-  (exact (@List.map_append UInt8 Nat UInt8.toNat (ByteArray.data a) (ByteArray.data b))))
+  (by
+    (rw (toNats_map (ByteArray.append a b)))
+    (rw (toNats_map a))
+    (rw (toNats_map b))
+    (exact (@List.map_append UInt8 Nat UInt8.toNat (ByteArray.data a) (ByteArray.data b)))))
 (fulfills ByteArray.toNats_extract
   (by
+    (rw (toNats_map (ByteArray.extract b start stop)))
+    (rw (toNats_map b))
     (show
       (= (List.map UInt8.toNat (List.take (- stop start) (List.drop start (ByteArray.data b))))
         (List.take (- stop start) (List.drop start (List.map UInt8.toNat (ByteArray.data b))))))

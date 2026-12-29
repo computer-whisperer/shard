@@ -19,7 +19,7 @@
 ;;; host stack at every application, from one extern to the next: 2.5 GB
 ;;; on K's nested_test, against 12 MB with six.
 ;;; `run_prog` performs each extern through the host's own extern of the
-;;; same short name (six of kernel/host.shard's) and resumes. No other file of
+;;; same short name (the seven of std/host.shard) and resumes. No other file of
 ;;; the toolchain sees the linked representation, but for one reader: the search's
 ;;; narrowing machine (narrow.shard, with task.shard, drive.shard and finder.shard,
 ;;; beside this file), this machine's sibling over values that may be unknown — it
@@ -40,7 +40,7 @@
 ;;; — distinct through `EvRes` (`EvStuck` against `EvExhausted`) and the
 ;;; driver, since a result past a limit says nothing about the input's validity.
 
-(import "../kernel/host.shard")
+(import "../std/host.shard")
 (import "../ast/prog.shard")
 (import "../kernel/intmap.shard")
 (import "../std/bytearray")
@@ -50,13 +50,12 @@
 (use Init.List cons nil)
 (use Init.Option none some)
 (use kernel.descent)
-(use kernel.host)
 (use kernel.intmap)
 (use kernel.name)
 (use ast.prog)
 (use kernel.sym)
 (use kernel.util)
-(use kernel.host.World)
+(use std.host.World)
 (use kernel.intmap.IntMap)
 (use kernel.name.Name)
 (use ast.prog.EArm)
@@ -71,6 +70,7 @@
 (use ast.prog.Prog)
 (use ast.prog.RunRes)
 (use ast.prog.Val)
+(use std.host)
 (use std.string)
 (use std.bytearray)
 (use std.uint)
@@ -1262,10 +1262,13 @@
       ((ArgsBad i r m) (Prod.mk (RunArg i r m) w))
       ((ArgsOk ivs) (run_loop h (enter h ivs) (argv_wire argv) nil (host_calls_max) w)))))
 ;; THE WIRE'S EDGE. The driver is handed a run's arguments as runs of the library's bytes;
-;; the wire below builds the subject program's cells from plain lists of integers, as the
-;; host's externs hand and take them (kernel/host.shard). The list of each argument's run is
-;; made here, once a run — and the one other crossing is the checked door's (`string_at`),
-;; which asks the text module's decision of the bytes it read out of the subject's cells
+;; the wire below holds a run of bytes as a plain list of integers — the numbers a subject
+;; program's cells hold, whatever they are — and builds and reads those cells of it. The
+;; list of each argument's run is made here, once a run. The host's externs take and hand
+;; lists of naturals (std/host.shard): the list of naturals is made of the wire's list, and
+;; the wire's list of what the host handed back, where a call is performed (`host_nats`,
+;; `host_ints`). The one other crossing is the checked door's (`string_at`), which asks the
+;; text module's decision of the bytes it read out of the subject's cells
 (fn argv_wire ((argv (List ByteArray))) (List (List Int))
   (measure (struct argv))
   (match argv
@@ -1535,12 +1538,11 @@
 (fn unsupplied ((n Name)) String
   (String.append "has type "
     (String.append (show_name n)
-      ", which no command-line argument supplies (one supplies Int, Nat, (List Nat) or (List Int), ByteArray)")))
-;; the byte-list codecs, by identity and element type: (List Nat) and (List Int), and
-;; ByteArray, whose representation is List's cells — never by shape: were any two-constructor type with a nullary first and a binary
-;; second constructor to take the bytes, a `(type Tree (Empty) (Branch Tree Tree))` entry would
-;; receive Branch cells with integers in its Tree fields — a value of no type, stuck at the
-;; first match on it.
+      ", which no command-line argument supplies (one supplies Int, Nat, (List Nat) or (List Int))")))
+;; the byte-list codecs, by identity and element type: (List Nat) and (List Int) — never by
+;; shape: were any two-constructor type with a nullary first and a binary second constructor
+;; to take the bytes, a `(type Tree (Empty) (Branch Tree Tree))` entry would receive Branch
+;; cells with integers in its Tree fields — a value of no type, stuck at the first match on it.
 (fn list_ctors ((t EType)) (Option (Prod Name Name))
   (match t
     ((ETCon n (cons (ETCon e nil) nil))
@@ -1549,8 +1551,6 @@
          (bool_or (name_eq e (n1 (sym "Nat"))) (name_eq e (n1 (sym "Int")))))
        (some (Prod.mk (cell_nil) (cell_cons)))
        none))
-    ((ETCon n nil)
-     (if (name_eq n (n1 (sym "ByteArray"))) (some (Prod.mk (cell_nil) (cell_cons))) none))
     (_ none)))
 (fn cells_in ((nl Int) (cs Int) (bs (List Int))) IVal
   (measure (struct bs))
@@ -1608,8 +1608,10 @@
 ;; ---- the effect trace -------------------------------------------------------------------------
 ;; one line per host call: the extern's short name, its arguments as the host saw them and the
 ;; host's answer where it carries data — `get_args "a" "b"`, `read_file "p" -> none` or
-;; `-> (some "…")`, `write "…"`, `write_line "…"`, `write_file "p" "…" -> true`, `exit 3`; bytes
-;; quoted with `\"`, `\\`, `\n`, `\t`, `\r` and `\xHH` for any other byte outside 32–126. A
+;; `-> (some "…")`, `read_range "p" 0 12 -> (some "…")`, `write "…"`, `write_line "…"`,
+;; `write_file "p" "…" -> true`, `exit 3`; bytes quoted with `\"`, `\\`, `\n`, `\t`, `\r` and
+;; `\xHH` for any other byte outside 32–126 — a number of the subject's that is no byte, by
+;; the two hex digits of its remainder modulo 256, as the host takes it (`host_nats`). A
 ;; line is a text, and the trace the text of its lines, a line break after each, written to
 ;; the policy's path as that text's bytes. The model's trace
 ;; (examples/calc/calc_app_world.shard) is rendered by the same functions
@@ -1709,14 +1711,15 @@
     (rw List_Val.size.eq_2)
     (arith)))
 (fulfills string_at.dec_1 (by (intro hd t v) (arith)))
-;; a byte type's nil and cons: (List Int), or ByteArray
+;; a byte type's nil and cons: (List Nat) or (List Int)
 (fn wb_tags ((lk Linked) (t EType)) (Option (Prod Int Int))
   (match t
     ((ETCon n (cons (ETCon e nil) nil))
-     (if (bool_and (name_eq n (cell_list)) (name_eq e (n1 (sym "Int"))))
+     (if
+       (bool_and (name_eq n (cell_list))
+         (bool_or (name_eq e (n1 (sym "Nat"))) (name_eq e (n1 (sym "Int")))))
        (tags2 lk (cell_nil) (cell_cons))
        none))
-    ((ETCon n nil) (if (name_eq n (n1 (sym "ByteArray"))) (tags2 lk (cell_nil) (cell_cons)) none))
     (_ none)))
 ;; a list type's nil and cons, and its element type
 (fn wl_tags ((lk Linked) (t EType)) (Option (Prod (Prod Int Int) EType))
@@ -1811,7 +1814,44 @@
     (nil none)
     ((cons t nil) (some t))
     ((cons _ r) (ext_world r))))
-;; the six host externs by short name, each value by its declared type; the program's World
+;; THE HOST'S EDGE. The host's externs take and hand a run of bytes as a list of naturals,
+;; each below 256 (std/host.shard); the wire holds the integers the subject's cells held. A
+;; number is handed over as the byte the host makes of whatever number it is given, its
+;; remainder modulo 256 — 255 of -1, 34 of 290 (rust_bootstrap/src/bin/eval.rs `list_bytes`,
+;; kernel/rt.h `rt_byte_of`) —, and the trace quotes the subject's own numbers (`tr_quote`).
+;; Each walks with an accumulator and reverses once: a file's bytes are more than a stack holds
+;; frames
+(fn host_nats ((bs (List Int))) (List Nat) (rev (host_nats_go bs nil)))
+(fn host_nats_go ((bs (List Int)) (acc (List Nat))) (List Nat)
+  (measure (struct bs))
+  (match bs
+    (nil acc)
+    ((cons b r) (host_nats_go r (cons (Int.natAbs (mod b 256)) acc)))))
+(fn host_ints ((ns (List Nat))) (List Int) (rev (host_ints_go ns nil)))
+(fn host_ints_go ((ns (List Nat)) (acc (List Int))) (List Int)
+  (measure (struct ns))
+  (match ns
+    (nil acc)
+    ((cons n r) (host_ints_go r (cons (Int.ofNat n) acc)))))
+;; what a read handed back, as the wire holds it
+(fn host_held ((r (Option (List Nat)))) (Option (List Int))
+  (match r
+    (none none)
+    ((some ns) (some (host_ints ns)))))
+;; a read's answer at the declared type, with the trace line of the call: `line`, then the
+;; content the host handed back
+(fn read_answer
+  ((lk Linked)
+   (rt EType)
+   (wt EType)
+   (ot EType)
+   (tok IVal)
+   (line String)
+   (content (Option (List Int))))
+  (Prod (Option IVal) String)
+  (Prod.mk (w_paired lk rt wt (w_opt_bytes lk ot content) tok)
+    (String.append line (String.append " -> " (tr_opt content)))))
+;; the seven host externs by short name, each value by its declared type; the program's World
 ;; value passes through, at its own type
 (fn perform
   ((lk Linked)
@@ -1857,12 +1897,31 @@
           (match (w_opt_bytes lk ot none)
             (none (Prod.mk (Prod.mk none "") w))
             ((some _)
-             (match (read_file bs w)
-               ((Prod.mk content w1)
+             (match (read_file (host_nats bs) w)
+               ((Prod.mk held w1)
                 (Prod.mk
-                  (Prod.mk (w_paired lk rt wt (w_opt_bytes lk ot content) tok)
-                    (String.append "read_file "
-                      (String.append (tr_quote bs) (String.append " -> " (tr_opt content)))))
+                  (read_answer lk rt wt ot tok (String.append "read_file " (tr_quote bs))
+                    (host_held held))
+                  w1))))))
+         (_ (Prod.mk (Prod.mk none "") w))))
+      (_ (Prod.mk (Prod.mk none "") w)))
+  (if (sym_eq short (sym "read_range"))
+    (match args
+      ((cons path (cons (IVInt off) (cons (IVInt n) (cons tok nil))))
+       (match (Prod.mk (r_bytes_at lk ps 0 path) (w_first_type lk rt wt))
+         ((Prod.mk (some bs) (some ot))
+          (match (w_opt_bytes lk ot none)
+            (none (Prod.mk (Prod.mk none "") w))
+            ((some _)
+             (match (read_range (host_nats bs) off n w)
+               ((Prod.mk held w1)
+                (Prod.mk
+                  (read_answer lk rt wt ot tok
+                    (String.append "read_range "
+                      (String.append (tr_quote bs)
+                        (String.append " "
+                          (String.append (String.ofInt off) (String.append " " (String.ofInt n))))))
+                    (host_held held))
                   w1))))))
          (_ (Prod.mk (Prod.mk none "") w))))
       (_ (Prod.mk (Prod.mk none "") w)))
@@ -1872,7 +1931,8 @@
        (match (if (etype_eq rt wt) (r_bytes_at lk ps 0 bytes) none)
          (none (Prod.mk (Prod.mk none "") w))
          ((some bs)
-          (Prod.mk (Prod.mk (some tok) (String.append "write " (tr_quote bs))) (write bs w)))))
+          (Prod.mk (Prod.mk (some tok) (String.append "write " (tr_quote bs)))
+            (write (host_nats bs) w)))))
       (_ (Prod.mk (Prod.mk none "") w)))
   (if (sym_eq short (sym "write_line"))
     (match args
@@ -1881,7 +1941,7 @@
          (none (Prod.mk (Prod.mk none "") w))
          ((some bs)
           (Prod.mk (Prod.mk (some tok) (String.append "write_line " (tr_quote bs)))
-            (write_line bs w)))))
+            (write_line (host_nats bs) w)))))
       (_ (Prod.mk (Prod.mk none "") w)))
   (if (sym_eq short (sym "write_file"))
     (match args
@@ -1893,7 +1953,7 @@
           (match (w_flag lk ft false)
             (none (Prod.mk (Prod.mk none "") w))
             ((some _)
-             (match (write_file pbs bs w)
+             (match (write_file (host_nats pbs) (host_nats bs) w)
                ((Prod.mk ok w1)
                 (Prod.mk
                   (Prod.mk (w_paired lk rt wt (w_flag lk ft ok) tok)
@@ -1910,7 +1970,7 @@
        (if (etype_eq rt wt) (Prod.mk (Prod.mk (some tok) (tr_exit_line args)) (exit code w))
        (Prod.mk (Prod.mk none "") w)))
       (_ (Prod.mk (Prod.mk none "") w)))
-    (Prod.mk (Prod.mk none "") w))))))))
+    (Prod.mk (Prod.mk none "") w)))))))))
 ;; the run's loop (above) descends by the host calls left; proven here, below what it calls
 (fulfills run_loop.dec_1
   (by

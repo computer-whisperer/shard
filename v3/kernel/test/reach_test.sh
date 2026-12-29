@@ -74,7 +74,7 @@ for u in "" --unchecked; do
 done
 mkdir -p "$OUT/emit" "$OUT/emit1" "$OUT/emit2"
 load --emit "$OUT/emit" "$P/clean.shard" > "$OUT/emit.txt" 2>&1; rc=$?
-checks=$((checks+1)); [ "$rc" = 0 ] && [ "$(grep '^REACH ' "$OUT/emit.txt" | tr '\n' ' ')" = "REACH pins/reach/good REACH pins/reach/inner " ] && grep -q '^EMIT: ' "$OUT/emit.txt" || { bad "the emit does not say the two directories it linked, the consumed one after (exit $rc)"; grep -E '^(REACH|EMIT|LOAD)' "$OUT/emit.txt" | head -5 | cut -c1-240; }
+checks=$((checks+1)); [ "$rc" = 0 ] && [ "$(grep '^REACH ' "$OUT/emit.txt" | tr '\n' ' ')" = "REACH std/uint REACH std/bytearray REACH std/string REACH pins/reach/good REACH pins/reach/inner " ] && grep -q '^EMIT: ' "$OUT/emit.txt" || { bad "the emit does not say the directories it linked — the library's three under the host file's functions, then the pin's two, the consumed one after (exit $rc)"; grep -E '^(REACH|EMIT|LOAD)' "$OUT/emit.txt" | head -5 | cut -c1-240; }
 # ---- a load that keeps checks: the kept check, made once and used after ------------------------
 load --kept "$KEPT" --emit "$OUT/emit1" "$P/clean.shard" > "$OUT/k1.txt" 2>&1; rc=$?
 checks=$((checks+1)); [ "$rc" = 0 ] && grep -q '^KEPT pins/reach/good checked: no record' "$OUT/k1.txt" && grep -q '^KEPT pins/reach/inner checked: no record' "$OUT/k1.txt" || { bad "the first load that keeps checks did not check and keep the two (exit $rc)"; grep -E '^(REACH|KEPT|EMIT|LOAD)' "$OUT/k1.txt" | head -6 | cut -c1-240; }

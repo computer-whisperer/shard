@@ -17,16 +17,13 @@
 ;;;
 ;;; The memory is a list of stores (std/mem.shard), so a run's cost grows with the square of
 ;;; what it stores: the files are small ones.
-(import "../../std/bytes.shard")
 (import "../../std/host.shard")
-(import "../../std/bytearray")
 (import "../lib/recs.shard")
 (import "../examples/lex/lexer_ir.shard")
 (import "../examples/flat/parse_ir.shard")
 (import "../examples/flat/flat_ir.shard")
 (import "../examples/flat/flat_src.shard")
-(use Init BitVec Bool ByteArray List Nat Option Prod)
-(use std.bytes)
+(use Init BitVec Bool List Nat Option Prod)
 (use std.host)
 (use std.mem)
 (use std.string)
@@ -189,11 +186,9 @@
      (match b
        (nil false)
        ((cons y s) (if (= x y) (fc_same r s) false))))))
-(fn fc_say ((s String) (w World)) World
-  (write (Bytes.ofNats (std.bytearray.ByteArray.toNats (String.toUTF8 s))) w))
+(fn fc_say ((s String) (w World)) World (print s w))
 ;; a line: what it is of, and bytes
-(fn fc_line ((s String) (bs (List Nat)) (w World)) World
-  (fc_say "\n" (write (Bytes.ofNats bs) (fc_say s w))))
+(fn fc_line ((s String) (bs (List Nat)) (w World)) World (fc_say "\n" (write bs (fc_say s w))))
 ;; one file: its line, and whether the two agree
 (fn fc_file ((bs (List Nat)) (w World)) (Prod Bool World)
   (match (fc_code bs)
@@ -214,14 +209,14 @@
           (Prod.mk true
             (fc_say (String.append "same " (String.append (String.ofNat (List.length c)) "\n")) w))
           (Prod.mk false (fc_line "            the meaning: " t (fc_line "DIFFER: the code: " c w)))))))))
-(fn fc_files ((ps (List ByteArray)) (bad Nat) (w World)) World
+(fn fc_files ((ps (List (List Nat))) (bad Nat) (w World)) World
   (measure (struct ps))
   (match ps
     (nil (exit bad w))
     ((cons p r)
      (match (read_file p w)
        ((Prod.mk (some b) w1)
-        (match (fc_file (Bytes.toNats b) w1)
+        (match (fc_file b w1)
           ((Prod.mk ok w2) (fc_files r (if ok bad (+ bad 1)) w2))))
        ((Prod.mk none w1) (fc_files r (+ bad 1) (fc_say "not read\n" w1)))))))
 (fn main ((w World)) World

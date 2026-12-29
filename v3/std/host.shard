@@ -1,16 +1,90 @@
-;;; v3/std/host.shard — the host: the World token and the six externs, each value a `ByteArray`
-;;; or one of Init's `List`, `Option`, `Prod`, `Bool`. The driver (`meta/ev.shard`) builds and
-;;; reads every value by the type declared here; the toolchain's own signatures are
-;;; `kernel/host.shard`'s, text as `(List Int)`. In the logic an extern is an opaque constant with
-;;; no equations: a function that calls one is defined as usual (docs/LANGUAGE.md "`extern` and
-;;; `opaque`").
+;;; v3/std/host.shard — the host: the World token and the seven externs a program touches the
+;;; outside by, and the same calls over the library's types. An extern hands and takes PLAIN
+;;; DATA — a list of naturals for a run of bytes, each below 256, and Init's `List`, `Option`,
+;;; `Prod`, `Bool`, `Int` —, so no engine knows a type of the library's: the Rust evaluator's
+;;; handler (rust_bootstrap/src/bin/eval.rs) and the runtime's shims (kernel/rt.h) perform a
+;;; call by the last component of its name, and the driver that runs a program inside the
+;;; loader (meta/ev.shard) builds and reads every value by the type declared here. In the
+;;; logic an extern is an opaque constant with no equations: a function that calls one is
+;;; defined as usual (docs/LANGUAGE.md "`extern` and `opaque`"), and what a call does is what a
+;;; binary's contract assumes of it, by name (docs/LAW.md rule 10).
+;;;
+;;; Below the externs, the calls as a program writes them: a text is the library's `String`
+;;; (std/string) and a run of bytes its `ByteArray` (std/bytearray). The run is made of the
+;;; host's list, and the list of a run, by the byte array's own two functions
+;;; (`ByteArray.ofNats`, `ByteArray.toNats`), whose laws a proof about a program cites. A
+;;; file's CONTENT is a run of bytes: it is input not yet read, and what reads it says where
+;;; it is text.
 
-(use Init Bool ByteArray Int List Nat Option Prod)
+(import "string")
+(import "bytearray")
+(use Init Bool Int List Nat Option Prod)
+(use Init.List cons nil)
+(use Init.Option none some)
+(use std.bytearray)
+(use std.string)
 (type World (World Nat))
 
-(extern get_args ((w World)) (Prod (List ByteArray) World))
-(extern read_file ((path ByteArray) (w World)) (Prod (Option ByteArray) World))
-(extern write ((bytes ByteArray) (w World)) World)
-(extern write_line ((bytes ByteArray) (w World)) World)
-(extern write_file ((path ByteArray) (bytes ByteArray) (w World)) (Prod Bool World))
+(extern get_args ((w World)) (Prod (List (List Nat)) World))
+(extern read_file ((path (List Nat)) (w World)) (Prod (Option (List Nat)) World))
+;; a byte range of a file: at most n bytes from offset off — fewer at the file's end, none
+;; past it — or `none` where the file cannot be read or off or n is negative. A reader of a
+;; file too large to hold reads it so
+(extern read_range ((path (List Nat)) (off Int) (n Int) (w World)) (Prod (Option (List Nat)) World))
+(extern write ((bytes (List Nat)) (w World)) World)
+(extern write_line ((bytes (List Nat)) (w World)) World)
+(extern write_file ((path (List Nat)) (bytes (List Nat)) (w World)) (Prod Bool World))
 (extern exit ((code Int) (w World)) World)
+
+;; ---- the same calls over the library's types -----------------------------------------------
+;; the command line's arguments as the host gave them, each a run of bytes, whatever the bytes
+(fn runs_of ((as (List (List Nat)))) (List ByteArray)
+  (measure (struct as))
+  (match as
+    (nil nil)
+    ((cons a r) (cons (ByteArray.ofNats a) (runs_of r)))))
+(fn args_bytes ((w World)) (Prod (List ByteArray) World)
+  (match (get_args w)
+    ((Prod.mk args w1) (Prod.mk (runs_of args) w1))))
+;; every run of a list as a text, or none where one of them is no UTF-8: bytes from outside
+;; that are to BE texts — a command's arguments, the words of a line
+(fn texts_of_runs? ((bs (List ByteArray))) (Option (List String))
+  (measure (struct bs))
+  (match bs
+    (nil (some nil))
+    ((cons b r)
+     (match (String.fromUTF8? b)
+       ((some s)
+        (match (texts_of_runs? r)
+          ((some t) (some (cons s t)))
+          (none none)))
+       (none none)))))
+;; the command line's arguments, each a text; none where one of them is no UTF-8 — a usage
+;; error of the command that asked
+(fn args_text ((w World)) (Prod (Option (List String)) World)
+  (match (args_bytes w)
+    ((Prod.mk args w1) (Prod.mk (texts_of_runs? args) w1))))
+;; a text, and a run of bytes, to standard output
+(fn print ((s String) (w World)) World (write (ByteArray.toNats (String.toUTF8 s)) w))
+(fn print_line ((s String) (w World)) World (write_line (ByteArray.toNats (String.toUTF8 s)) w))
+(fn write_bytes ((b ByteArray) (w World)) World (write (ByteArray.toNats b) w))
+;; what a read handed back, as a run
+(fn held_run ((r (Option (List Nat)))) (Option ByteArray)
+  (match r
+    ((some bs) (some (ByteArray.ofNats bs)))
+    (none none)))
+;; a file named by a text: read whole, read by range, written whole
+(fn read_file_at ((path String) (w World)) (Prod (Option ByteArray) World)
+  (match (read_file (ByteArray.toNats (String.toUTF8 path)) w)
+    ((Prod.mk r w1) (Prod.mk (held_run r) w1))))
+(fn read_range_at ((path String) (off Int) (n Int) (w World)) (Prod (Option ByteArray) World)
+  (match (read_range (ByteArray.toNats (String.toUTF8 path)) off n w)
+    ((Prod.mk r w1) (Prod.mk (held_run r) w1))))
+(fn write_file_at ((path String) (b ByteArray) (w World)) (Prod Bool World)
+  (write_file (ByteArray.toNats (String.toUTF8 path)) (ByteArray.toNats b) w))
+;; a run of bytes and a newline to standard output
+(fn write_bytes_line ((b ByteArray) (w World)) World (write_line (ByteArray.toNats b) w))
+;; a file named by a run of bytes, whatever the bytes: read whole
+(fn read_file_at_bytes ((path ByteArray) (w World)) (Prod (Option ByteArray) World)
+  (match (read_file (ByteArray.toNats path) w)
+    ((Prod.mk r w1) (Prod.mk (held_run r) w1))))

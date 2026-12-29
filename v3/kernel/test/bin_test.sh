@@ -3,8 +3,9 @@
 # v3/examples/calc/calc_bin.shard declares calc's main as a bin over calc_main.shard —
 # three observables as opaque constants, nine bolt axioms, two requirements proven through
 # the model world (main_output, main_reads). The load records the bin (BIN … requires 2/2)
-# and every function of its closure THREAD ok; the requirements' closures are Init's two
-# and the bolts they use; the program runs through the driver with the bin file as the
+# and every function of its closure THREAD ok; the requirements' closures are Init's two,
+# the bolts they use and the parameters of the byte's and the byte array's views, whose
+# types the program holds a line in; the program runs through the driver with the bin file as the
 # root file, byte-identical to the model world as calc_main_test.sh ties it; and two
 # negatives — the bin with a requirement left `sorry` fails the load with UNMET, and a
 # program with a write duplicated fails it with UNTHREADED — each a nonzero exit. The
@@ -37,12 +38,16 @@ checks=$((checks+1)); [ "$(grep -c '^PARAM examples.calc.calc_bin.[a-z_]* axiom$
 for x in get_args write_line exit; do
   checks=$((checks+1)); grep -q "^ACCEPT std.host.$x " "$OUT/load.txt" || bad "the extern std.host.$x has no L constant (ACCEPT)"
 done
-# the requirements' closures: Init's two (propext, Quot.sound) and the bolts each uses, nothing else
+# the requirements' closures: Init's two (propext, Quot.sound), the bolts each uses, and the
+# parameters of the two views the program's bytes stand behind (v3/std/uint, v3/std/bytearray):
+# the run's type and its four functions between a run, its bytes and their numbers, and the
+# byte of a number; nothing else
 closure() { sed -nE "s/^ACCEPT $1 .* axioms=([^ ]*) .*/\1/p" "$OUT/load.txt" | tr ',' '\n' | LC_ALL=C sort | tr '\n' ' '; }
-want_output="Quot.sound examples.calc.calc_bin.exit_output examples.calc.calc_bin.get_args_output examples.calc.calc_bin.write_line_output propext "
-want_reads="Quot.sound examples.calc.calc_bin.exit_reads examples.calc.calc_bin.get_args_reads examples.calc.calc_bin.write_line_reads propext "
-checks=$((checks+1)); [ "$(closure examples.calc.calc_bin.main_output)" = "$want_output" ] || { bad "main_output's closure is not Init's two and its three bolts"; closure examples.calc.calc_bin.main_output; }
-checks=$((checks+1)); [ "$(closure examples.calc.calc_bin.main_reads)" = "$want_reads" ] || { bad "main_reads's closure is not Init's two and its three bolts"; closure examples.calc.calc_bin.main_reads; }
+views="std.bytearray.ByteArray std.bytearray.ByteArray.ofList std.bytearray.ByteArray.ofNats std.bytearray.ByteArray.toList std.bytearray.ByteArray.toNats std.uint.UInt8.ofNat "
+want_output="Quot.sound examples.calc.calc_bin.exit_output examples.calc.calc_bin.get_args_output examples.calc.calc_bin.write_line_output propext $views"
+want_reads="Quot.sound examples.calc.calc_bin.exit_reads examples.calc.calc_bin.get_args_reads examples.calc.calc_bin.write_line_reads propext $views"
+checks=$((checks+1)); [ "$(closure examples.calc.calc_bin.main_output)" = "$want_output" ] || { bad "main_output's closure is not Init's two, its three bolts and the two views' parameters"; closure examples.calc.calc_bin.main_output; }
+checks=$((checks+1)); [ "$(closure examples.calc.calc_bin.main_reads)" = "$want_reads" ] || { bad "main_reads's closure is not Init's two, its three bolts and the two views' parameters"; closure examples.calc.calc_bin.main_reads; }
 n=$(sed -nE 's/^LOAD: modules [0-9]+  accepted ([0-9]+) .*/\1/p' "$OUT/load.txt")
 echo "bin_test: calc's bin loaded in $((e-s)) s — $n declarations accepted, BIN $BIN requires 2/2"
 
@@ -121,8 +126,8 @@ checks=$((checks+1)); grep -qx "BIN $BIN entry examples.calc.calc_main.main exte
 checks=$((checks+1)); grep -qx "UNMET examples.calc.calc_bin.main_reads" "$OUT/unmet.txt" || { bad "the sorry variant is not UNMET main_reads"; grep '^UNMET' "$OUT/unmet.txt" | cut -c1-200; }
 # a write duplicated in the program: UNTHREADED, the load fails (the requirements over it left
 # sorry — the point is the threading verdict on the bin's closure)
-sed 's/^    ((Print cs) (write_line (Bytes.ofList (bytes_of cs)) w))$/    ((Print cs) (match (write_line (Bytes.ofList (bytes_of cs)) w) (_ (write_line (Bytes.ofList (bytes_of cs)) w))))/' v3/examples/calc/calc_main.shard > "$ROOT/examples/calc/calc_main.shard"
-grep -q '(_ (write_line (Bytes.ofList (bytes_of cs)) w))))' "$ROOT/examples/calc/calc_main.shard" || bad "the duplicated-write variant was not written"
+sed 's/^    ((Print cs) (write_bytes_line (ByteArray.ofList (bytes_of cs)) w))$/    ((Print cs) (match (write_bytes_line (ByteArray.ofList (bytes_of cs)) w) (_ (write_bytes_line (ByteArray.ofList (bytes_of cs)) w))))/' v3/examples/calc/calc_main.shard > "$ROOT/examples/calc/calc_main.shard"
+grep -q '(_ (write_bytes_line (ByteArray.ofList (bytes_of cs)) w))))' "$ROOT/examples/calc/calc_main.shard" || bad "the duplicated-write variant was not written"
 cat > "$ROOT/examples/calc/calc_bin.shard" <<'EOF'
 (import "calc_main.shard")
 (use Init Eq)
@@ -133,7 +138,7 @@ cat > "$ROOT/examples/calc/calc_bin.shard" <<'EOF'
 EOF
 "$EVAL" direct v3/tools/load.shard --root "$ROOT" $INIT "$ROOT/examples/calc/calc_bin.shard" > "$OUT/dup.txt" 2>&1; rc=$?
 checks=$((checks+1)); [ "$rc" != 0 ] || bad "a bin over a program with a write duplicated loads clean"
-checks=$((checks+1)); grep -qx "UNTHREADED examples.calc.calc_main.perform world_twice: parameter 2 used twice: std.host.write_line, std.host.write_line" "$OUT/dup.txt" || { bad "the duplicated write is not UNTHREADED perform world_twice"; grep -E '^(UNTHREADED|BIN|THREAD examples.calc.calc_main.perform|READ-ERROR|LOAD-ERROR)' "$OUT/dup.txt" | head -3 | cut -c1-300; }
+checks=$((checks+1)); grep -qx "UNTHREADED examples.calc.calc_main.perform world_twice: parameter 2 used twice: std.host.write_bytes_line, std.host.write_bytes_line" "$OUT/dup.txt" || { bad "the duplicated write is not UNTHREADED perform world_twice"; grep -E '^(UNTHREADED|BIN|THREAD examples.calc.calc_main.perform|READ-ERROR|LOAD-ERROR)' "$OUT/dup.txt" | head -3 | cut -c1-300; }
 
 echo "bin_test: $checks checks, $fail failed"
 exit $fail

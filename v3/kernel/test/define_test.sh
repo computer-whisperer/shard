@@ -2,8 +2,8 @@
 # v3/kernel/test/define_test.sh — a `fn` is a definition with equations, on real
 # files: the V3 loader loads calc's spec file and must define the named functions
 # (DEFINE with their equations; parse_rest by course-of-values) and accept the
-# theorems that cite the equations; then calc's app file, std/fresh, std/bytes and
-# std/host, and pins of the definer (a RUNNABLE callee, a discharged measure, a
+# theorems that cite the equations; then calc's app file, std/fresh, Lean's bytes as the
+# tie's files hold them (std/tie/init_bytes) and std/host, and pins of the definer (a RUNNABLE callee, a discharged measure, a
 # native name under a registry row, Decidable's cells, a group, derive's refusals).
 # The library's other files are std_test.sh's. Exit code = the number of checks that failed.
 set -u
@@ -62,21 +62,22 @@ check v3/std/fresh.shard \
   'DEFINE std.fresh.Fresh.next equations=std.fresh.Fresh.next.eq_1' \
   'ACCEPT std.fresh.Fresh.next_ne .* axioms= ' \
   'runnable 0  refused 0  pending 0  realized 0  defined 14  errors 0'
-# bytes and text: Init's UInt8.toNat by a body written out, the S operations defined,
-# Byte.ofNat tied to Init's UInt8.ofNat and the two round trips, each Eq.refl with no axiom
-out=$("$EVAL" direct v3/tools/load.shard --root v3 $INIT v3/std/bytes.shard 2>&1)
-for pat in '^REALIZE UInt8.toNat supplied equations=std.bytes.UInt8.toNat.realize_1' \
-           '^DEFINE std.bytes.Byte.ofNat equations=std.bytes.Byte.ofNat.eq_1' \
-           '^ACCEPT std.bytes.Byte.ofNat_eq .* axioms= ' \
-           '^ACCEPT std.bytes.Bytes.ofList_toList .* axioms= ' \
-           '^ACCEPT std.bytes.Bytes.toList_ofList .* axioms= ' \
+# Lean's bytes, as the tie's files hold them: Init's UInt8.toNat by a body written out, the S
+# operations defined, Byte.ofNat tied to Init's UInt8.ofNat and the round trip the tie cites,
+# each Eq.refl with no axiom
+out=$("$EVAL" direct v3/tools/load.shard --root v3 $INIT v3/std/tie/init_bytes.shard 2>&1)
+for pat in '^REALIZE UInt8.toNat supplied equations=std.tie.init_bytes.UInt8.toNat.realize_1' \
+           '^DEFINE std.tie.init_bytes.Byte.ofNat equations=std.tie.init_bytes.Byte.ofNat.eq_1' \
+           '^ACCEPT std.tie.init_bytes.Byte.ofNat_eq .* axioms= ' \
+           '^ACCEPT std.tie.init_bytes.Bytes.ofList_toList .* axioms= ' \
            'runnable 0  refused 0  pending 0  realized 2  defined 7  errors 0'; do
-  if ! echo "$out" | grep -q -- "$pat"; then echo "define_test: v3/std/bytes.shard lacks '$pat'"; echo "$out" | grep -E '^(REALIZE|DEFINE|RUNNABLE|REFUSE|READ-ERROR|LOAD:)' | head -8; fail=$((fail+1)); fi
+  if ! echo "$out" | grep -q -- "$pat"; then echo "define_test: v3/std/tie/init_bytes.shard lacks '$pat'"; echo "$out" | grep -E '^(REALIZE|DEFINE|RUNNABLE|REFUSE|READ-ERROR|LOAD:)' | head -8; fail=$((fail+1)); fi
 done
-# the host under the naming law: six externs, nothing refused
+# the host: seven externs on plain data, the calls over the library's types defined, nothing
+# refused
 check v3/std/host.shard \
   'RUNNABLE extern std.host.get_args' \
-  'runnable 6  refused 0  pending 0  realized 0  defined 0  errors 0'
+  'runnable 7  refused 0  pending 0  realized 0  defined 20  errors 0'
 # a registry row never speaks for a native declaration that bears its name: the driver
 # refuses the native `Bool.or` by name wherever it loads
 # (`name_taken` on the record); a Decidable value is the type's cells off an `if`'s condition

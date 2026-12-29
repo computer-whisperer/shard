@@ -881,8 +881,8 @@ static inline int rt_byte_of(value_t v) {
 /* ---- externs (World = one cell, threaded for order; returned as given) --- */
 static int rt_argc; static char **rt_argv;
 
-/* The extern wire speaks RAW BYTES: every (List Int)
-   payload is a byte sequence, one element per byte (masked mod 256 on the
+/* The extern wire speaks RAW BYTES: every payload of bytes is a list of
+   numbers, one element per byte (masked mod 256 on the
    way out, rt_byte_of). No UTF-8 codec at this boundary —
    reads are binary-safe, writes emit the list verbatim. Matches the Rust
    bootstrap (bin/eval.rs byte_list/list_bytes). */
@@ -935,7 +935,7 @@ value_t rt_read_file(value_t path, value_t w) {
 /* a byte range of a file: at most n bytes from offset off as (Some bytes) —
  * fewer at the file's end, an empty list past it — or None on an I/O error or
  * a negative offset or count. Mirrors the bootstrap's read_range (bin/eval.rs;
- * v3/kernel/host.shard declares it). */
+ * v3/std/host.shard declares it). */
 value_t rt_read_range(value_t path, value_t off, value_t n, value_t w) {
   int64_t o = rt_untag(off), k = rt_untag(n);
   if (o < 0 || k < 0) return rt_pair(rt_none_, w);

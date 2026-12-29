@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # The wire by declared type: an S
-# program whose six externs are declared under the naming law — ByteArray,
-# Init's List, Option, Prod and Bool (v3/pins/loader/wire_s) — run by the
+# program whose seven externs are declared on plain data — a run of bytes a list
+# of naturals, Init's List, Option, Prod and Bool (v3/pins/loader/wire_s) — run by the
 # driver against the real host, its output and the file it writes compared
 # byte for byte; and programs whose externs are declared over a type the wire
 # has no codec for (wire_bad) or with a result the extern does not return
 # (wire_bad_result), which must be stuck before the host is asked.
-# The toolchain's own signatures, text as (List Int), are entry_test's.
+# A run of bytes declared as (List Int) is entry_test's.
 # Exit code = the number of failed checks.
 set -u
 cd "$(dirname "$0")/../../.."
@@ -24,7 +24,7 @@ code() { n=$((n+1)); if [ "$2" -ne "$3" ]; then echo "wire_test: $1: exit $2, ex
 run wire_s main.main a "" "b c" "é" > "$d/out" 2>&1; code main $? 0
 printf 'wire: héllo\na\n\nb c\né\n' > "$d/want"; check main "$d/out" "$d/want"
 
-# read_file, write_file, write, exit, and the checked entry's ByteArray parameters: arbitrary bytes, not text
+# read_file, write_file, write, exit, and the checked entry's parameters that are runs of bytes: arbitrary bytes, not text
 printf 'line one\n\377\000\200 raw\n' > "$d/src"
 run wire_s main.copy "$d/src" "$d/dst" > "$d/out" 2>&1; code copy $? 7
 printf 'copied' > "$d/want"; check copy "$d/out" "$d/want"
@@ -33,6 +33,18 @@ run wire_s main.copy "$d/absent" "$d/dst2" > "$d/out" 2>&1; code copy-missing $?
 printf 'no such file\n' > "$d/want"; check copy-missing "$d/out" "$d/want"
 n=$((n+1)); [ ! -e "$d/dst2" ] || { echo "wire_test: copy-missing wrote a file"; fail=$((fail+1)); }
 run wire_s main.copy "$d/src" "$d/no/such/dir/dst" > "$d/out" 2>&1; code copy-unwritable $? 8
+
+# read_range and the checked entry's integer parameters: a piece inside the file, one that runs past its end,
+# one that starts past it (no bytes, not a failure), a negative count and a missing file (none)
+run wire_s main.part "$d/src" 5 6 > "$d/out" 2>&1; code part $? 7
+printf 'one\n\377\000' > "$d/want"; check part "$d/out" "$d/want"
+run wire_s main.part "$d/src" 13 100 > "$d/out" 2>&1; code part-end $? 7
+printf 'raw\n' > "$d/want"; check part-end "$d/out" "$d/want"
+run wire_s main.part "$d/src" 100 4 > "$d/out" 2>&1; code part-past $? 7
+: > "$d/want"; check part-past "$d/out" "$d/want"
+run wire_s main.part "$d/src" 0 -1 > "$d/out" 2>&1; code part-negative $? 9
+printf 'no range\n' > "$d/want"; check part-negative "$d/out" "$d/want"
+run wire_s main.part "$d/absent" 0 4 > "$d/out" 2>&1; code part-missing $? 9
 
 # a declared type the wire has no codec for: stuck, nothing printed by the program
 run wire_bad main.main > "$d/out" 2>&1; code bad $? 4

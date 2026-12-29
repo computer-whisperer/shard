@@ -2,22 +2,19 @@
 ;;; ordering and a rendering for its own types with `(derive TYPE CAPABILITY…)`; a field's
 ;;; procedure is the derivation table's entry at the field's type. `Nat`, `Int` and `Bool` have
 ;;; the elaborator's own rows for equality, and `Nat` and `Int` for the ordering; everything
-;;; else those types, Init's bytes and the library's text need is here: `Bool`'s ordering and
-;;; rendering (derived), `UInt8` and `ByteArray`'s procedures — hand-written over their one
-;;; runtime field, registered with `(CAPABILITY by NAME)` —, the rendering of a text (its
-;;; equality and its ordering are its module's own, std/string), and the renderers of `Nat`
-;;; and `Int`. A file that renders imports this one: the generated `T.render` writes its bytes
-;;; with `Bytes.ofNats`.
+;;; else those types and the library's text need is here: `Bool`'s ordering and rendering
+;;; (derived), the rendering of a text (its equality and its ordering are its module's own,
+;;; std/string), and the renderers of `Nat` and `Int`. The library's byte and its run of bytes
+;;; register their equality and their ordering in their own views (std/uint, std/bytearray).
+;;; A file that renders imports this one: the generated `T.render` answers a run of the
+;;; library's bytes, made with `ByteArray.ofNats` (std/bytearray).
 ;;;
 ;;; A rendering is canonical S as codes before a rest (`T.renderOnto x rest`), so a value
 ;;; prints in time linear in its text: a number in decimal, a text quoted with the reader's
-;;; escapes. The orderings here are the structural policy's at these types: numbers by `<`,
-;;; bytes byte by byte, a prefix first.
-(import "bytes.shard")
+;;; escapes. The orderings here are the structural policy's at these types: numbers by `<`.
 (import "string")
 (import "bytearray")
-(use Init BitVec Bool ByteArray Decidable Int List Nat Not Ordering PProd UInt8 congrArg dite)
-(use std.bytes)
+(use Init Bool Int List Nat Not PProd)
 (use std.string)
 
 ;; ---- Bool ------------------------------------------------------------------------------------
@@ -39,35 +36,6 @@
   (Nat.renderOnto (Int.natAbs n) rest)))
 (derive Nat (render by Nat.renderOnto))
 (derive Int (render by Int.renderOnto))
-
-;; ---- a byte ----------------------------------------------------------------------------------
-;; equal numbers are equal bytes: a bit vector by its number (Init's BitVec.eq_of_toNat_eq),
-;; the byte by K's structure eta
-(fn Byte.decEq ((a UInt8) (b UInt8)) (Decidable (= a b))
-  (@dite (Decidable (= a b)) (= (BitVec.toNat (UInt8.toBitVec a)) (BitVec.toNat (UInt8.toBitVec b)))
-    (Nat.decEq (@BitVec.toNat 8 (UInt8.toBitVec a)) (@BitVec.toNat 8 (UInt8.toBitVec b)))
-    (fun ((e (= (BitVec.toNat (UInt8.toBitVec a)) (BitVec.toNat (UInt8.toBitVec b)))))
-      (Decidable.isTrue (congrArg UInt8.ofBitVec (BitVec.eq_of_toNat_eq e))))
-    (fun ((n (Not (= (BitVec.toNat (UInt8.toBitVec a)) (BitVec.toNat (UInt8.toBitVec b))))))
-      (Decidable.isFalse (fun ((h (= a b))) (n (congrArg UInt8.toNat h)))))))
-(fn Byte.compare ((a UInt8) (b UInt8)) Ordering
-  (if (< (UInt8.toNat a) (UInt8.toNat b)) Ordering.lt
-  (if (= (UInt8.toNat a) (UInt8.toNat b)) Ordering.eq
-  Ordering.gt)))
-(fn Byte.renderOnto ((b UInt8) (rest (List Nat))) (List Nat) (Nat.renderOnto (UInt8.toNat b) rest))
-(derive UInt8 (eq by Byte.decEq) (ord by Byte.compare) (render by Byte.renderOnto))
-
-;; ---- a byte array: its list's -------------------------------------------------------------------
-(derive (List UInt8) eq (ord structural))
-(fn Bytes.decEq ((a ByteArray) (b ByteArray)) (Decidable (= a b))
-  (@dite (Decidable (= a b)) (= (Bytes.toList a) (Bytes.toList b))
-    (List_UInt8.decEq (Bytes.toList a) (Bytes.toList b))
-    (fun ((e (= (Bytes.toList a) (Bytes.toList b)))) (Decidable.isTrue (congrArg Bytes.ofList e)))
-    (fun ((n (Not (= (Bytes.toList a) (Bytes.toList b)))))
-      (Decidable.isFalse (fun ((h (= a b))) (n (congrArg Bytes.toList h)))))))
-(fn Bytes.compare ((a ByteArray) (b ByteArray)) Ordering
-  (List_UInt8.compare (Bytes.toList a) (Bytes.toList b)))
-(derive ByteArray (eq by Bytes.decEq) (ord by Bytes.compare))
 
 ;; ---- a text: its rendering -------------------------------------------------------------------
 ;; A text is the library's (std/string). Its equality and its ordering are the module's own,
