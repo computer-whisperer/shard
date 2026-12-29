@@ -4,8 +4,15 @@
 ;;; in the trust base (docs/KERNEL.md "The trust base, file by file").
 ;;; Numbers are kept as their digit strings (natVal literals can exceed
 ;;; any fixed width); objects keep their key order.
+;;; The input is a run of the library's bytes (std/bytearray): `json_parse` asks the run for
+;;; the list of its bytes once, and every function below it recurses on that list, a byte
+;;; tested by its number (util.shard `byte_is` and the like). The tree holds text as the
+;;; library's text (std/string): a string, a key or a number whose bytes are no UTF-8 is no
+;;; value, and the parse of it is an error.
 
 (import "util.shard")
+(import "../std/uint")
+(import "../std/bytearray")
 (use Init And Bool Eq False Int List Nat Option Prod absurd congrArg if_neg if_pos
   ne_true_of_eq_false)
 (use Init.Bool false true)
@@ -13,33 +20,43 @@
 (use Init.Option none some)
 (use kernel.util)
 (use std.string)
+(use std.uint)
+(use std.bytearray)
 
 (type Json
   (JNull)
   (JBool Bool)
-  (JNum (List Int))  ; the number's characters
-  (JStr (List Int))  ; UTF-8 bytes, escapes decoded
+  (JNum String)  ; the number's characters
+  (JStr String)  ; a text, escapes decoded
   (JArr (List Json))
-  (JObj (List (Prod (List Int) Json))))
+  (JObj (List (Prod String Json))))
 
 ;; the parse result: value and the remaining input, or None on malformed input
-(type JRes (JRes Json (List Int)) (JErr))
+(type JRes (JRes Json (List UInt8)) (JErr))
 
-(fn skip_ws ((bs (List Int))) (List Int)
+(fn skip_ws ((bs (List UInt8))) (List UInt8)
   (measure (struct bs))
   (match bs
-    ((cons c r) (if (is_ws c) (skip_ws r) bs))
+    ((cons c r) (if (byte_ws c) (skip_ws r) bs))
     (nil nil)))
+
+;; the text of the bytes a scan gathered, last first: none where they are no UTF-8 — the text
+;; module's decision (std/string `String.fromUTF8?`), made where a string or a number ends
+(fn text_of_rev ((acc (List UInt8))) (Option String)
+  (String.fromUTF8? (ByteArray.ofList (rev acc))))
 
 ;; one value from the input. The three functions that read a value, an array and an object go
 ;; on from the rest a call of their own returned, so what bounds them is handed down beside the
-;; input: `fuel`, the input as `json_parse` was given it, less a byte at each call made after a
-;; byte was read (a value's call of its array or object, an array's or an object's call of
-;; itself for the next member). What is left to read is never longer than `fuel`: where it is
+;; input: `fuel`, the input as `json_parse_bytes` was given it, less a byte at each call made
+;; after a byte was read (a value's call of its array or object, an array's or an object's call
+;; of itself for the next member). What is left to read is never longer than `fuel`: where it is
 ;; empty so is the input, which is no value, and no input is refused for it.
-(fn json_parse ((bs (List Int))) JRes (parse_value bs bs))
+;; `json_parse` reads a run of bytes; `json_parse_bytes` the list of a run's bytes, for a reader
+;; that parses value after value off one input and goes on from the rest each leaves
+(fn json_parse ((b ByteArray)) JRes (json_parse_bytes (ByteArray.toList b)))
+(fn json_parse_bytes ((bs (List UInt8))) JRes (parse_value bs bs))
 
-(fn parse_value ((bs0 (List Int)) (fuel (List Int))) JRes
+(fn parse_value ((bs0 (List UInt8)) (fuel (List UInt8))) JRes
   (measure (* 2 (List.length fuel)))
   (match fuel
     (nil JErr)
@@ -48,46 +65,56 @@
        (match bs
          (nil JErr)
          ((cons c r)
-          (if (= c 123) (parse_object r nil fl)
-          (if (= c 91) (parse_array r nil fl)
-          (if (= c 34)
+          (if (byte_is c 123) (parse_object r nil fl)
+          (if (byte_is c 91) (parse_array r nil fl)
+          (if (byte_is c 34)
             (match (parse_string r nil)
               ((some (Prod.mk s rest)) (JRes (JStr s) rest))
               (none JErr))
-          (if (bool_or (is_digit c) (= c 45)) (parse_number bs nil)
-          (match (starts_with_lit (utf8 "true") bs)
+          (if (bool_or (byte_digit c) (byte_is c 45)) (parse_number bs nil)
+          (match (starts_with_run (ByteArray.toList (String.toUTF8 "true")) bs)
             ((some rest) (JRes (JBool true) rest))
             (none
-              (match (starts_with_lit (utf8 "false") bs)
+              (match (starts_with_run (ByteArray.toList (String.toUTF8 "false")) bs)
                 ((some rest) (JRes (JBool false) rest))
                 (none
-                  (match (starts_with_lit (utf8 "null") bs)
+                  (match (starts_with_run (ByteArray.toList (String.toUTF8 "null")) bs)
                     ((some rest) (JRes JNull rest))
                     (none JErr))))))))))))))))
 
-(fn parse_number ((bs (List Int)) (acc (List Int))) JRes
+;; a number's result: its characters as a text, before the rest
+(fn number_of ((acc (List UInt8)) (rest (List UInt8))) JRes
+  (match (text_of_rev acc)
+    ((some s) (JRes (JNum s) rest))
+    (none JErr)))
+(fn parse_number ((bs (List UInt8)) (acc (List UInt8))) JRes
   (measure (struct bs))
   (match bs
     ((cons c r)
      (if
-       (bool_or (is_digit c)
-         (bool_or (= c 45) (bool_or (= c 46) (bool_or (= c 101) (bool_or (= c 69) (= c 43))))))
+       (bool_or (byte_digit c)
+         (bool_or (byte_is c 45)
+           (bool_or (byte_is c 46) (bool_or (byte_is c 101) (bool_or (byte_is c 69) (byte_is c 43))))))
        (parse_number r (cons c acc))
-       (JRes (JNum (rev acc)) bs)))
-    (nil (JRes (JNum (rev acc)) nil))))
+       (number_of acc bs)))
+    (nil (number_of acc nil))))
 
-;; after the opening quote; escapes decoded; \uXXXX (with surrogate pairs) to UTF-8
-(fn parse_string ((bs (List Int)) (acc (List Int))) (Option (Prod (List Int) (List Int)))
+;; after the opening quote; escapes decoded; \uXXXX (with surrogate pairs) to UTF-8. The
+;; string is a text: where its bytes are no UTF-8 there is none
+(fn parse_string ((bs (List UInt8)) (acc (List UInt8))) (Option (Prod String (List UInt8)))
   (measure (List.length bs))
   (match bs
     (nil none)
     ((cons c r)
-     (if (= c 34) (some (Prod.mk (rev acc) r))
-     (if (= c 92)
+     (if (byte_is c 34)
+       (match (text_of_rev acc)
+         ((some s) (some (Prod.mk s r)))
+         (none none))
+     (if (byte_is c 92)
        (match r
          (nil none)
          ((cons e r2)
-          (if (= e 117)
+          (if (byte_is e 117)
             (match (parse_hex4 r2)
               (none none)
               ((some (Prod.mk cp r3))
@@ -95,7 +122,7 @@
                  ;; high surrogate: expect \uDCxx
                  (match r3
                    ((cons b1 (cons b2 r4))
-                    (if (bool_and (= b1 92) (= b2 117))
+                    (if (bool_and (byte_is b1 92) (byte_is b2 117))
                       (match (parse_hex4 r4)
                         ((some (Prod.mk lo r5))
                          (parse_string r5
@@ -108,15 +135,15 @@
             (parse_string r2 (cons (unescape e) acc)))))
        (parse_string r (cons c acc)))))))
 
-(fn unescape ((e Int)) Int
-  (if (= e 110) 10
-  (if (= e 116) 9
-  (if (= e 114) 13
-  (if (= e 98) 8
-  (if (= e 102) 12
+(fn unescape ((e UInt8)) UInt8
+  (if (byte_is e 110) (UInt8.ofNat 10)
+  (if (byte_is e 116) (UInt8.ofNat 9)
+  (if (byte_is e 114) (UInt8.ofNat 13)
+  (if (byte_is e 98) (UInt8.ofNat 8)
+  (if (byte_is e 102) (UInt8.ofNat 12)
   e))))))
 
-(fn parse_hex4 ((bs (List Int))) (Option (Prod Int (List Int)))
+(fn parse_hex4 ((bs (List UInt8))) (Option (Prod Int (List UInt8)))
   (match bs
     ((cons a (cons b (cons c (cons d r))))
      (let ((v (+ (* (hex_val a) 4096) (+ (* (hex_val b) 256) (+ (* (hex_val c) 16) (hex_val d))))))
@@ -125,7 +152,7 @@
 ;; the rest `parse_hex4` leaves is no longer than what it was given: `parse_string` goes on
 ;; from it after a `\u` escape
 (theorem parse_hex4_le
-  ((bs (List Int)) (cp Int) (rest (List Int)) (h (= (parse_hex4 bs) (some (Prod.mk cp rest)))))
+  ((bs (List UInt8)) (cp Int) (rest (List UInt8)) (h (= (parse_hex4 bs) (some (Prod.mk cp rest)))))
   (<= (List.length rest) (List.length bs))
   (by
     (cases bs
@@ -201,19 +228,26 @@
                                (rw e0)
                                (rw (if_pos hc))
                                rfl)
-                             (have e2 (= (@none (Prod Int (List Int))) (some (Prod.mk cp rest)))
+                             (have e2 (= (@none (Prod Int (List UInt8))) (some (Prod.mk cp rest)))
                                (rw (<- e1))
                                (exact h))
                              (exact
                                (absurd (congrArg Option.isSome e2)
                                  (ne_true_of_eq_false (Eq.refl false)))))))))))))))))))))
 
-(fn utf8_encode ((cp Int)) (List Int)
-  (if (< cp 128) (list cp)
-  (if (< cp 2048) (list (+ 192 (/ cp 64)) (+ 128 (mod cp 64)))
-  (if (< cp 65536) (list (+ 224 (/ cp 4096)) (+ 128 (mod (/ cp 64) 64)) (+ 128 (mod cp 64)))
-  (list (+ 240 (/ cp 262144)) (+ 128 (mod (/ cp 4096) 64)) (+ 128 (mod (/ cp 64) 64))
-    (+ 128 (mod cp 64)))))))
+(fn utf8_encode ((cp Int)) (List UInt8)
+  (if (< cp 128) (list (UInt8.ofNat (Int.natAbs cp)))
+  (if (< cp 2048)
+    (list (UInt8.ofNat (Int.natAbs (+ 192 (/ cp 64))))
+      (UInt8.ofNat (Int.natAbs (+ 128 (mod cp 64)))))
+  (if (< cp 65536)
+    (list (UInt8.ofNat (Int.natAbs (+ 224 (/ cp 4096))))
+      (UInt8.ofNat (Int.natAbs (+ 128 (mod (/ cp 64) 64))))
+      (UInt8.ofNat (Int.natAbs (+ 128 (mod cp 64)))))
+    (list (UInt8.ofNat (Int.natAbs (+ 240 (/ cp 262144))))
+      (UInt8.ofNat (Int.natAbs (+ 128 (mod (/ cp 4096) 64))))
+      (UInt8.ofNat (Int.natAbs (+ 128 (mod (/ cp 64) 64))))
+      (UInt8.ofNat (Int.natAbs (+ 128 (mod cp 64)))))))))
 (fulfills parse_string.dec_1 (by (intro p c r h n1 n2) (rw h) (rw List.length_cons) (arith)))
 (fulfills parse_string.dec_2
   (by (intro p c r h n1 hc e r2 h2 ne) (rw h) (rw h2) (simp_only List.length_cons) (arith)))
@@ -239,13 +273,13 @@
     (simp_only List.length_cons)
     (arith)))
 
-(fn parse_array ((bs0 (List Int)) (acc (List Json)) (fuel (List Int))) JRes
+(fn parse_array ((bs0 (List UInt8)) (acc (List Json)) (fuel (List UInt8))) JRes
   (measure (+ (* 2 (List.length fuel)) 1))
   (match fuel
     (nil JErr)
     ((cons _ fl)
      (let ((bs (skip_ws bs0)))
-       (match (starts_with_lit (utf8 "]") bs)
+       (match (starts_with_run (ByteArray.toList (String.toUTF8 "]")) bs)
          ((some r) (JRes (JArr (rev acc)) r))
          (none
            (match (parse_value bs fuel)
@@ -253,12 +287,12 @@
              ((JRes v rest)
               (match (skip_ws rest)
                 ((cons c r2)
-                 (if (= c 44) (parse_array r2 (cons v acc) fl)
-                 (if (= c 93) (JRes (JArr (rev (cons v acc))) r2)
+                 (if (byte_is c 44) (parse_array r2 (cons v acc) fl)
+                 (if (byte_is c 93) (JRes (JArr (rev (cons v acc))) r2)
                  JErr)))
                 (nil JErr))))))))))
 
-(fn parse_object ((bs0 (List Int)) (acc (List (Prod (List Int) Json))) (fuel (List Int))) JRes
+(fn parse_object ((bs0 (List UInt8)) (acc (List (Prod String Json))) (fuel (List UInt8))) JRes
   (measure (+ (* 2 (List.length fuel)) 1))
   (match fuel
     (nil JErr)
@@ -266,21 +300,21 @@
      (let ((bs (skip_ws bs0)))
        (match bs
          ((cons c r)
-          (if (= c 125) (JRes (JObj (rev acc)) r)
-          (if (= c 34)
+          (if (byte_is c 125) (JRes (JObj (rev acc)) r)
+          (if (byte_is c 34)
             (match (parse_string r nil)
               (none JErr)
               ((some (Prod.mk key rest))
                (match (skip_ws rest)
                  ((cons c2 r2)
-                  (if (= c2 58)
+                  (if (byte_is c2 58)
                     (match (parse_value r2 fuel)
                       (JErr JErr)
                       ((JRes v rest2)
                        (match (skip_ws rest2)
                          ((cons c3 r3)
-                          (if (= c3 44) (parse_object r3 (cons (Prod.mk key v) acc) fl)
-                          (if (= c3 125) (JRes (JObj (rev (cons (Prod.mk key v) acc))) r3)
+                          (if (byte_is c3 44) (parse_object r3 (cons (Prod.mk key v) acc) fl)
+                          (if (byte_is c3 125) (JRes (JObj (rev (cons (Prod.mk key v) acc))) r3)
                           JErr)))
                          (nil JErr))))
                     JErr))
@@ -304,38 +338,38 @@
     (arith)))
 
 ;; ---- what a parse leaves ----------------------------------------------------
-;; A parsed value leaves less input than it was given (`json_parse_lt`, the last of these):
-;; what a reader descends by that parses record after record off one input (k/import.shard
-;; `process_lines`). Each proof follows its function branch by branch with the call standing in
-;; the target, so a result is measured by one number: `jres_room`, the length of what was left
-;; and one more, 0 for an error. "The room is at most the input's length" then says that the
-;; rest is shorter, and holds of an error too.
+;; A parsed value leaves less input than it was given (`json_parse_bytes_lt` and, of a run,
+;; `json_parse_lt`, the last of these): what a reader descends by that parses record after
+;; record off one input (k/import.shard `process_lines_go`). Each proof follows its function
+;; branch by branch with the call standing in the target, so a result is measured by one
+;; number: `jres_room`, the length of what was left and one more, 0 for an error. "The room is
+;; at most the input's length" then says that the rest is shorter, and holds of an error too.
 (def jres_room ((r JRes)) Nat
   (match r
     ((JRes j rest) (+ (List.length rest) 1))
     (JErr 0)))
-(theorem jres_room_res ((j Json) (rest (List Int)))
+(theorem jres_room_res ((j Json) (rest (List UInt8)))
   (= (jres_room (JRes j rest)) (+ (List.length rest) 1))
   (by rfl))
 ;; the comparison a room states, for a result known by its equation
 (theorem jres_room_at
   ((res JRes)
    (v Json)
-   (rest (List Int))
+   (rest (List UInt8))
    (n Nat)
    (h (= res (JRes v rest)))
    (g (<= (jres_room res) n)))
   (<= (+ (List.length rest) 1) n)
   (by (have g2 (<= (jres_room (JRes v rest)) n) (rw (<- h)) (exact g)) (exact g2)))
 ;; blanks skipped: no longer, and where a byte is left the tail is shorter
-(theorem skip_ws_le ((bs (List Int))) (<= (List.length (skip_ws bs)) (List.length bs))
+(theorem skip_ws_le ((bs (List UInt8))) (<= (List.length (skip_ws bs)) (List.length bs))
   (by
     (induction bs
       ((nil () (rw skip_ws.eq_1) (arith))
        (cons (c r ih) (rw skip_ws.eq_2)
-         (cases (is_ws c)
+         (cases (byte_ws c)
            ((false () (reduce) (arith)) (true () (reduce) (rw List.length_cons) (arith)))))))))
-(theorem skip_ws_cons ((bs (List Int)) (c Int) (r (List Int)) (h (= (skip_ws bs) (cons c r))))
+(theorem skip_ws_cons ((bs (List UInt8)) (c UInt8) (r (List UInt8)) (h (= (skip_ws bs) (cons c r))))
   (<= (+ (List.length r) 1) (List.length bs))
   (by
     (have g (<= (List.length (cons c r)) (List.length bs)) (rw (<- h)) (exact (skip_ws_le bs)))
@@ -343,72 +377,84 @@
     (arith)))
 ;; a number leaves no more than it was given — it may read nothing —, and less where its first
 ;; byte is one a value takes for a number's (`num_start`: such a byte is one the number reads)
-(theorem parse_number_room ((bs (List Int)))
-  (forall ((acc (List Int))) (<= (jres_room (parse_number bs acc)) (+ (List.length bs) 1)))
+(theorem number_of_room ((acc (List UInt8)) (rest (List UInt8)))
+  (<= (jres_room (number_of acc rest)) (+ (List.length rest) 1))
+  (by
+    (unfold number_of)
+    (cases (text_of_rev acc)
+      ((none () (reduce) (arith)) (some (s) (reduce) (rw jres_room_res) (arith))))))
+(theorem parse_number_room ((bs (List UInt8)))
+  (forall ((acc (List UInt8))) (<= (jres_room (parse_number bs acc)) (+ (List.length bs) 1)))
   (by
     (induction bs
-      ((nil () (intro acc) (rw parse_number.eq_1) (rw jres_room_res) (arith))
+      ((nil () (intro acc) (rw parse_number.eq_1) (exact (number_of_room acc nil)))
        (cons (c r ih) (intro acc) (rw parse_number.eq_2)
          (cases
-           (bool_or (is_digit c)
-             (bool_or (= c 45) (bool_or (= c 46) (bool_or (= c 101) (bool_or (= c 69) (= c 43))))))
-           ((false () (reduce) (rw jres_room_res) (arith))
+           (bool_or (byte_digit c)
+             (bool_or (byte_is c 45)
+               (bool_or (byte_is c 46)
+                 (bool_or (byte_is c 101) (bool_or (byte_is c 69) (byte_is c 43))))))
+           ((false () (reduce) (exact (number_of_room acc (cons c r))))
             (true () (reduce) (rw List.length_cons) (arith (ih (cons c acc)))))))))))
-(theorem num_start ((c Int))
-  (-> (= (bool_or (is_digit c) (= c 45)) true)
+(theorem num_start ((c UInt8))
+  (-> (= (bool_or (byte_digit c) (byte_is c 45)) true)
     (=
-      (bool_or (is_digit c)
-        (bool_or (= c 45) (bool_or (= c 46) (bool_or (= c 101) (bool_or (= c 69) (= c 43))))))
+      (bool_or (byte_digit c)
+        (bool_or (byte_is c 45)
+          (bool_or (byte_is c 46) (bool_or (byte_is c 101) (bool_or (byte_is c 69) (byte_is c 43))))))
       true))
   (by
-    (cases (is_digit c)
+    (cases (byte_digit c)
       ((false ()
-         (cases (Int.decEq c 45)
-           ((isFalse (hn) (intro h) (exact (absurd h (ne_true_of_eq_false (Eq.refl false)))))
-            (isTrue (hc) (intro h) rfl))))
+         (cases (byte_is c 45)
+           ((false () (intro h) (exact (absurd h (ne_true_of_eq_false (Eq.refl false)))))
+            (true () (intro h) rfl))))
        (true () (intro h) rfl)))))
 ;; a string leaves less than it was given: its closing quote at least. `pstr_room` is
 ;; `jres_room` for its result
-(def pstr_room ((o (Option (Prod (List Int) (List Int))))) Nat
+(def pstr_room ((o (Option (Prod String (List UInt8))))) Nat
   (match o
     (none 0)
     ((some (Prod.mk s rest)) (+ (List.length rest) 1))))
-(theorem pstr_room_some ((s (List Int)) (rest (List Int)))
+(theorem pstr_room_some ((s String) (rest (List UInt8)))
   (= (pstr_room (some (Prod.mk s rest))) (+ (List.length rest) 1))
   (by rfl))
 (theorem pstr_room_at
-  ((o (Option (Prod (List Int) (List Int))))
-   (s (List Int))
-   (rest (List Int))
+  ((o (Option (Prod String (List UInt8))))
+   (s String)
+   (rest (List UInt8))
    (n Nat)
    (h (= o (some (Prod.mk s rest))))
    (g (<= (pstr_room o) n)))
   (<= (+ (List.length rest) 1) n)
   (by (have g2 (<= (pstr_room (some (Prod.mk s rest))) n) (rw (<- h)) (exact g)) (exact g2)))
-(theorem parse_string_room ((bs (List Int)))
-  (forall ((acc (List Int))) (<= (pstr_room (parse_string bs acc)) (List.length bs)))
+(theorem parse_string_room ((bs (List UInt8)))
+  (forall ((acc (List UInt8))) (<= (pstr_room (parse_string bs acc)) (List.length bs)))
   (by
     (wf bs (List.length bs) ih (intro acc)
       (cases bs
         ((nil () (rw parse_string.eq_1) (reduce) (arith))
          (cons (c r) (rw parse_string.eq_2)
            (have l1 (< (List.length r) (List.length (cons c r))) (rw List.length_cons) (arith))
-           (cases (Int.decEq c 34)
-             ((isTrue (hq) (reduce) (rw pstr_room_some) (rw List.length_cons) (arith))
-              (isFalse (hq) (reduce)
-                (cases (Int.decEq c 92)
-                  ((isFalse (hb) (reduce) (arith (ih r l1 (cons c acc))))
-                   (isTrue (hb) (reduce)
+           (cases (byte_is c 34)
+             ((true () (reduce)
+                (cases (text_of_rev acc)
+                  ((none () (reduce) (arith))
+                   (some (s) (reduce) (rw pstr_room_some) (rw List.length_cons) (arith)))))
+              (false () (reduce)
+                (cases (byte_is c 92)
+                  ((false () (reduce) (arith (ih r l1 (cons c acc))))
+                   (true () (reduce)
                      (cases r
                        ((nil () (reduce) (arith))
                         (cons (e r2) (reduce)
-                          (cases (Int.decEq e 117)
-                            ((isFalse (hu) (reduce)
+                          (cases (byte_is e 117)
+                            ((false () (reduce)
                                (have l2 (< (List.length r2) (List.length (cons c (cons e r2))))
                                  (simp_only List.length_cons)
                                  (arith))
                                (arith (ih r2 l2 (cons (unescape e) acc))))
-                             (isTrue (hu) (reduce)
+                             (true () (reduce)
                                (cases (parse_hex4 r2) hp
                                  ((none () (reduce) (arith))
                                   (some (p)
@@ -431,7 +477,8 @@
                                                    (cases t
                                                      ((nil () (reduce) (arith))
                                                       (cons (b2 r4) (reduce)
-                                                        (cases (bool_and (= b1 92) (= b2 117))
+                                                        (cases
+                                                          (bool_and (byte_is b1 92) (byte_is b2 117))
                                                           ((false () (reduce) (arith))
                                                            (true () (reduce)
                                                              (cases (parse_hex4 r4) hq2
@@ -474,32 +521,32 @@
 ;; (its call is kept as written while the body around it is run: `reduce` would unfold it by its
 ;; equation) and by themselves at the fuel less a byte
 (theorem parse_value_step
-  ((x Int)
-   (fl (List Int))
+  ((x UInt8)
+   (fl (List UInt8))
    (ha
-     (forall ((bs0 (List Int)) (acc (List Json)))
+     (forall ((bs0 (List UInt8)) (acc (List Json)))
        (<= (jres_room (parse_array bs0 acc fl)) (List.length bs0))))
    (ho
-     (forall ((bs0 (List Int)) (acc (List (Prod (List Int) Json))))
+     (forall ((bs0 (List UInt8)) (acc (List (Prod String Json))))
        (<= (jres_room (parse_object bs0 acc fl)) (List.length bs0)))))
-  (forall ((bs0 (List Int))) (<= (jres_room (parse_value bs0 (cons x fl))) (List.length bs0)))
+  (forall ((bs0 (List UInt8))) (<= (jres_room (parse_value bs0 (cons x fl))) (List.length bs0)))
   (by
     (intro bs0)
     (rw parse_value.eq_2)
-    (simp_only utf8_lit)
+    (simp_only run_lit)
     (cases (skip_ws bs0) hs
       ((nil () (reduce) (arith))
-       (cons (c r) (reduce (keep starts_with_lit))
+       (cons (c r) (reduce (keep starts_with_run))
          (have g0 (<= (+ (List.length r) 1) (List.length bs0)) (exact (skip_ws_cons bs0 c r hs)))
          (have e0 (= (List.length (cons c r)) (+ (List.length r) 1)) (rw List.length_cons) rfl)
-         (cases (Int.decEq c 123)
-           ((isTrue (h1) (reduce) (arith (ho r nil)))
-            (isFalse (h1) (reduce (keep starts_with_lit))
-              (cases (Int.decEq c 91)
-                ((isTrue (h2) (reduce) (arith (ha r nil)))
-                 (isFalse (h2) (reduce (keep starts_with_lit))
-                   (cases (Int.decEq c 34)
-                     ((isTrue (h3) (reduce)
+         (cases (byte_is c 123)
+           ((true () (reduce) (arith (ho r nil)))
+            (false () (reduce (keep starts_with_run))
+              (cases (byte_is c 91)
+                ((true () (reduce) (arith (ha r nil)))
+                 (false () (reduce (keep starts_with_run))
+                   (cases (byte_is c 34)
+                     ((true () (reduce)
                         (cases (parse_string r nil) hp
                           ((none () (reduce) (arith))
                            (some (p)
@@ -508,54 +555,84 @@
                                   (arith
                                     (pstr_room_at (parse_string r nil) s rest (List.length r) hp
                                       (parse_string_room r nil))))))))))
-                      (isFalse (h3) (reduce (keep starts_with_lit))
-                        (cases (bool_or (is_digit c) (= c 45)) hd
+                      (false () (reduce (keep starts_with_run))
+                        (cases (bool_or (byte_digit c) (byte_is c 45)) hd
                           ((true () (reduce)
                              (cases
-                               (bool_or (is_digit c)
-                                 (bool_or (= c 45)
-                                   (bool_or (= c 46) (bool_or (= c 101) (bool_or (= c 69) (= c 43))))))
+                               (bool_or (byte_digit c)
+                                 (bool_or (byte_is c 45)
+                                   (bool_or (byte_is c 46)
+                                     (bool_or (byte_is c 101)
+                                       (bool_or (byte_is c 69) (byte_is c 43))))))
                                hb
                                ((false () (exact (absurd (num_start c hd) (ne_true_of_eq_false hb))))
                                 (true () (reduce) (arith (parse_number_room r (cons c nil)))))))
-                           (false () (reduce (keep starts_with_lit))
-                             (cases (starts_with_lit (list 116 114 117 101) (cons c r)) hl
+                           (false () (reduce (keep starts_with_run))
+                             (cases
+                               (starts_with_run
+                                 (list (UInt8.ofNat 116) (UInt8.ofNat 114) (UInt8.ofNat 117)
+                                   (UInt8.ofNat 101))
+                                 (cons c r))
+                               hl
                                ((some (rest) (reduce) (rw jres_room_res)
                                   (arith
-                                    (starts_with_lit_lt 116 (list 114 117 101) (cons c r) rest hl)))
-                                (none () (reduce (keep starts_with_lit))
-                                  (cases (starts_with_lit (list 102 97 108 115 101) (cons c r)) hl2
+                                    (starts_with_run_lt (UInt8.ofNat 116)
+                                      (list (UInt8.ofNat 114) (UInt8.ofNat 117) (UInt8.ofNat 101))
+                                      (cons c r)
+                                      rest
+                                      hl)))
+                                (none () (reduce (keep starts_with_run))
+                                  (cases
+                                    (starts_with_run
+                                      (list (UInt8.ofNat 102) (UInt8.ofNat 97) (UInt8.ofNat 108)
+                                        (UInt8.ofNat 115)
+                                        (UInt8.ofNat 101))
+                                      (cons c r))
+                                    hl2
                                     ((some (rest) (reduce) (rw jres_room_res)
                                        (arith
-                                         (starts_with_lit_lt 102 (list 97 108 115 101) (cons c r)
+                                         (starts_with_run_lt (UInt8.ofNat 102)
+                                           (list (UInt8.ofNat 97) (UInt8.ofNat 108)
+                                             (UInt8.ofNat 115)
+                                             (UInt8.ofNat 101))
+                                           (cons c r)
                                            rest
                                            hl2)))
-                                     (none () (reduce (keep starts_with_lit))
-                                       (cases (starts_with_lit (list 110 117 108 108) (cons c r))
+                                     (none () (reduce (keep starts_with_run))
+                                       (cases
+                                         (starts_with_run
+                                           (list (UInt8.ofNat 110) (UInt8.ofNat 117)
+                                             (UInt8.ofNat 108)
+                                             (UInt8.ofNat 108))
+                                           (cons c r))
                                          hl3
                                          ((some (rest) (reduce) (rw jres_room_res)
                                             (arith
-                                              (starts_with_lit_lt 110 (list 117 108 108) (cons c r)
+                                              (starts_with_run_lt (UInt8.ofNat 110)
+                                                (list (UInt8.ofNat 117) (UInt8.ofNat 108)
+                                                  (UInt8.ofNat 108))
+                                                (cons c r)
                                                 rest
                                                 hl3)))
                                           (none () (reduce) (arith)))))))))))))))))))))))))))
 (theorem parse_array_step
-  ((x Int)
-   (fl (List Int))
-   (hv (forall ((bs0 (List Int))) (<= (jres_room (parse_value bs0 (cons x fl))) (List.length bs0))))
+  ((x UInt8)
+   (fl (List UInt8))
+   (hv
+     (forall ((bs0 (List UInt8))) (<= (jres_room (parse_value bs0 (cons x fl))) (List.length bs0))))
    (ha
-     (forall ((bs0 (List Int)) (acc (List Json)))
+     (forall ((bs0 (List UInt8)) (acc (List Json)))
        (<= (jres_room (parse_array bs0 acc fl)) (List.length bs0)))))
-  (forall ((bs0 (List Int)) (acc (List Json)))
+  (forall ((bs0 (List UInt8)) (acc (List Json)))
     (<= (jres_room (parse_array bs0 acc (cons x fl))) (List.length bs0)))
   (by
     (intro bs0 acc)
     (rw parse_array.eq_2)
-    (simp_only utf8_lit)
+    (simp_only run_lit)
     (reduce (keep parse_value))
-    (cases (starts_with_lit (list 93) (skip_ws bs0)) hl
+    (cases (starts_with_run (list (UInt8.ofNat 93)) (skip_ws bs0)) hl
       ((some (r) (reduce) (rw jres_room_res)
-         (arith (starts_with_lit_lt 93 nil (skip_ws bs0) r hl) (skip_ws_le bs0)))
+         (arith (starts_with_run_lt (UInt8.ofNat 93) nil (skip_ws bs0) r hl) (skip_ws_le bs0)))
        (none () (reduce (keep parse_value))
          (cases (parse_value (skip_ws bs0) (cons x fl)) hpv
            ((JErr () (reduce) (arith))
@@ -571,20 +648,21 @@
                  (cons (c2 r2) (reduce)
                    (have g2 (<= (+ (List.length r2) 1) (List.length rest))
                      (exact (skip_ws_cons rest c2 r2 hs2)))
-                   (cases (Int.decEq c2 44)
-                     ((isTrue (h1) (reduce) (arith (ha r2 (cons v acc)) (skip_ws_le bs0)))
-                      (isFalse (h1) (reduce)
-                        (cases (Int.decEq c2 93)
-                          ((isTrue (h2) (reduce) (rw jres_room_res) (arith (skip_ws_le bs0)))
-                           (isFalse (h2) (reduce) (arith))))))))))))))))))
+                   (cases (byte_is c2 44)
+                     ((true () (reduce) (arith (ha r2 (cons v acc)) (skip_ws_le bs0)))
+                      (false () (reduce)
+                        (cases (byte_is c2 93)
+                          ((true () (reduce) (rw jres_room_res) (arith (skip_ws_le bs0)))
+                           (false () (reduce) (arith))))))))))))))))))
 (theorem parse_object_step
-  ((x Int)
-   (fl (List Int))
-   (hv (forall ((bs0 (List Int))) (<= (jres_room (parse_value bs0 (cons x fl))) (List.length bs0))))
+  ((x UInt8)
+   (fl (List UInt8))
+   (hv
+     (forall ((bs0 (List UInt8))) (<= (jres_room (parse_value bs0 (cons x fl))) (List.length bs0))))
    (ho
-     (forall ((bs0 (List Int)) (acc (List (Prod (List Int) Json))))
+     (forall ((bs0 (List UInt8)) (acc (List (Prod String Json))))
        (<= (jres_room (parse_object bs0 acc fl)) (List.length bs0)))))
-  (forall ((bs0 (List Int)) (acc (List (Prod (List Int) Json))))
+  (forall ((bs0 (List UInt8)) (acc (List (Prod String Json))))
     (<= (jres_room (parse_object bs0 acc (cons x fl))) (List.length bs0)))
   (by
     (intro bs0 acc)
@@ -593,12 +671,12 @@
       ((nil () (reduce) (arith))
        (cons (c r) (reduce)
          (have g0 (<= (+ (List.length r) 1) (List.length bs0)) (exact (skip_ws_cons bs0 c r hs)))
-         (cases (Int.decEq c 125)
-           ((isTrue (h1) (reduce) (rw jres_room_res) (arith))
-            (isFalse (h1) (reduce)
-              (cases (Int.decEq c 34)
-                ((isFalse (h2) (reduce) (arith))
-                 (isTrue (h2) (reduce)
+         (cases (byte_is c 125)
+           ((true () (reduce) (rw jres_room_res) (arith))
+            (false () (reduce)
+              (cases (byte_is c 34)
+                ((false () (reduce) (arith))
+                 (true () (reduce)
                    (cases (parse_string r nil) hp
                      ((none () (reduce) (arith))
                       (some (p)
@@ -613,9 +691,9 @@
                                 (cons (c2 r2) (reduce (keep parse_value))
                                   (have g2 (<= (+ (List.length r2) 1) (List.length rest))
                                     (exact (skip_ws_cons rest c2 r2 hs2)))
-                                  (cases (Int.decEq c2 58)
-                                    ((isFalse (h3) (reduce) (arith))
-                                     (isTrue (h3) (reduce (keep parse_value))
+                                  (cases (byte_is c2 58)
+                                    ((false () (reduce) (arith))
+                                     (true () (reduce (keep parse_value))
                                        (cases (parse_value r2 (cons x fl)) hpv
                                          ((JErr () (reduce) (arith))
                                           (JRes (v rest2) (reduce)
@@ -631,22 +709,22 @@
                                                  (have g4
                                                    (<= (+ (List.length r3) 1) (List.length rest2))
                                                    (exact (skip_ws_cons rest2 c3 r3 hs3)))
-                                                 (cases (Int.decEq c3 44)
-                                                   ((isTrue (h4) (reduce)
+                                                 (cases (byte_is c3 44)
+                                                   ((true () (reduce)
                                                       (arith (ho r3 (cons (Prod.mk key v) acc))))
-                                                    (isFalse (h4) (reduce)
-                                                      (cases (Int.decEq c3 125)
-                                                        ((isTrue (h5) (reduce) (rw jres_room_res)
+                                                    (false () (reduce)
+                                                      (cases (byte_is c3 125)
+                                                        ((true () (reduce) (rw jres_room_res)
                                                            (arith))
-                                                         (isFalse (h5) (reduce) (arith))))))))))))))))))))))))))))))))))))
+                                                         (false () (reduce) (arith))))))))))))))))))))))))))))))))))))
 ;; a value, an array and an object each leave less than they were given, whatever the fuel: by
 ;; induction on the fuel, the three together
-(theorem parse_room ((fuel (List Int)))
-  (And (forall ((bs0 (List Int))) (<= (jres_room (parse_value bs0 fuel)) (List.length bs0)))
+(theorem parse_room ((fuel (List UInt8)))
+  (And (forall ((bs0 (List UInt8))) (<= (jres_room (parse_value bs0 fuel)) (List.length bs0)))
     (And
-      (forall ((bs0 (List Int)) (acc (List Json)))
+      (forall ((bs0 (List UInt8)) (acc (List Json)))
         (<= (jres_room (parse_array bs0 acc fuel)) (List.length bs0)))
-      (forall ((bs0 (List Int)) (acc (List (Prod (List Int) Json))))
+      (forall ((bs0 (List UInt8)) (acc (List (Prod String Json))))
         (<= (jres_room (parse_object bs0 acc fuel)) (List.length bs0)))))
   (by
     (induction fuel
@@ -656,75 +734,81 @@
               ((intro bs0 acc) (rw parse_object.eq_1) (reduce) (arith))))))
        (cons (x fl ih)
          (have hv
-           (forall ((bs0 (List Int)))
+           (forall ((bs0 (List UInt8)))
              (<= (jres_room (parse_value bs0 (cons x fl))) (List.length bs0)))
            (exact (parse_value_step x fl (And.left (And.right ih)) (And.right (And.right ih)))))
          (apply And.intro (exact hv)
            (apply And.intro (exact (parse_array_step x fl hv (And.left (And.right ih))))
              (exact (parse_object_step x fl hv (And.right (And.right ih)))))))))))
-(theorem parse_value_room ((fuel (List Int)) (bs0 (List Int)))
+(theorem parse_value_room ((fuel (List UInt8)) (bs0 (List UInt8)))
   (<= (jres_room (parse_value bs0 fuel)) (List.length bs0))
   (by
-    (have g (forall ((bs (List Int))) (<= (jres_room (parse_value bs fuel)) (List.length bs)))
+    (have g (forall ((bs (List UInt8))) (<= (jres_room (parse_value bs fuel)) (List.length bs)))
       (exact (And.left (parse_room fuel))))
     (exact (g bs0))))
 ;; a parsed value leaves less input than it was given: what a reader that parses record after
 ;; record off one input descends by
-(theorem json_parse_lt
-  ((bs (List Int)) (j Json) (rest (List Int)) (h (= (json_parse bs) (JRes j rest))))
+(theorem json_parse_bytes_lt
+  ((bs (List UInt8)) (j Json) (rest (List UInt8)) (h (= (json_parse_bytes bs) (JRes j rest))))
   (< (List.length rest) (List.length bs))
   (by
     (have h2 (= (parse_value bs bs) (JRes j rest)) (exact h))
     (arith (jres_room_at (parse_value bs bs) j rest (List.length bs) h2 (parse_value_room bs bs)))))
+(theorem json_parse_lt
+  ((b ByteArray) (j Json) (rest (List UInt8)) (h (= (json_parse b) (JRes j rest))))
+  (< (List.length rest) (List.length (ByteArray.toList b)))
+  (by (exact (json_parse_bytes_lt (ByteArray.toList b) j rest h))))
 
 ;; ---- the fuel ---------------------------------------------------------------
 ;; The parse of an input is its parse at every fuel as long as the input or longer
-;; (`json_parse_fuel`, the last of these): the fuel `json_parse` hands down is never what an
-;; answer turns on. Two fuels are compared with both calls in the target, unfolded side by
-;; side: where the two bodies agree `rfl` closes the branch, and where they call on at the fuel
-;; less a byte, what they call on is short enough for both by the facts above.
+;; (`json_parse_bytes_fuel` and, of a run, `json_parse_fuel`, the last of these): the fuel
+;; `json_parse_bytes` hands down is never what an answer turns on. Two fuels are compared with
+;; both calls in the target, unfolded side by side: where the two bodies agree `rfl` closes the
+;; branch, and where they call on at the fuel less a byte, what they call on is short enough
+;; for both by the facts above.
 ;; an input no longer than the empty fuel is empty, and of the empty input every fuel makes an
 ;; error
-(theorem nil_of_len ((bs (List Int)) (h (<= (List.length bs) (List.length (@nil Int))))) (= bs nil)
+(theorem nil_of_len ((bs (List UInt8)) (h (<= (List.length bs) (List.length (@nil UInt8)))))
+  (= bs nil)
   (by
     (cases bs
       ((nil () rfl)
        (cons (c r)
          (have e1 (= (List.length (cons c r)) (+ (List.length r) 1)) (rw List.length_cons) rfl)
-         (have e2 (= (List.length (@nil Int)) 0) (rw List.length_nil) rfl)
+         (have e2 (= (List.length (@nil UInt8)) 0) (rw List.length_nil) rfl)
          (have ff False (arith))
          (exact (False.elim ff)))))))
-(theorem parse_value_nil ((g (List Int))) (= (parse_value nil g) JErr)
+(theorem parse_value_nil ((g (List UInt8))) (= (parse_value nil g) JErr)
   (by
     (cases g
       ((nil () (rw parse_value.eq_1) rfl)
-       (cons (y gl) (rw parse_value.eq_2) (simp_only utf8_lit) (reduce) rfl)))))
-(theorem parse_array_nil ((acc (List Json)) (g (List Int))) (= (parse_array nil acc g) JErr)
+       (cons (y gl) (rw parse_value.eq_2) (simp_only run_lit) (reduce) rfl)))))
+(theorem parse_array_nil ((acc (List Json)) (g (List UInt8))) (= (parse_array nil acc g) JErr)
   (by
     (cases g
       ((nil () (rw parse_array.eq_1) rfl)
-       (cons (y gl) (rw parse_array.eq_2) (simp_only utf8_lit) (reduce) rfl)))))
-(theorem parse_object_nil ((acc (List (Prod (List Int) Json))) (g (List Int)))
+       (cons (y gl) (rw parse_array.eq_2) (simp_only run_lit) (reduce) rfl)))))
+(theorem parse_object_nil ((acc (List (Prod String Json))) (g (List UInt8)))
   (= (parse_object nil acc g) JErr)
   (by
     (cases g ((nil () (rw parse_object.eq_1) rfl) (cons (y gl) (rw parse_object.eq_2) (reduce) rfl)))))
 ;; the three functions, one step of both fuels each, as the steps above
 (theorem fuel_step_value
-  ((x Int)
-   (fl (List Int))
-   (y Int)
-   (gl (List Int))
+  ((x UInt8)
+   (fl (List UInt8))
+   (y UInt8)
+   (gl (List UInt8))
    (ha
-     (forall ((bs0 (List Int)) (acc (List Json)))
+     (forall ((bs0 (List UInt8)) (acc (List Json)))
        (-> (<= (List.length bs0) (List.length fl))
          (-> (<= (List.length bs0) (List.length gl))
            (= (parse_array bs0 acc fl) (parse_array bs0 acc gl))))))
    (ho
-     (forall ((bs0 (List Int)) (acc (List (Prod (List Int) Json))))
+     (forall ((bs0 (List UInt8)) (acc (List (Prod String Json))))
        (-> (<= (List.length bs0) (List.length fl))
          (-> (<= (List.length bs0) (List.length gl))
            (= (parse_object bs0 acc fl) (parse_object bs0 acc gl)))))))
-  (forall ((bs0 (List Int)))
+  (forall ((bs0 (List UInt8)))
     (-> (<= (List.length bs0) (List.length (cons x fl)))
       (-> (<= (List.length bs0) (List.length (cons y gl)))
         (= (parse_value bs0 (cons x fl)) (parse_value bs0 (cons y gl))))))
@@ -732,7 +816,7 @@
     (intro bs0 h1 h2)
     (rw parse_value.eq_2)
     (rw parse_value.eq_2)
-    (simp_only utf8_lit)
+    (simp_only run_lit)
     (have e1 (= (List.length (cons x fl)) (+ (List.length fl) 1)) (rw List.length_cons) rfl)
     (have e2 (= (List.length (cons y gl)) (+ (List.length gl) 1)) (rw List.length_cons) rfl)
     (cases (skip_ws bs0) hs
@@ -741,27 +825,27 @@
          (have g0 (<= (+ (List.length r) 1) (List.length bs0)) (exact (skip_ws_cons bs0 c r hs)))
          (have l1 (<= (List.length r) (List.length fl)) (arith))
          (have l2 (<= (List.length r) (List.length gl)) (arith))
-         (cases (Int.decEq c 123)
-           ((isTrue (k1) (reduce) (exact (ho r nil l1 l2)))
-            (isFalse (k1) (reduce)
-              (cases (Int.decEq c 91)
-                ((isTrue (k2) (reduce) (exact (ha r nil l1 l2))) (isFalse (k2) (reduce) rfl)))))))))))
+         (cases (byte_is c 123)
+           ((true () (reduce) (exact (ho r nil l1 l2)))
+            (false () (reduce)
+              (cases (byte_is c 91)
+                ((true () (reduce) (exact (ha r nil l1 l2))) (false () (reduce) rfl)))))))))))
 (theorem fuel_step_array
-  ((x Int)
-   (fl (List Int))
-   (y Int)
-   (gl (List Int))
+  ((x UInt8)
+   (fl (List UInt8))
+   (y UInt8)
+   (gl (List UInt8))
    (hv
-     (forall ((bs0 (List Int)))
+     (forall ((bs0 (List UInt8)))
        (-> (<= (List.length bs0) (List.length (cons x fl)))
          (-> (<= (List.length bs0) (List.length (cons y gl)))
            (= (parse_value bs0 (cons x fl)) (parse_value bs0 (cons y gl)))))))
    (ha
-     (forall ((bs0 (List Int)) (acc (List Json)))
+     (forall ((bs0 (List UInt8)) (acc (List Json)))
        (-> (<= (List.length bs0) (List.length fl))
          (-> (<= (List.length bs0) (List.length gl))
            (= (parse_array bs0 acc fl) (parse_array bs0 acc gl)))))))
-  (forall ((bs0 (List Int)) (acc (List Json)))
+  (forall ((bs0 (List UInt8)) (acc (List Json)))
     (-> (<= (List.length bs0) (List.length (cons x fl)))
       (-> (<= (List.length bs0) (List.length (cons y gl)))
         (= (parse_array bs0 acc (cons x fl)) (parse_array bs0 acc (cons y gl))))))
@@ -769,14 +853,14 @@
     (intro bs0 acc h1 h2)
     (rw parse_array.eq_2)
     (rw parse_array.eq_2)
-    (simp_only utf8_lit)
+    (simp_only run_lit)
     (have ef (= (List.length (cons x fl)) (+ (List.length fl) 1)) (rw List.length_cons) rfl)
     (have eg (= (List.length (cons y gl)) (+ (List.length gl) 1)) (rw List.length_cons) rfl)
     (have s0 (<= (List.length (skip_ws bs0)) (List.length bs0)) (exact (skip_ws_le bs0)))
     (have l1 (<= (List.length (skip_ws bs0)) (List.length (cons x fl))) (arith))
     (have l2 (<= (List.length (skip_ws bs0)) (List.length (cons y gl))) (arith))
     (reduce (keep parse_value))
-    (cases (starts_with_lit (list 93) (skip_ws bs0)) hl
+    (cases (starts_with_run (list (UInt8.ofNat 93)) (skip_ws bs0)) hl
       ((some (r) (reduce) rfl)
        (none () (reduce (keep parse_value)) (rw (hv (skip_ws bs0) l1 l2))
          (cases (parse_value (skip_ws bs0) (cons y gl)) hpv
@@ -795,25 +879,24 @@
                      (exact (skip_ws_cons rest c2 r2 hs2)))
                    (have m1 (<= (List.length r2) (List.length fl)) (arith))
                    (have m2 (<= (List.length r2) (List.length gl)) (arith))
-                   (cases (Int.decEq c2 44)
-                     ((isTrue (k1) (reduce) (exact (ha r2 (cons v acc) m1 m2)))
-                      (isFalse (k1) (reduce) rfl))))))))))))))
+                   (cases (byte_is c2 44)
+                     ((true () (reduce) (exact (ha r2 (cons v acc) m1 m2))) (false () (reduce) rfl))))))))))))))
 (theorem fuel_step_object
-  ((x Int)
-   (fl (List Int))
-   (y Int)
-   (gl (List Int))
+  ((x UInt8)
+   (fl (List UInt8))
+   (y UInt8)
+   (gl (List UInt8))
    (hv
-     (forall ((bs0 (List Int)))
+     (forall ((bs0 (List UInt8)))
        (-> (<= (List.length bs0) (List.length (cons x fl)))
          (-> (<= (List.length bs0) (List.length (cons y gl)))
            (= (parse_value bs0 (cons x fl)) (parse_value bs0 (cons y gl)))))))
    (ho
-     (forall ((bs0 (List Int)) (acc (List (Prod (List Int) Json))))
+     (forall ((bs0 (List UInt8)) (acc (List (Prod String Json))))
        (-> (<= (List.length bs0) (List.length fl))
          (-> (<= (List.length bs0) (List.length gl))
            (= (parse_object bs0 acc fl) (parse_object bs0 acc gl)))))))
-  (forall ((bs0 (List Int)) (acc (List (Prod (List Int) Json))))
+  (forall ((bs0 (List UInt8)) (acc (List (Prod String Json))))
     (-> (<= (List.length bs0) (List.length (cons x fl)))
       (-> (<= (List.length bs0) (List.length (cons y gl)))
         (= (parse_object bs0 acc (cons x fl)) (parse_object bs0 acc (cons y gl))))))
@@ -827,12 +910,12 @@
       ((nil () (reduce) rfl)
        (cons (c r) (reduce)
          (have g0 (<= (+ (List.length r) 1) (List.length bs0)) (exact (skip_ws_cons bs0 c r hs)))
-         (cases (Int.decEq c 125)
-           ((isTrue (k1) (reduce) rfl)
-            (isFalse (k1) (reduce)
-              (cases (Int.decEq c 34)
-                ((isFalse (k2) (reduce) rfl)
-                 (isTrue (k2) (reduce)
+         (cases (byte_is c 125)
+           ((true () (reduce) rfl)
+            (false () (reduce)
+              (cases (byte_is c 34)
+                ((false () (reduce) rfl)
+                 (true () (reduce)
                    (cases (parse_string r nil) hp
                      ((none () (reduce) rfl)
                       (some (p)
@@ -847,9 +930,9 @@
                                 (cons (c2 r2) (reduce (keep parse_value))
                                   (have g2 (<= (+ (List.length r2) 1) (List.length rest))
                                     (exact (skip_ws_cons rest c2 r2 hs2)))
-                                  (cases (Int.decEq c2 58)
-                                    ((isFalse (k3) (reduce) rfl)
-                                     (isTrue (k3) (reduce (keep parse_value))
+                                  (cases (byte_is c2 58)
+                                    ((false () (reduce) rfl)
+                                     (true () (reduce (keep parse_value))
                                        (have l1 (<= (List.length r2) (List.length (cons x fl)))
                                          (arith))
                                        (have l2 (<= (List.length r2) (List.length (cons y gl)))
@@ -874,24 +957,24 @@
                                                    (arith))
                                                  (have m2 (<= (List.length r3) (List.length gl))
                                                    (arith))
-                                                 (cases (Int.decEq c3 44)
-                                                   ((isTrue (k4) (reduce)
+                                                 (cases (byte_is c3 44)
+                                                   ((true () (reduce)
                                                       (exact
                                                         (ho r3 (cons (Prod.mk key v) acc) m1 m2)))
-                                                    (isFalse (k4) (reduce) rfl))))))))))))))))))))))))))))))))
+                                                    (false () (reduce) rfl))))))))))))))))))))))))))))))))
 ;; by induction on one fuel, for every other, the three together
-(theorem parse_fuel ((f (List Int)))
-  (forall ((g (List Int)))
+(theorem parse_fuel ((f (List UInt8)))
+  (forall ((g (List UInt8)))
     (And
-      (forall ((bs0 (List Int)))
+      (forall ((bs0 (List UInt8)))
         (-> (<= (List.length bs0) (List.length f))
           (-> (<= (List.length bs0) (List.length g)) (= (parse_value bs0 f) (parse_value bs0 g)))))
       (And
-        (forall ((bs0 (List Int)) (acc (List Json)))
+        (forall ((bs0 (List UInt8)) (acc (List Json)))
           (-> (<= (List.length bs0) (List.length f))
             (-> (<= (List.length bs0) (List.length g))
               (= (parse_array bs0 acc f) (parse_array bs0 acc g)))))
-        (forall ((bs0 (List Int)) (acc (List (Prod (List Int) Json))))
+        (forall ((bs0 (List UInt8)) (acc (List (Prod String Json))))
           (-> (<= (List.length bs0) (List.length f))
             (-> (<= (List.length bs0) (List.length g))
               (= (parse_object bs0 acc f) (parse_object bs0 acc g))))))))
@@ -901,18 +984,18 @@
          (apply And.intro
            ((intro bs0 h1 h2)
             (rw (nil_of_len bs0 h1))
-            (rw (parse_value_nil (@nil Int)))
+            (rw (parse_value_nil (@nil UInt8)))
             (rw (parse_value_nil g))
             rfl)
            ((apply And.intro
               ((intro bs0 acc h1 h2)
                (rw (nil_of_len bs0 h1))
-               (rw (parse_array_nil acc (@nil Int)))
+               (rw (parse_array_nil acc (@nil UInt8)))
                (rw (parse_array_nil acc g))
                rfl)
               ((intro bs0 acc h1 h2)
                (rw (nil_of_len bs0 h1))
-               (rw (parse_object_nil acc (@nil Int)))
+               (rw (parse_object_nil acc (@nil UInt8)))
                (rw (parse_object_nil acc g))
                rfl)))))
        (cons (x fl ih) (intro g)
@@ -922,22 +1005,22 @@
                 ((intro bs0 h1 h2)
                  (rw (nil_of_len bs0 h2))
                  (rw (parse_value_nil (cons x fl)))
-                 (rw (parse_value_nil (@nil Int)))
+                 (rw (parse_value_nil (@nil UInt8)))
                  rfl)
                 ((apply And.intro
                    ((intro bs0 acc h1 h2)
                     (rw (nil_of_len bs0 h2))
                     (rw (parse_array_nil acc (cons x fl)))
-                    (rw (parse_array_nil acc (@nil Int)))
+                    (rw (parse_array_nil acc (@nil UInt8)))
                     rfl)
                    ((intro bs0 acc h1 h2)
                     (rw (nil_of_len bs0 h2))
                     (rw (parse_object_nil acc (cons x fl)))
-                    (rw (parse_object_nil acc (@nil Int)))
+                    (rw (parse_object_nil acc (@nil UInt8)))
                     rfl)))))
             (cons (y gl)
               (have hv
-                (forall ((bs0 (List Int)))
+                (forall ((bs0 (List UInt8)))
                   (-> (<= (List.length bs0) (List.length (cons x fl)))
                     (-> (<= (List.length bs0) (List.length (cons y gl)))
                       (= (parse_value bs0 (cons x fl)) (parse_value bs0 (cons y gl))))))
@@ -948,62 +1031,67 @@
                 (apply And.intro
                   (exact (fuel_step_array x fl y gl hv (And.left (And.right (ih gl)))))
                   (exact (fuel_step_object x fl y gl hv (And.right (And.right (ih gl)))))))))))))))
-;; the fuel `json_parse` hands down, the input itself, against any other as long or longer
-(theorem json_parse_fuel ((bs (List Int)) (g (List Int)) (h (<= (List.length bs) (List.length g))))
-  (= (json_parse bs) (parse_value bs g))
+;; the fuel `json_parse_bytes` hands down, the input itself, against any other as long or
+;; longer; and the same of a run's parse
+(theorem json_parse_bytes_fuel
+  ((bs (List UInt8)) (g (List UInt8)) (h (<= (List.length bs) (List.length g))))
+  (= (json_parse_bytes bs) (parse_value bs g))
   (by
     (have v
-      (forall ((bs0 (List Int)))
+      (forall ((bs0 (List UInt8)))
         (-> (<= (List.length bs0) (List.length bs))
           (-> (<= (List.length bs0) (List.length g)) (= (parse_value bs0 bs) (parse_value bs0 g)))))
       (exact (And.left (parse_fuel bs g))))
     (have e (= (parse_value bs bs) (parse_value bs g))
       (exact (v bs (Nat.le_refl (List.length bs)) h)))
     (exact e)))
+(theorem json_parse_fuel
+  ((b ByteArray) (g (List UInt8)) (h (<= (List.length (ByteArray.toList b)) (List.length g))))
+  (= (json_parse b) (parse_value (ByteArray.toList b) g))
+  (by (exact (json_parse_bytes_fuel (ByteArray.toList b) g h))))
 
 ;; ---- accessors --------------------------------------------------------------
-;; The tree holds a string as the parser left it, its bytes (escapes decoded). An accessor that
-;; gives one as a text refuses bytes that are no UTF-8 (util.shard `text_of_utf8?`): `jstr`, and
-;; `jkind_of_record` for a record's kind. A key is asked for as a text and compared with each
-;; field's bytes.
+;; The tree holds a string, a key and a number's characters as texts. A key is asked for as a
+;; text and compared with each field's.
 
 (fn jget ((j Json) (key String)) (Option Json)
   (match j
-    ((JObj fields) (jget_fields fields (utf8 key)))
+    ((JObj fields) (jget_fields fields key))
     (_ none)))
-(fn jget_fields ((fs (List (Prod (List Int) Json))) (key (List Int))) (Option Json)
+(fn jget_fields ((fs (List (Prod String Json))) (key String)) (Option Json)
   (measure (struct fs))
   (match fs
     (nil none)
-    ((cons (Prod.mk k v) r) (if (int_list_eq k key) (some v) (jget_fields r key)))))
+    ((cons (Prod.mk k v) r) (if (= k key) (some v) (jget_fields r key)))))
 
 (fn jint ((j Json)) (Option Int)
   (match j
-    ((JNum cs) (parse_int cs))
+    ((JNum cs) (parse_int (ByteArray.toList (String.toUTF8 cs))))
     (_ none)))
 
-(fn parse_int ((cs (List Int))) (Option Int)
-  (match (starts_with_lit (utf8 "-") cs)
+(fn parse_int ((cs (List UInt8))) (Option Int)
+  (match (starts_with_run (ByteArray.toList (String.toUTF8 "-")) cs)
     ((some r)
      (match (parse_nat r 0)
        ((some n) (some (- 0 n)))
        (none none)))
     (none (parse_nat cs 0))))
-(fn parse_nat ((cs (List Int)) (acc Int)) (Option Int)
+(fn parse_nat ((cs (List UInt8)) (acc Int)) (Option Int)
   (measure (struct cs))
   (match cs
     (nil (some acc))
-    ((cons c r) (if (is_digit c) (parse_nat r (+ (* acc 10) (- c 48))) none))))
+    ((cons c r)
+     (if (byte_digit c) (parse_nat r (+ (* acc 10) (- (Int.ofNat (UInt8.toNat c)) 48))) none))))
 
 (fn jstr ((j Json)) (Option String)
   (match j
-    ((JStr s) (text_of_utf8? s))
-    (_ none)))
-;; a string's bytes as they stand: for a string of the export that is no text to its reader —
-;; a number literal's digits, a string literal's bytes
-(fn jstr_bytes ((j Json)) (Option (List Int))
-  (match j
     ((JStr s) (some s))
+    (_ none)))
+;; a string's bytes: for a string of the export that is no text to its reader — a number
+;; literal's digits, a string literal's bytes
+(fn jstr_bytes ((j Json)) (Option ByteArray)
+  (match j
+    ((JStr s) (some (String.toUTF8 s)))
     (_ none)))
 (fn jbool ((j Json)) (Option Bool)
   (match j
@@ -1014,45 +1102,40 @@
     ((JArr xs) (some xs))
     (_ none)))
 
-;; the record kind of an export line: the key that is not "in"/"il"/"ie", a text
+;; the record kind of an export line: the key that is not "in"/"il"/"ie"
 (fn jkind_of_record ((j Json)) (Option String)
   (match j
-    ((JObj fs)
-     (match (jkind_go fs)
-       ((some k) (text_of_utf8? k))
-       (none none)))
+    ((JObj fs) (jkind_go fs))
     (_ none)))
-(fn jkind_go ((fs (List (Prod (List Int) Json)))) (Option (List Int))
+(fn jkind_go ((fs (List (Prod String Json)))) (Option String)
   (measure (struct fs))
   (match fs
     (nil none)
     ((cons (Prod.mk k _) r)
-     (if
-       (bool_or (int_list_eq k (utf8 "in"))
-         (bool_or (int_list_eq k (utf8 "il")) (int_list_eq k (utf8 "ie"))))
+     (if (bool_or (String.beq k "in") (bool_or (String.beq k "il") (String.beq k "ie")))
        (jkind_go r)
        (some k)))))
 
 ;; split a byte list at newlines: (line, rest) — the line without its newline
-(fn take_line ((bs (List Int)) (acc (List Int))) (Prod (List Int) (List Int))
+(fn take_line ((bs (List UInt8)) (acc (List UInt8))) (Prod (List UInt8) (List UInt8))
   (measure (struct bs))
   (match bs
     (nil (Prod.mk (rev acc) nil))
-    ((cons c r) (if (= c 10) (Prod.mk (rev acc) r) (take_line r (cons c acc))))))
+    ((cons c r) (if (byte_is c 10) (Prod.mk (rev acc) r) (take_line r (cons c acc))))))
 ;; the rest `take_line` leaves is no longer than what it was given, and shorter where there
 ;; was a byte: what a walk of a block line by line descends by
-(theorem take_line_le ((bs (List Int)))
-  (forall ((acc (List Int)) (line (List Int)) (rest (List Int)))
+(theorem take_line_le ((bs (List UInt8)))
+  (forall ((acc (List UInt8)) (line (List UInt8)) (rest (List UInt8)))
     (-> (= (take_line bs acc) (Prod.mk line rest)) (<= (List.length rest) (List.length bs))))
   (by
     (induction bs
       ((nil () (intro acc line rest h)
-         (have e (= (Prod.mk (rev acc) (@nil Int)) (Prod.mk line rest)) (exact h))
-         (have er (= (@nil Int) rest) (exact (congrArg Prod.snd e)))
+         (have e (= (Prod.mk (rev acc) (@nil UInt8)) (Prod.mk line rest)) (exact h))
+         (have er (= (@nil UInt8) rest) (exact (congrArg Prod.snd e)))
          (rw (<- er))
          (arith))
        (cons (c r ih) (intro acc line rest h)
-         (cases (Int.decEq c 10)
+         (cases (Bool.decEq (byte_is c 10) true)
            ((isFalse (hn)
               (have e (= (take_line (cons c r) acc) (take_line r (cons c acc)))
                 (rw take_line.eq_2)
@@ -1074,12 +1157,12 @@
               (rw List.length_cons)
               (arith)))))))))
 (theorem take_line_lt
-  ((bs (List Int))
-   (c Int)
-   (r (List Int))
-   (acc (List Int))
-   (line (List Int))
-   (rest (List Int))
+  ((bs (List UInt8))
+   (c UInt8)
+   (r (List UInt8))
+   (acc (List UInt8))
+   (line (List UInt8))
+   (rest (List UInt8))
    (hb (= bs (cons c r)))
    (h (= (take_line bs acc) (Prod.mk line rest))))
   (< (List.length rest) (List.length bs))
@@ -1087,7 +1170,7 @@
     (have h1 (= (take_line (cons c r) acc) (Prod.mk line rest)) (rw (<- hb)) (exact h))
     (rw hb)
     (rw List.length_cons)
-    (cases (Int.decEq c 10)
+    (cases (Bool.decEq (byte_is c 10) true)
       ((isFalse (hn)
          (have e (= (take_line (cons c r) acc) (take_line r (cons c acc)))
            (rw take_line.eq_2)

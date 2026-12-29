@@ -16,6 +16,8 @@
 (import "axioms.shard")
 (import "../json.shard")
 (import "../intmap.shard")
+(import "../../std/uint")
+(import "../../std/bytearray")
 (use Init Bool Int List Nat Option PProd Prod)
 (use Init.Bool false true)
 (use Init.List cons nil)
@@ -30,6 +32,8 @@
 (use kernel.sym)
 (use kernel.util)
 (use std.string)
+(use std.uint)
+(use std.bytearray)
 (use kernel.k.AxMemo)
 (use kernel.decl.ConstantInfo)
 (use kernel.decl.ConstantVal)
@@ -98,8 +102,8 @@
   (match (jget j key)
     ((some v) (jstr v))
     (none none)))
-;; a string field's bytes as they stand: a number literal's digits, a string literal's bytes
-(fn fstr_bytes ((j Json) (key String)) (Option (List Int))
+;; a string field's bytes: a number literal's digits, a string literal's bytes
+(fn fstr_bytes ((j Json) (key String)) (Option ByteArray)
   (match (jget j key)
     ((some v) (jstr_bytes v))
     (none none)))
@@ -154,8 +158,8 @@
           (match (fint o "pre")
             ((some pre)
              (match (fstr o "str")
-               ;; a component is text: one whose bytes are no UTF-8 is no string field (`jstr`),
-               ;; and the record is malformed
+               ;; a component is a text (`jstr`): a line whose string holds bytes that are no
+               ;; UTF-8 is no JSON, and no record is read of it (json.shard)
                ((some s)
                 (some
                   (Prod.mk st
@@ -311,7 +315,7 @@
   (if (= kind "natVal")
     (match (fstr_bytes j "natVal")
       ((some s)
-       (match (parse_nat s 0)
+       (match (parse_nat (ByteArray.toList s) 0)
          ((some n) (Prod.mk st (some (mk_lit (LitNat n)))))
          (none (Prod.mk st none))))
       (none (Prod.mk st none)))
@@ -815,14 +819,18 @@
         (emit_axioms (run_with_memo r m1) rest
           (print_line (String.append "AX " (String.append (show_name n) ": ?depth")) w)))))))
 
-;; process every line of a chunk; verbose = print ACCEPT lines too
-(fn process_lines ((r Run) (bs0 (List Int)) (verbose Bool) (w World)) (Prod Run World)
+;; process every line of a chunk, a run of bytes; verbose = print ACCEPT lines too. The run is
+;; asked for the list of its bytes once, and `process_lines_go` goes on from what each record's
+;; parse leaves of it
+(fn process_lines ((r Run) (b ByteArray) (verbose Bool) (w World)) (Prod Run World)
+  (process_lines_go r (ByteArray.toList b) verbose w))
+(fn process_lines_go ((r Run) (bs0 (List UInt8)) (verbose Bool) (w World)) (Prod Run World)
   (measure (List.length bs0))
   (let ((bs (skip_ws bs0)))
     (match bs
       (nil (Prod.mk r w))
       (_
-        (match (json_parse bs)
+        (match (json_parse_bytes bs)
           (JErr (Prod.mk r (print_line "MALFORMED json (stream)" w)))
           ((JRes j rest)
            (match (process_record r j)
@@ -838,11 +846,11 @@
                 (match
                   (if (run_ax_mode r1) (emit_axioms r1 (record_constants (run_tabs r1) j v) w1)
                   (Prod.mk r1 w1))
-                  ((Prod.mk r2 w2) (process_lines r2 rest verbose w2))))))))))))
-(fulfills process_lines.dec_1
+                  ((Prod.mk r2 w2) (process_lines_go r2 rest verbose w2))))))))))))
+(fulfills process_lines_go.dec_1
   (by
     (intro p w0 hw j rest hj r1 v hr r2 w2 he)
-    (arith (json_parse_lt (skip_ws (proj PProd 0 (proj PProd 1 p))) j rest hj)
+    (arith (json_parse_bytes_lt (skip_ws (proj PProd 0 (proj PProd 1 p))) j rest hj)
       (skip_ws_le (proj PProd 0 (proj PProd 1 p))))))
 
 (fn show_counts ((r Run)) String

@@ -145,7 +145,12 @@ The detail, file by file, is in `KERNEL.md`.
   reads —, its comparison and its decision of equality, which are the run's, a byte at a
   time by its number, where two names are compared and where the import tells a record's
   kind, and its order of two texts, the run's, where a level's normal form orders two
-  parameters by their names. That these are Lean's `String.fromUTF8?`, `String.append`,
+  parameters by their names; and the run of bytes itself where K holds bytes — the
+  export's lines as the import reads them, a run asked for the list of its bytes once, a
+  byte tested by its number, a string's bytes made a run and decided to be a text where
+  the string ends; and a string literal of Lean's, whose bytes are a run: its numbers where
+  the literal is hashed and where it is expanded to its characters, and the run's decision
+  of equality where two literals are compared. That these are Lean's `String.fromUTF8?`, `String.append`,
   `Nat.repr`, `Int.repr` and equality is proven in `v3/std/tie/string.shard`, and that the
   run of bytes and the byte are Lean's `ByteArray` and `UInt8` in `v3/std/tie/bytes.shard`,
   which no program reads and CI checks — the order is the library's own, stated over a
@@ -2273,7 +2278,17 @@ admitted that the logic does not derive.
     reader recurses on the list of bytes and not on their numbers; that the externs hand a
     list of integers still, the run made of it at one edge; and the temporary functions
     over the host's own list, each to go with its last caller. §4's sentence on K is as it
-    was: K's own files call nothing new in this stage.
+    was: K's own files call nothing new in this stage. ITS SECOND STAGE: the JSON reader
+    scans a run of the library's bytes and its tree holds text — a string, a key, a
+    number's characters —, every theorem of it restated and proven; K's import reads the
+    export so; and a string literal of Lean's is a run in K's terms (`LitStr`) and in the
+    program trees (`LStr`), the full replay passing. §4's sentence on K names what K now
+    runs of the byte array's module on a checking path. The agent's, in building it and
+    reported with it: that K's VIEW changed in one signature — `process_lines` takes a
+    `ByteArray` —; that a line of the export whose string is no UTF-8 is no JSON, so K's
+    read of that chunk ends there (`MALFORMED json`), where the record alone was malformed
+    and the read went on (ruling 43's third point said "a malformed record"; the pinned
+    export has no such line); and the test cases restated for it.
 
 The text of rules 25 and 26, written from rulings 12 and 13: "LAW 25 and 26 look good to ratify."
 

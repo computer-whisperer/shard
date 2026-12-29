@@ -50,6 +50,7 @@
 
 (import "level.shard")
 (import "intmap.shard")
+(import "../std/bytearray")
 (use Init Bool Int List Nat Option Prod)
 (use Init.Bool false true)
 (use Init.List cons nil)
@@ -63,6 +64,7 @@
 (use kernel.level.Level)
 (use kernel.name.Name)
 (use std.string)
+(use std.bytearray)
 
 (type BinderInfo (BDefault) (BImplicit) (BStrictImplicit) (BInstImplicit))
 ;; Binder info never affects a judgment; it is display/elaboration data
@@ -72,7 +74,7 @@
 
 (type Literal
   (LitNat Int)  ; a Nat numeral (GMP); ≥ 0; size-bounded (below)
-  (LitStr (List Int)))  ; a string literal as its UTF-8 bytes
+  (LitStr ByteArray))  ; a string literal as its UTF-8 bytes, a run of the library's (std/bytearray)
 
 ;; the node data (expr.h `expr_data`): id, hash, loose-bvar range, has_fvar, has_lparam, has_mvar
 (type D (D Int Int Nat Bool Bool Bool))
@@ -318,7 +320,7 @@
 (fn hash_lit ((l Literal)) Int
   (match l
     ((LitNat n) (mix 61 n))
-    ((LitStr s) (mix 67 (hash_bytes s 1)))))
+    ((LitStr s) (mix 67 (hash_text (ByteArray.toNats s) 1)))))
 
 (fn levels_have_param ((ls (List Level))) Bool
   (measure (struct ls))
@@ -663,7 +665,7 @@
        (_ false)))
     ((LitStr x)
      (match b
-       ((LitStr y) (int_list_eq x y))
+       ((LitStr y) (if (= x y) true false))
        (_ false)))))
 
 ;; structural equality (expr_eq_fn.cpp `is_equal`): binder names and
@@ -1530,8 +1532,8 @@
              (String.append " := "
                (String.append (show_expr v) (String.append "; " (String.append (show_expr b) ")")))))))))
     ((Lit _ (LitNat k)) (String.ofInt k))
-    ;; a string literal's bytes as the text they spell (`shown_bytes`)
-    ((Lit _ (LitStr s)) (String.append "\"" (String.append (shown_bytes s) "\"")))
+    ;; a string literal's bytes as the text they spell (`shown_run`)
+    ((Lit _ (LitStr s)) (String.append "\"" (String.append (shown_run s) "\"")))
     ((MVar _ i) (String.append "?m" (String.ofInt i)))
     ((Proj _ s i x) (String.append (show_expr x) (String.append "." (String.ofNat i))))))
 

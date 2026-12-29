@@ -1082,6 +1082,37 @@ entries are explained under "Measured" at the end.
   the type now says. (6) The view of `v3/meta` changed in one signature: `sidecar_read`
   takes a `ByteArray`. Ported by a worker agent in a copy of the tree from a written
   brief, its every file read into the tree and gated by the main session.
+- ★ THE JSON READER READS BYTES AND HOLDS TEXT; A STRING LITERAL OF LEAN'S IS A RUN
+  (2026-12-29; `LAW.md` §6, 69, the second stage of landing C: `v3/kernel/json.shard`,
+  `v3/kernel/k/import.shard`, `v3/kernel/expr.shard`, `v3/kernel/k/tc.shard`,
+  `v3/ast/prog.shard` and what holds either literal). The reader scans `(List UInt8)` and
+  its tree holds a string, a key and a number's characters as the library's `String`: the
+  refusal of bytes that are no UTF-8 is the PARSER's, made once where a string ends
+  (`text_of_rev`), and no accessor can refuse any more (ruling 68 had left this to the byte
+  types). Every theorem of the file is restated and proven — a parse leaves less than it
+  was given, and its answer does not turn on the fuel. K's literal (`LitStr`) and the
+  program trees' (`LStr`) hold a `ByteArray`. The agent's choices, reported: (1) K'S VIEW
+  CHANGED IN ONE SIGNATURE, `process_lines` takes a `ByteArray`: the loop goes on from the
+  rest a parse leaves, a list of bytes, so the run is asked for its list once at the
+  view's function and the loop itself is `process_lines_go`. (2) `json_parse` has a twin
+  over the list, `json_parse_bytes`, for that loop; the two theorems stand for each.
+  (3) ONE BEHAVIOUR CHANGES: a line of the export whose string is no UTF-8 was a
+  malformed RECORD, said and passed over; it is now no JSON, and K's read of that chunk
+  ends there as at any other malformed line (`MALFORMED json`). Ruling 43's third point,
+  as agreed, said "a malformed record in Lean's export"; the stricter reading follows
+  from the refusal standing in the parser. The pinned export has no such line (all
+  6,490,422 lines are UTF-8 and hold no `\u` escape). (4) A literal's hash is the same
+  number as before (the same fold over the bytes' numbers), its equality the run's
+  decision, its expansion to characters the same decoding over the run's numbers. (5) A
+  literal word of the reader (`true`, `null`) is a text's list of bytes, and the lemma a
+  proof cites for it is `kernel.util.run_lit`, from the views' requirements;
+  `starts_with_run` compares two bytes by their numbers. (6) `parse_hex4` keeps its loose
+  acceptance of a `\u` escape (one digit of four that is no hex digit can pass): the
+  export holds none, and tightening it is a change of behaviour nobody asked for.
+  (7) Five test cases are restated to what the types now say — a string that is no UTF-8
+  is a parse error —, and one added (a lone surrogate escape is no string). Ported by a
+  second worker agent in a copy of the tree from a written brief; K's files read line by
+  line by the main session before they entered the tree.
 
 ## The toolchain as a library
 

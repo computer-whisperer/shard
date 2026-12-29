@@ -17,6 +17,7 @@
 ;;; success/failure; below, "the memo tables") change cost, never verdicts.
 
 (import "env.shard")
+(import "../../std/bytearray")
 (use Init Bool Eq Int List Nat Option PProd Prod absurd congrArg if_neg if_pos ne_true_of_eq_false)
 (use Init.Bool false true)
 (use Init.List cons nil)
@@ -48,6 +49,7 @@
 (use kernel.intmap.IntMap)
 (use kernel.level.Level)
 (use kernel.name.Name)
+(use std.bytearray)
 
 ;; ---- state, context, results ----------------------------------------------
 
@@ -559,23 +561,23 @@
 (fn nat_lit_to_constructor ((n Int)) Expr
   (if (= n 0) (c_nat_zero) (mk_app (mk_const (nm_nat_succ) nil) (nat_lit (- n 1)))))
 
-;; utf8_decode: bytes → scalar values (string literals are valid UTF-8)
-(fn utf8_decode ((bs (List Int))) (List Int)
+;; utf8_decode: bytes, each its number → scalar values (string literals are valid UTF-8)
+(fn utf8_decode ((bs (List Nat))) (List Int)
   (measure (* 2 (List.length bs)))
   (match bs
     (nil nil)
     ((cons b r)
-     (if (< b 128) (cons b (utf8_decode r))
-     (if (< b 224) (utf8_take 1 (band b 31) r)
-     (if (< b 240) (utf8_take 2 (band b 15) r)
-     (utf8_take 3 (band b 7) r)))))))
+     (if (< b 128) (cons (Int.ofNat b) (utf8_decode r))
+     (if (< b 224) (utf8_take 1 (band (Int.ofNat b) 31) r)
+     (if (< b 240) (utf8_take 2 (band (Int.ofNat b) 15) r)
+     (utf8_take 3 (band (Int.ofNat b) 7) r)))))))
 
-(fn utf8_take ((k Nat) (acc Int) (bs (List Int))) (List Int)
+(fn utf8_take ((k Nat) (acc Int) (bs (List Nat))) (List Int)
   (measure (+ (* 2 (List.length bs)) 1))
   (if (= k 0) (cons acc (utf8_decode bs))
   (match bs
     (nil (cons acc nil))
-    ((cons b r) (utf8_take (- k 1) (+ (* acc 64) (band b 63)) r)))))
+    ((cons b r) (utf8_take (- k 1) (+ (* acc 64) (band (Int.ofNat b) 63)) r)))))
 (fulfills utf8_decode.dec_1 (by (intro bs b r h n1 n2 n3) (rw h) (rw List.length_cons) (arith)))
 (fulfills utf8_decode.dec_2 (by (intro bs b r h n1 n2 l3) (rw h) (rw List.length_cons) (arith)))
 (fulfills utf8_decode.dec_3 (by (intro bs b r h n1 l2) (rw h) (rw List.length_cons) (arith)))
@@ -595,14 +597,14 @@
          (mk_app (mk_const (nm_char_of_nat) nil) (nat_lit c)))
        (char_list_expr r)))))
 
-(fn string_lit_to_constructor ((bs (List Int))) Expr
-  (mk_app (mk_const (nm_string_of_list) nil) (char_list_expr (utf8_decode bs))))
+(fn string_lit_to_constructor ((bs ByteArray)) Expr
+  (mk_app (mk_const (nm_string_of_list) nil) (char_list_expr (utf8_decode (ByteArray.toNats bs)))))
 
 ;; the expansion is enabled only under the pinned identities it names:
 ;; String (the literal's type), String.ofList, List, Char and Char.ofNat —
 ;; otherwise the literal is outside the profile, Unsupported, never stuck
 (fn nm_list () Name (n1 (sym "List")))
-(fn string_lit_expansion ((c Ctx) (st St) (bs (List Int))) (KRes Expr)
+(fn string_lit_expansion ((c Ctx) (st St) (bs ByteArray)) (KRes Expr)
   (let ((e (ctx_env c)))
     (if
       (bool_and (env_pinned e (nm_string))

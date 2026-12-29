@@ -40,6 +40,8 @@
 (import "../kernel/util.shard")
 (import "index.shard")
 (import "../kernel/k")
+(import "../std/uint")
+(import "../std/bytearray")
 (use Init Bool Int List Option Prod decide_eq_true)
 (use Init.Bool false true)
 (use Init.List cons nil)
@@ -60,6 +62,8 @@
 (use kernel.intmap.IntMap)
 (use kernel.verdict.Verdict)
 (use std.string)
+(use std.uint)
+(use std.bytearray)
 
 ;; ---- the pin: the export's meta line must say so ----------------------------------------
 (fn init_pin_githash () String "819816b2e0a3bf405af45ae5c7af2491d8f5bee6")
@@ -68,7 +72,7 @@
 (fn init_pin_format () String "3.1.0")
 ;; the first record must be the meta line matching the pin: None, or what differs
 (fn od_check_meta ((bs (List Int))) (Option String)
-  (match (json_parse bs)
+  (match (json_parse (run_of_ints bs))
     (JErr (some "the export's first record is not JSON"))
     ((JRes j _)
      (match (jget j "meta")
@@ -616,16 +620,15 @@
 ;; a theorem's record as the axiom of its name and type: what K is handed by statement
 (fn od_stated ((j Json)) Json
   (match (jget j "thm")
-    ((some (JObj fs)) (JObj (list (Prod.mk (utf8 "axiom") (JObj (od_statement fs))))))
+    ((some (JObj fs)) (JObj (list (Prod.mk "axiom" (JObj (od_statement fs))))))
     (_ j)))
-(fn od_statement ((fs (List (Prod (List Int) Json)))) (List (Prod (List Int) Json))
+(fn od_statement ((fs (List (Prod String Json)))) (List (Prod String Json))
   (measure (struct fs))
   (match fs
     (nil nil)
     ((cons (Prod.mk k v) r)
      (if
-       (bool_or (int_list_eq k (utf8 "name"))
-         (bool_or (int_list_eq k (utf8 "levelParams")) (int_list_eq k (utf8 "type"))))
+       (bool_or (String.beq k "name") (bool_or (String.beq k "levelParams") (String.beq k "type")))
        (cons (Prod.mk k v) (od_statement r))
        (od_statement r)))))
 (fn od_is_thm ((j Json)) Bool
@@ -734,8 +737,13 @@
            (match (od_push_ids x2 wk2 done row 2 es w2)
              ((Prod.mk (Prod.mk x3 wk3) w3) (od_push_consts x3 wk3 done cs w3))))))))))
 
-;; a block's lines with their offsets, the record line first (the block reversed)
+;; a block's lines with their offsets, the record line first (the block reversed). The block
+;; is cut as the list of a run's bytes (json.shard `take_line`), and a line is held as the
+;; integers of its bytes
 (fn od_block_lines ((bs (List Int)) (pos Int) (acc (List (Prod Int (List Int)))))
+  (List (Prod Int (List Int)))
+  (od_block_lines_go (ByteArray.toList (run_of_ints bs)) pos acc))
+(fn od_block_lines_go ((bs (List UInt8)) (pos Int) (acc (List (Prod Int (List Int)))))
   (List (Prod Int (List Int)))
   (measure (List.length bs))
   (match bs
@@ -743,8 +751,9 @@
     ((cons _ _)
      (match (take_line bs nil)
        ((Prod.mk line rest)
-        (od_block_lines rest (+ pos (+ (List.length line) 1)) (cons (Prod.mk pos line) acc)))))))
-(fulfills od_block_lines.dec_1
+        (od_block_lines_go rest (+ pos (+ (List.length line) 1))
+          (cons (Prod.mk pos (ints_of_run (ByteArray.ofList line))) acc)))))))
+(fulfills od_block_lines_go.dec_1
   (by (intro p w1 w2 hb line rest h) (apply take_line_lt (exact hb) (exact h))))
 ;; the scan of one block from its record line back: a pending line is parsed, its references
 ;; pushed, the line extracted
@@ -764,7 +773,7 @@
     ((cons (Prod.mk off line) rest)
      (if first
        (if (odw_pending wk 3 (ix_row_ord row))
-         (match (json_parse line)
+         (match (json_parse (run_of_ints line))
            (JErr
              (Prod.mk
                (Prod.mk x
@@ -805,7 +814,7 @@
              w)))
          ((some (Prod.mk kind id))
           (if (odw_pending wk kind id)
-            (match (json_parse line)
+            (match (json_parse (run_of_ints line))
               (JErr
                 (Prod.mk
                   (Prod.mk x
@@ -907,7 +916,7 @@
   (match ls
     (nil (OdFed run (rev acc) n sts))
     ((cons (OdLine off o line code) r)
-     (match (json_parse line)
+     (match (json_parse (run_of_ints line))
        (JErr (OdFedErr (String.append "a line is not JSON at byte " (String.ofInt off))))
        ((JRes j0 _)
         (let ((st (bool_and (<= 0 code) (od_is_thm j0))) (j (if st (od_stated j0) j0)))

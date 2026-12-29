@@ -63,7 +63,7 @@ joined and `sym_nat` a number's digits — ordinary functions over
 come from outside is made only through the text module's decision of well-formed UTF-8
 (`String.fromUTF8?`), which answers none where they are none — a source file's by
 `sym_of_bytes?`, where the reader refuses such a symbol (`bad_symbol`); a name of Lean's export
-by the JSON reader's accessor, where the record is malformed. Nothing else makes a symbol of bytes: the toolchain's own printers give
+by the JSON reader, to which a line whose string is no UTF-8 is no JSON. Nothing else makes a symbol of bytes: the toolchain's own printers give
 texts, and a symbol of one is `(sym t)`. `(quote x)` is refused `no_quote`
 with the spelling to write (pin `quote_refused`), and so is the mark `'x` by the reader
 (`sexpr_test.shard`).

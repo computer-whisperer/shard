@@ -340,18 +340,67 @@
     (have g3 (<= (+ (List.length r) 1) (List.length bs)) (exact g2))
     (arith)))
 
+;; the same over the library's bytes (std/uint): the rest after a prefix, or None; two bytes are
+;; one where their numbers are. `run_room` is `lit_room` for its result
+(fn starts_with_run ((lit (List UInt8)) (bs (List UInt8))) (Option (List UInt8))
+  (measure (struct lit))
+  (match lit
+    (nil (some bs))
+    ((cons c lr)
+     (match bs
+       ((cons b br) (if (= (UInt8.toNat c) (UInt8.toNat b)) (starts_with_run lr br) none))
+       (nil none)))))
+(def run_room ((o (Option (List UInt8)))) Nat
+  (match o
+    (none 0)
+    ((some r) (+ (List.length r) 1))))
+(theorem run_room_some ((r (List UInt8))) (= (run_room (some r)) (+ (List.length r) 1)) (by rfl))
+(theorem starts_with_run_room ((lit (List UInt8)))
+  (forall ((bs (List UInt8))) (<= (run_room (starts_with_run lit bs)) (+ (List.length bs) 1)))
+  (by
+    (induction lit
+      ((nil () (intro bs) (rw starts_with_run.eq_1) (rw run_room_some) (arith))
+       (cons (c lr ih) (intro bs)
+         (cases bs
+           ((nil () (unfold starts_with_run) (reduce) (arith))
+            (cons (b br) (unfold starts_with_run)
+              (cases (Nat.decEq (UInt8.toNat c) (UInt8.toNat b))
+                ((isFalse (hn) (reduce) (arith))
+                 (isTrue (hc) (reduce) (rw List.length_cons) (arith (ih br)))))))))))))
+(theorem starts_with_run_lt
+  ((a UInt8)
+   (t (List UInt8))
+   (bs (List UInt8))
+   (r (List UInt8))
+   (h (= (starts_with_run (cons a t) bs) (some r))))
+  (< (List.length r) (List.length bs))
+  (by
+    (have g (<= (run_room (starts_with_run (cons a t) bs)) (List.length bs))
+      (cases bs
+        ((nil () (unfold starts_with_run) (reduce) (arith))
+         (cons (b br) (unfold starts_with_run)
+           (cases (Nat.decEq (UInt8.toNat a) (UInt8.toNat b))
+             ((isFalse (hn) (reduce) (arith))
+              (isTrue (hc) (reduce) (rw List.length_cons) (arith (starts_with_run_room t br)))))))))
+    (have g2 (<= (run_room (some r)) (List.length bs)) (rw (<- h)) (exact g))
+    (have g3 (<= (+ (List.length r) 1) (List.length bs)) (exact g2))
+    (arith)))
+;; a literal's bytes as the list of a run, for a proof that needs them: the bytes of the
+;; numbers written, by what the two views state of a text made of numbers and of a run made of
+;; them — a proof cites this and K computes the rest; no step computes through a module (LAW 18)
+(theorem run_lit ((bs (List Nat)) (h (Utf8 bs)))
+  (= (ByteArray.toList (String.toUTF8 (String.fromUTF8Nats bs h))) (List.map UInt8.ofNat bs))
+  (by
+    (rw (<- (ByteArray.ofNats_toNats (String.toUTF8 (String.fromUTF8Nats bs h)))))
+    (rw (String.toUTF8_fromUTF8Nats bs h))
+    (rw ByteArray.toList_ofNats)
+    rfl))
+
 (fn max_int ((a Int) (b Int)) Int (if (< a b) b a))
 (fn max_nat ((a Nat) (b Nat)) Nat (if (< a b) b a))
 
-;; a hex digit's value, -1 for a non-digit (json.shard's escapes)
-(fn hex_val ((c Int)) Int
-  (if (is_digit c) (- c 48)
-  (if (bool_and (<= 97 c) (<= c 102)) (+ 10 (- c 97))
-  (if (bool_and (<= 65 c) (<= c 70)) (+ 10 (- c 65))
-  -1))))
-;; UTF-8 validity of a byte list: the elaborator's and the erasure's guard on a string
-;; literal, `ev`'s on a value handed to it as a `String` of Lean's — the text module's
-;; decision, asked through `text_of_utf8?`
+;; UTF-8 validity of a byte list: `ev`'s guard on a value handed to it as a `String` of
+;; Lean's — the text module's decision, asked through `text_of_utf8?`
 (fn utf8_valid ((bs (List Int))) Bool
   (match (text_of_utf8? bs)
     ((some _) true)
@@ -375,6 +424,12 @@
   (if (byte_in c 97 102) (+ 10 (- (UInt8.toNat c) 97))
   (if (byte_in c 65 70) (+ 10 (- (UInt8.toNat c) 65))
   0))))
+;; a hex digit's value, -1 for a byte that is none (json.shard's escapes)
+(fn hex_val ((c UInt8)) Int
+  (if (byte_digit c) (- (Int.ofNat (UInt8.toNat c)) 48)
+  (if (byte_in c 97 102) (+ 10 (- (Int.ofNat (UInt8.toNat c)) 97))
+  (if (byte_in c 65 70) (+ 10 (- (Int.ofNat (UInt8.toNat c)) 65))
+  -1))))
 ;; every byte as `\xHH`
 (fn hex_of_bytes ((bs (List UInt8))) String
   (measure (struct bs))
