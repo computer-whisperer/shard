@@ -47,12 +47,14 @@ Rules 3 and 1 (`chain.out`): a chain, then an `if` that is no chain and fits.
 (fn one ((c Nat)) Nat (if (= c 1) 10 30))
 ```
 
-Rule 8, a then-branch that does not fit around one that does (`v3/tools/shardfmt/shardfmt.shard`):
+Rule 8, a then-branch that does not fit around another that does not: the branches of each
+`if` go two columns in (`v3/tools/shardfmt/shardfmt.shard`):
 ```
            (if check
-             (if (same_bytes (Bytes.toList out) (Bytes.toList src)) (exit 0 (write out w2))
-             (exit 1 (write out w2)))
-             (exit 0 (write out w2))))
+             (if (same_bytes (ByteArray.toList out) (ByteArray.toList src))
+               (exit 0 (write_bytes out w2))
+               (exit 1 (write_bytes out w2)))
+             (exit 0 (write_bytes out w2))))
 ```
 
 Rules 5, 7 and 9 (`theorem.out`): the proposition and the proof each start a line; `by` keeps

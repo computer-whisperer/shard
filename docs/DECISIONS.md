@@ -946,8 +946,8 @@ entries are explained under "Measured" at the end.
     the library's own name: Lean's functions of the type are `get`, which takes evidence,
     and `get!`, and what Lean writes `b[i]?` goes through a class and an instance for
     every type that has `get` — the tie is to `get`, where the index is in range.
-    `ByteArray.ofNats` and `ByteArray.toNats` are the library's own, the words
-    `v3/std/bytes.shard` has for Lean's type. `ByteArray.compare` is the library's own —
+    `ByteArray.ofNats` and `ByteArray.toNats` are the library's own, the words the tie's
+    helper file has for Lean's type (`v3/std/tie/init_bytes.shard`). `ByteArray.compare` is the library's own —
     Lean's byte array has no order —, over `ByteArray.compareList`, which the view states in
     full. `extract` is stated in the form of Lean's `List.extract`, `(take (- stop start)
     (drop start l))`.
@@ -1156,6 +1156,106 @@ entries are explained under "Measured" at the end.
   engine, which runs when its source changes, about ten minutes → fifteen and a half. A
   byte is a cell over its number in every engine: the lever known is a structure of one
   field run as that field (`OPEN.md` §3).
+- ★ ONE HOST FILE ON PLAIN DATA; THE ORDINARY PROGRAMS ON THE LIBRARY'S BYTES (2026-12-29;
+  `LAW.md` §6, 69, landing D, the last of the byte types' four: `v3/std/host.shard`,
+  `v3/std/bytearray`, `v3/meta/ev.shard`, `v3/meta/derive.shard`, `v3/std/derive.shard`,
+  the two contracts, and every file that imported a host file or named Lean's two types).
+  The library's host file is THE host file: the World, seven externs declared on plain
+  data — a run of bytes a list of naturals, an offset, a count and an exit code integers —
+  and below them the same calls over the library's `String` and `ByteArray`, which is what
+  a program writes. Every toolchain source imports it and `v3/kernel/host.shard` is
+  deleted, a file out of the trust core's directory by the owner's word. The tree's
+  ordinary programs, the pins, `calc` and the formatter stand on the library's `UInt8` and
+  `ByteArray`; Lean's two types are named by the tie's files, by the pins that hold the
+  engines' rows for them, and by nothing else. Chosen over: the kernel's file kept and the
+  library's deleted; externs on integers as before, a pass through integers at each call.
+  WHAT MUST NOT MOVE DID NOT: the table of Init's facts the Rust reader goes by is the same
+  76 rows, the Init index rebuilt is the same bytes, the full replay passes, each
+  contract's record is the same line (`externs 3 trusts 9 requires 2/2`, `externs 4
+  trusts 9 requires 2/2`) and names the same nine axioms, and no program's output or exit
+  changed in a run before and after. The agent's choices, reported:
+  (1) `v3/std/bytes.shard` IS NOT DELETED OUTRIGHT. No program imports it, but the files
+  that prove the library's text Lean's cite its functions some ninety times; what they
+  cite stands beside them as `v3/std/tie/init_bytes.shard`, trimmed to that, as the
+  programs of Lean's text functions stand there (`init_string.shard`, `init_utf8.shard`).
+  The x86 model's word file realizes `BitVec.toNat` itself, the one line it imported the
+  file for.
+  (2) THE BYTE ARRAY'S TWO FUNCTIONS BETWEEN A RUN AND A LIST OF NUMBERS ARE LOOPS
+  (`ByteArray.ofNats`, `ByteArray.toNats`: an accumulator and one reverse), proven inside
+  the module to be the maps the view states them as; the view is unchanged. The library's
+  `List.map` keeps a frame of the stack for each element, and a host call's conversion
+  runs over a whole file.
+  (3) THE EVALUATOR'S DRIVER, which performs a subject program's host calls by the types
+  the subject declares: a run of bytes at an extern is `(List Nat)` or `(List Int)` —
+  BOTH, since some twenty pins and the search's tasks declare externs of their own on
+  integers and are not about bytes —, and Lean's `ByteArray` is supplied at no extern, no
+  entry's parameter and no tactic library's type (`wb_tags`, `list_ctors`). The driver's
+  own lists stay integers, the numbers the subject wrote, and each is handed to the host
+  by its remainder modulo 256 (`host_nats`), which is what the Rust engine's handler and
+  the runtime's shims make of a number that is no byte. The rows by which the checked
+  door reads a value of Lean's `UInt8`, `Array`, `ByteArray` and `String` are the
+  erasure's and stay (`erase.shard` `rep_row`; pin `row_types`).
+  (4) THE DRIVER PERFORMS THE SEVENTH EXTERN, `read_range`, which it had left stuck
+  (`RUN: stuck extern`, where the Rust engine and a binary perform it): latent while only
+  the toolchain's own file declared it, and with one host file every program has
+  `read_range_at`. Not asked for; rule 21. Held by `wire_test.sh`.
+  (5) THE CONTRACTS. The nine axioms of each keep their names and are stated over the
+  externs as declared, the observables with them: a line written, a file's bytes and a
+  chunk written are lists of naturals. `calc`'s two requirements are the same text.
+  The formatter's `run_ok` says, of exit 0: one file was read, `fmt` accepted THE RUN OF
+  THE NUMBERS THE HOST HANDED (`ByteArray.ofNats`), and the one chunk written is, number
+  for number, the numbers of `fmt`'s text (`same_nats`) — not the same bytes modulo 256,
+  which would hold of a chunk with a number from 256 up. Each proof opens the host file's
+  functions by their equations (`args_bytes`, `write_bytes`, `write_bytes_line`,
+  `read_file_at_bytes`, `runs_of`): the host file is a plain file (`OPEN.md` §3). `calc`'s
+  model of its nine axioms is restated at the same types, each still proven on no axiom.
+  (6) TWO FUNCTIONS ADDED TO THE HOST FILE for the programs: `write_bytes_line` (a run and
+  a newline) and `read_file_at_bytes` (a file named by a run of bytes, whatever the
+  bytes: the formatter's argument).
+  (7) THE FORMATTER opens the host file by a list of names (`(use std.host World args_bytes
+  …)`): the host's `print` and the printer's `print` are two things under one bare name
+  (ruling 11). Its lexer and tree stay over numbers, asked once of the run
+  (`ByteArray.toNats`); the messages are texts' bytes.
+  (8) `derive`: a generated `T.render` answers the library's run of bytes, made by
+  `std.bytearray.ByteArray.ofNats`, each cited in full (ruling 66); `v3/std/derive.shard`
+  has no row for Lean's two types, and none for rendering the library's two (nothing
+  derives a rendering over a type that holds one).
+  (9) THE COMPILE STEP AND THE MODEL, by the smallest edit (ruling 68): the 43 build
+  programs change in their import and `use` lines; the driver of a claim's build writes
+  its lines, lists of integers, through one function that converts (`cb_writeln`); the run
+  programs of the compile step's tests and of the model call the externs with their own
+  lists of naturals.
+  (10) A RUN OF A PROGRAM'S LOWERED FORM IS LINKED AS AN EMIT IS. A run links what its
+  entry reaches; `--lowered` lowers the whole program, and refused it for a signature
+  the entry did not reach (`unlinked sig`) — of any program that imports a file with a
+  function over a view's type, so of every program once the one host file had such
+  functions; the saved loader of before the landing refuses the same of a toolchain
+  program. `main_run` links by every function's reach under `--lowered`.
+  (11) Rule 10's sentence counts SEVEN externs where it said six.
+  What the entries above this one name of the two files reads so: the host file is
+  `v3/std/host.shard`, its calls on lists of naturals; a text goes to the host as
+  `(ByteArray.toNats (String.toUTF8 s))`, by `print` and `print_line`; and Lean's bytes as
+  programs are the tie's (`v3/std/tie/init_bytes.shard`). Ported by two worker agents in
+  copies of the tree from written briefs — the toolchain onto the one host file, and the
+  programs, pins and contracts —, their files read into the tree, built and gated by the
+  main session; an independent agent probed the host calls on the three engines before
+  the gates and found no defect in what the landing wrote (what it found beside it:
+  Programs and the back end, "The checks behind a `bin` judge the whole program or refuse
+  it"; `OPEN.md` §1).
+  WHAT IT COST, measured on a quiet machine and not designed around (`LAW.md` §6, 61): the
+  toolchain's 64 native test entrypoints, their times summed, 2,143 s → 2,297 s, most of
+  the difference in three tests — two that gained cases (`wire_test.sh`, `bin_test.sh`)
+  and the one whose every load imports the host file (`reach_test.sh`). A program that
+  imports the host file is loaded with the views of the text, the byte array and the
+  byte: a tenth of a second on a load of a second, the same on a run whose entry reaches
+  none of them. Where every function of a program is linked — a dump, an emit, a lowered
+  run — the three implementations are checked for it, 2.1 s → 6.7 s for a program of one
+  line; a build that rests on kept checks does not pay it (`LANGUAGE.md`, "A kept check").
+  A run of `calc`, which reaches the byte array, 1.7 s → 3.4 s. The formatter's binary on
+  the tree's largest source, 429 KB: 210 ms → 150 ms, the conversions through Lean's bytes
+  gone. The full replay of Lean's library and the check of the toolchain's own sources
+  moved by nothing a shared machine shows (twelve minutes and forty-three beside other
+  runs).
 
 ## The toolchain as a library
 
@@ -2808,7 +2908,7 @@ entries are explained under "Measured" at the end.
   implementation against its view, a proof's reader stay the loader's, where the same files
   are loaded; not the language's refusals stated twice.
 - Three functions of Init the library ran by their derived view have their bodies written out
-  — `BitVec.toNat`, `UInt8.toNat`, `Option.getD` (`std/bytes.shard`, `std/list.shard`): K
+  — `BitVec.toNat`, `UInt8.toNat`, `Option.getD` (`std/tie/init_bytes.shard`, `std/list.shard`): K
   proves each and the programs are the same text; not the library put back on the view with
   the view's program handed to the Rust reader in the table, a program no source writes, and
   not the form retired. `(realize NAME (view))` stays in the language, and the Rust reader does
@@ -2839,6 +2939,28 @@ entries are explained under "Measured" at the end.
   summaries; not read off variable names — a World boxed once and unwrapped twice is used twice.
 - An unmet requirement, an unthreaded function, an extern off the roster or an untrusted axiom
   fails the load of a `bin`; not a warning. Requirements speak of the entry's observables only.
+- ★ THE CHECKS BEHIND A `bin` JUDGE THE WHOLE PROGRAM OR REFUSE IT (2026-12-29; soundness,
+  `LAW.md` §5; `v3/meta/loader.shard` `check_bin`, `v3/meta/thread.shard`). Three ways a
+  `bin` was accepted of a program its checks had not judged, each found by the independent
+  probe of the one host file and each older than it; a load exited 0 on each. (1) THE WALK
+  OF THE ENTRY'S CLOSURE STOPPED AFTER 100,000 STEPS and answered the functions it had
+  reached, so the roster, the trusted axioms and the World's use were checked on a part: a
+  program of 460 functions called `exit` outside its roster and loaded clean. A step of the
+  walk is now a function seen for the first time, the count of the table's declarations
+  bounds the steps, and a walk that gives out all the same refuses the bin
+  (`closure_unwalked`) — never a verdict on a part. Chosen over: the fixed count kept, with
+  a refusal where it runs out, which would have left a limit on a program's size that
+  nothing needs. (2) THE TYPES THAT BOX A WORLD WERE A FIXPOINT CUT OFF AFTER 64 PASSES: a
+  World under 70 types, declared the outermost first, was a plain value, and a function
+  that opened the box twice was well threaded. The bound is the table's count. (3) AN
+  EXTERN IS PERFORMED BY ITS NAME, WHATEVER ITS TYPE: `(extern write ((bytes (List Nat))
+  (k Nat)) Nat)` was a pure function to the logic and to the check of the World's use, a
+  program called it twice, and its proven requirement said the output was one line. A
+  roster extern that takes no World as its last parameter is refused (`extern_no_world`).
+  Not done with it: the engines still perform such an extern outside a `bin`, where
+  nothing is claimed (`OPEN.md` §1, a native build performs an extern by its name). Pins:
+  `bin_test.sh` (the 460 functions, made by the test), `v3/pins/loader/thread_carrier_chain`,
+  `v3/pins/loader/bin_extern_no_world`.
 - `invoke` validates arguments against the entry's types (the checked door) and `ev` stays the
   assumed door; not one validated path — `ev`'s contract is over values, out-of-type ones included.
 - The reader keeps no handle across a file's tactic steps: five links saved are ~6.5 ms of a
@@ -2951,7 +3073,7 @@ entries are explained under "Measured" at the end.
 - A command's arguments and every path are `String`, and bytes become text at a boundary
   that refuses: `kernel/util.shard` `text_of_utf8?`, the one function from bytes to a text
   — the library's decision of well-formed UTF-8, none where it answers no. The boundaries:
-  a command's arguments (`kernel/host.shard` `args_text`: one that is no UTF-8 is a usage
+  a command's arguments (`v3/std/host.shard` `args_text`: one that is no UTF-8 is a usage
   error, `NAME: an argument is not UTF-8`, exit 2; the owner's assent, `LAW.md` §6, 43); an
   import's path, where the form is read (`loader.shard` `import_form`: `bad_import`); the
   paths a kept check's record and a file's record name, where their lines are cut

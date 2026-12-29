@@ -74,7 +74,7 @@ open less.
 
 | form | opens |
 |---|---|
-| `(use std.bytes)` | every name of module `std.bytes`: `Bytes.ofList` for `std.bytes.Bytes.ofList` |
+| `(use std.host)` | every name of module `std.host`: `print_line` for `std.host.print_line` |
 | `(use Init Nat List)` | the names of Lean's library whose first component is `Nat` or `List`: `Nat`, `Nat.succ`, `List.length` |
 | `(use Init.List)` | Init's `List` namespace: `cons`, `nil` |
 | `(use Init.List cons nil)` | those two names only |
@@ -96,13 +96,13 @@ a class of Init).
 | `structure` | `(structure Monoid ((a Type)) (op (-> a a a)) (unit a) (op_assoc (forall …)) …)` (`v3/examples/template/package.shard`) | fields that may be functions or proofs; `Monoid.mk`, `Monoid.op` |
 
 Values that run include `Nat`, `Int`, `Bool`, `List`, `Option`, `Prod`, the library's `String`
-and `Char`, its `UInt8` and `ByteArray` (`v3/std/uint`, `v3/std/bytearray`; section 14), Lean's
-`ByteArray` and `UInt8`, which the host file takes (`v3/std/bytes.shard`), `Fin`, `Subtype` and
-the program's own types. A string literal is a
+and `Char`, its `UInt8` and `ByteArray` (`v3/std/uint`, `v3/std/bytearray`; section 14), `Fin`,
+`Subtype` and the program's own types. A string literal is a
 `String` (`v3/std/string`, which a file that holds a literal is given without an import); its bytes
-are `(String.toUTF8 s)`, a run of the library's bytes, and what the host takes of them is
-`(Bytes.ofNats (ByteArray.toNats (String.toUTF8 s)))` (`v3/std/bytearray`, `v3/std/bytes.shard`; section 14 lists the library's functions). A proof
-field or argument is erased: `(Fin.mk i h)` runs as `i` (`v3/examples/path/path.shard`).
+are `(String.toUTF8 s)`, a run of the library's bytes. A text is written by `(print_line s w)`
+and a run of bytes by `(write_bytes b w)` (`v3/std/host.shard`; section 14 lists the library's
+functions). A proof field or argument is erased: `(Fin.mk i h)` runs as `i`
+(`v3/examples/path/path.shard`).
 
 ## 5. Functions, and what makes one a definition
 
@@ -226,8 +226,9 @@ function that only walks the list by its tail still says `(measure (struct ns))`
 
 A directory `D/` with a *view* `D/mod.req.shard` shows its consumers only signatures, such as
 `(sig fn reads_same ((a ByteArray) (b ByteArray)) Bool)` (`v3/tools/shardfmt/reads/mod.req.shard`).
-The implementation is `D/D.shard`; it may import kernel files, whose lists and options are
-Init's (`v3/tools/shardfmt/reads/reads.shard`). A
+The implementation is `D/D.shard`; it may import the toolchain's public files, whose lists and
+options are Init's (`v3/tools/shardfmt/reads/reads.shard` imports the source reader,
+`v3/ast/sexpr.shard`). A
 consumer writes `(import "reads") (use tools.shardfmt.reads)` and sees `reads_same` as an opaque
 function: its own functions are definitions, and its theorems hold for any implementation. Files
 inside `D/` are private, and so is a directory with a view nested inside `D/`; importing one from
@@ -255,8 +256,10 @@ the view's theorems (`OPEN.md` §1).
 ## 9. A binary and its contract
 
 The program is a `main` that takes the `World` last and returns it, over the host calls of
-`v3/std/host.shard`; each call's result `World` goes into the next call. Where a proof is to
-follow, write the calls nested, `(write_line B (write A w))`. A `let` chain,
+`v3/std/host.shard` — its functions over the library's types (`print_line`, `write_bytes`,
+`args_bytes`; section 14), each a function over an extern —; each call's result `World` goes
+into the next call. Where a proof is to follow, write the calls nested,
+`(write_line B (write A w))`. A `let` chain,
 `(let ((w1 (write A w))) (write_line B w1))`, runs the same, but the rewriting steps do not reach
 under a `let`, and the proof must first restate the goal with the calls nested (section 10).
 
@@ -268,12 +271,12 @@ speaks of rests on building it from the file the contract imports. The contract
 
 ```
 (trusts write_reads write_output exit_exit …)
-(opaque w_output ((w World)) (List ByteArray) nil)            ; an observable: never unfolded
-(axiom write_output ((bs ByteArray) (w World))                ; what one host call does to it
+(opaque w_output ((w World)) (List (List Nat)) nil)           ; an observable: never unfolded
+(axiom write_output ((bs (List Nat)) (w World))               ; what one host call does to it
   (= (w_output (write bs w)) (List.append (w_output w) (cons bs nil))))
-(axiom read_file_output ((p ByteArray) (w World) (r (Option ByteArray)) (w1 World))
+(axiom read_file_output ((p (List Nat)) (w World) (r (Option (List Nat))) (w1 World))
   (-> (= (read_file p w) (Prod.mk r w1)) (= (w_output w1) (w_output w))))
-(fn run_ok ((reads …) (outs (List ByteArray)) (ex (Option Int))) Bool …)
+(fn run_ok ((reads …) (outs (List (List Nat))) (ex (Option Int))) Bool …)
 (theorem fmt_main_contract ((w World))
   (-> (= (w_reads w) nil)
     (-> (= (w_output w) nil)
@@ -283,17 +286,24 @@ speaks of rests on building it from the file the contract imports. The contract
   (trusts …) (requires fmt_gate fmt_main_contract))
 ```
 
-- **Observables** are opaque constants over the `World`: what was written, read, and the exit.
-- **Axioms about host calls**, one per call and observable the proof uses. A call that returns a
-  pair takes the premise form of `read_file_output`. Every axiom is named in the file's `(trusts …)`
+- **Observables** are opaque constants over the `World`: what was written, read, and the exit,
+  each on the plain data an extern hands and takes — a chunk written is a list of naturals.
+- **Axioms about host calls**, one per call and observable the proof uses, each stated of an
+  extern as the host file declares it. A call that returns a pair takes the premise form of
+  `read_file_output`. Every axiom is named in the file's `(trusts …)`
   and in the bin's. `v3/examples/calc/calc_bin_model.shard` proves calc's nine on a model host.
+  The program calls the host file's functions over the library's types, and a proof opens each
+  by its equation to reach the extern: `(rw write_bytes.eq_1)`, `(rw args_bytes.eq_1)`.
 - **Requirements** speak of `main`'s observables only. The formatter states its contract as a
   function into `Bool` over the three observables and proves it `true`: every case of a run has an
-  answer, and the proof walks the program's cases once, a lemma per function. Calc states equations.
+  answer, and the proof walks the program's cases once, a lemma per function. It speaks of the
+  run made of the numbers read (`ByteArray.ofNats`) and of the numbers of the text written
+  (`ByteArray.toNats`). Calc states equations.
 - The loader checks that every function uses each `World` at most once (`THREAD F ok`), that
-  `externs` lists every host call `main` reaches, and that the requirements rest on no axiom outside
-  `trusts` and Lean's own. A clean load prints `BIN tools.shardfmt.shardfmt_bin.shardfmt entry
-  tools.shardfmt.shardfmt.main externs 4 trusts 9 requires 2/2`.
+  `externs` lists every host call `main` reaches, each an extern that takes the `World` last,
+  and that the requirements rest on no axiom outside `trusts` and Lean's own. A clean load
+  prints `BIN tools.shardfmt.shardfmt_bin.shardfmt entry tools.shardfmt.shardfmt.main externs 4
+  trusts 9 requires 2/2`.
 
 ## 10. Proof steps that work
 
@@ -301,7 +311,7 @@ speaks of rests on building it from the file the contract imports. The contract
 |---|---|---|
 | open a function | `(rw main.eq_1)` or `(unfold valI)` | `calc_bin.shard`, `calc_show.shard` |
 | compute both sides | `(reduce) rfl`; one side `(reduce lhs)` | `calc_reconcile_tests.shard` |
-| split on a call's result and keep the equation | `(cases (get_args w) hg ((Prod.mk (lines w1) STEP…)))`, then `(reduce)` fires the match; where the call also stands under the match, `(reduce) (rw hr) (reduce)` | `calc_bin.shard`; `shardfmt_bin.shard` `fmt_gate` |
+| split on a call's result and keep the equation | `(cases (get_args w) hg ((Prod.mk (lines w1) STEP…)))`, once `(rw args_bytes.eq_1)` has opened the host file's function to its extern; then `(reduce)` fires the match; where the call also stands under the match, `(reduce) (rw hr) (reduce)` | `calc_bin.shard`; `shardfmt_bin.shard` `fmt_gate` |
 | split an `if` on a comparison | `(cases (Nat.decEq k 0) ((isFalse (h) (rw (if_neg h)) …) (isTrue (h) (rw (if_pos h)) …)))` | `layout.shard` `em_keep_le` |
 | induct with another variable free | put `(forall ((acc Int)) …)` in the statement; `(induction ds ((nil () (intro acc) …) (cons (x r ih) (intro acc) … (rw (ih …)) …)))` | `calc_show.shard` |
 | induct on a measure | `(wf n (Int.natAbs n) ih STEP…)` | `calc_show.shard` `show_correct` |
@@ -337,7 +347,7 @@ speaks of rests on building it from the file the contract imports. The contract
 | `REFUSE F unknown_constant: true: Init's constructor is Bool.true — write Init.Bool.true, or open the namespace with (use Init.Bool)` | bare `true` or `false` | `(use Init.Bool)`, or `Bool.true` |
 | `READ-ERROR FILE ambiguous_name: lex: M.lex and List.lex` (a `REFUSE` in a `fn`) | a name of the file is also a name of Init under a namespace the file opens | rename it, or open the namespace for the names needed: `(use Init.List length)` |
 | `READ-ERROR FILE function_expected: the head resolved to Add — Init's declaration; … — and is applied to 1 more arguments than its type has: (Sort (succ ?u2))` | a bare constructor (`Add`) whose name Init also has, in a file that opens the type's module and not the type | `Exp.Add`, or `(use MODULE.Exp)` |
-| `REFUSE F type_mismatch: expected (List.{0} UInt8), found (List.{0} Nat)` | `Bytes.ofList` given numbers | `Bytes.ofNats` (section 14) |
+| `REFUSE F type_mismatch: expected (List.{0} std.uint.UInt8), found (List.{0} Nat)` | `ByteArray.ofList` given numbers | `ByteArray.ofNats` (section 14) |
 | `READ-ERROR FILE unknown_constant: step N: NAME — the goal: …` | a lemma's name is wrong, or is not Init's; no name is suggested | search the names (section 15) |
 | `READ-ERROR FILE arith_failed: … — rows: [0 <= …] …` | the goal is not linear in the atoms the rows show: a truncated subtraction `(Nat.sub n 2)`, a quotient, a call | give the missing fact, or use the `apply` rows of section 10 |
 | `READ-ERROR FILE cases_fields: … C's arm names N binder(s) and its case has M: name the constructor's K field(s) — (a : T) (_ : T)`; `induction_fields` likewise, with `, then J induction hypothesis name(s), one for each recursive field` | an arm's name list has the wrong length: M is what the case has, and the binders listed show `_` where the arm gave no name | name every field of the constructor; under `induction`, then one hypothesis per recursive field: `(Add (a b iha ihb) STEP…)` |
@@ -347,10 +357,11 @@ speaks of rests on building it from the file the contract imports. The contract
 | `POLICY T outside the policy: A` | `T` rests on an axiom this file does not trust | `(trusts A)` in every file whose theorems rest on `A` |
 | `UNTHREADED F world_twice: parameter 2 used twice: std.host.write_line, std.host.write_line` | one `World` passed to two calls | pass each call's result on |
 | `BAD-BIN B extern_outside: X is called in F and is not in the roster`; `BAD-BIN B untrusted: T rests on A, which the bin does not trust`; `UNMET T` | the bin's `externs` or `trusts` misses a name; a requirement's proof is `sorry` | add the name; prove the requirement |
+| `BAD-BIN B extern_no_world: X takes no World as its last parameter: the host performs it, and an effect is threaded` | an extern under the bin's `externs` is declared with no `World` as its last parameter: the host performs it by its name, so its call is an effect whatever its type says (`v3/pins/loader/bin_extern_no_world`) | declare it with the `World` last, as the host file's are, and pass each call's result on |
 | `LOAD-ERROR FILE private_module: PATH is inside the sealed directory DIR — import the directory` | a file behind a view, or a directory module nested behind it, imported from outside | `(import "DIR")` |
 | `LOAD-ERROR FILE bad_import: (import Init): Lean's library is no file and needs no import — cite a name of it in full, Init.NAME, or open the names the file cites: (use Init NAME…)` | an `(import Init)` line | write the `use` line in its place |
 | `v3/build.sh` prints `FAIL: NAME: the emit (exit 2); EMIT: no fn MODULE.main to start from` | the file given declares no `main` (the contract's file, say) | give the program's file |
-| `v3/build.sh` prints `FAIL: NAME: the emit (exit 2); EMIT: MODULE.main takes N parameters: a binary's main takes the World alone (a main with parameters before the World runs under the loader's --run only)` | a `main` with parameters before the `World` is an entry for `--run` only | take the arguments through `get_args` |
+| `v3/build.sh` prints `FAIL: NAME: the emit (exit 2); EMIT: MODULE.main takes N parameters: a binary's main takes the World alone (a main with parameters before the World runs under the loader's --run only)` | a `main` with parameters before the `World` is an entry for `--run` only | take the arguments through `args_text` or `args_bytes` (section 14) |
 | `v3/build.sh` prints `FAIL: NAME: the emit (exit 2); EMIT: the constructor C is the World's cell and must not be the second constructor of its type` | a constructor named `World` stands second in its type | declare it first, or alone |
 | `v3/build.sh` prints `FAIL: NAME: the emit (exit 2); EMIT: the constructor C has N fields: a cell of the runtime holds at most 125` | a constructor of more than 125 fields | nest the fields in further types |
 | `v3/build.sh` prints `FAIL: NAME: cc: FILE:LINE: error: …` and the path of the log | the C compiler refused the generated program; the line shown is its first error | read the rest in `v3/bin/NAME.build.log`: it is a defect of the back end |
@@ -397,7 +408,8 @@ goes inside `v3/`.
 
 **The entry.** Under `--run` a `main` may take checked parameters before the `World`
 (`(fn main ((i Nat) (w World)) World …)` in `v3/examples/path/path_main.shard`), read from `ARG…`.
-A native binary's `main` takes the `World` alone and reads its arguments through `get_args`. The
+A native binary's `main` takes the `World` alone and reads its arguments through the host
+file's `args_text` or `args_bytes`, which call `get_args`. The
 build of a `main` with parameters is refused at the emit (`EMIT: MODULE.main takes N parameters:
 a binary's main takes the World alone …`), and no binary is made.
 
@@ -434,31 +446,43 @@ one.
 `v3/std/README.md` describes every file of `v3/std`. What a program calls most, each with the
 import and `use` that reach it; `a` and `b` are type parameters, which a call does not write.
 
-**`v3/std/host.shard`**, `(use std.host)`: the `World` and the six host calls.
+**`v3/std/host.shard`**, `(use std.host)`: the `World`, the seven host calls, and the same
+calls over the library's types. An extern hands and takes PLAIN DATA: a run of bytes is a list
+of naturals, each below 256. A contract's axioms are stated of these (section 9).
 
 | name | binders, result | does |
 |---|---|---|
-| `get_args` | `((w World)) (Prod (List ByteArray) World)` | the command-line arguments |
-| `read_file` | `((path ByteArray) (w World)) (Prod (Option ByteArray) World)` | a file's bytes; `none` when it cannot be read |
-| `write` | `((bytes ByteArray) (w World)) World` | the bytes to standard output |
-| `write_line` | `((bytes ByteArray) (w World)) World` | the bytes and a newline |
-| `write_file` | `((path ByteArray) (bytes ByteArray) (w World)) (Prod Bool World)` | a file written whole; whether it succeeded |
+| `get_args` | `((w World)) (Prod (List (List Nat)) World)` | the command-line arguments |
+| `read_file` | `((path (List Nat)) (w World)) (Prod (Option (List Nat)) World)` | a file's bytes; `none` when it cannot be read |
+| `read_range` | `((path (List Nat)) (off Int) (n Int) (w World)) (Prod (Option (List Nat)) World)` | at most `n` bytes of a file from offset `off` — fewer at the file's end, none past it —; `none` when it cannot be read or `off` or `n` is negative |
+| `write` | `((bytes (List Nat)) (w World)) World` | the bytes to standard output |
+| `write_line` | `((bytes (List Nat)) (w World)) World` | the bytes and a newline |
+| `write_file` | `((path (List Nat)) (bytes (List Nat)) (w World)) (Prod Bool World)` | a file written whole; whether it succeeded |
 | `exit` | `((code Int) (w World)) World` | the process ends with the code |
 
-**`v3/std/bytes.shard`**, `(use std.bytes)`: LEAN's bytes, which the host calls above take. A
-byte is Lean's `UInt8`, a byte array Lean's `ByteArray`; both run as lists of small numbers.
-The library's own types of those names are the two modules below.
+What a program calls is the same file's functions over the library's types — a text is a
+`String` (`v3/std/string`) and a run of bytes a `ByteArray` (`v3/std/bytearray`), both below —,
+ordinary functions over the externs, each of which a proof opens by its equation
+(`(rw write_bytes.eq_1)`). A file's content is a run of bytes: what reads it says where it is
+text.
 
 | name | binders, result | does |
 |---|---|---|
-| `Bytes.ofNats` | `((ns (List Nat))) ByteArray` | a byte array from numbers, each taken mod 256 |
-| `Bytes.toNats` | `((b ByteArray)) (List Nat)` | its bytes as numbers |
-| `Bytes.ofList` | `((l (List UInt8))) ByteArray` | a byte array from bytes |
-| `Bytes.toList` | `((b ByteArray)) (List UInt8)` | its bytes |
-| `Byte.ofNat` | `((n Nat)) UInt8` | `n mod 256` as a byte |
-| `UInt8.toNat` | `((b UInt8)) Nat` | a byte's number (Init's function, given its program here) |
+| `print`, `print_line` | `((s String) (w World)) World` | a text to standard output; and with a newline after it: `(print_line "done" w)` |
+| `write_bytes`, `write_bytes_line` | `((b ByteArray) (w World)) World` | a run of bytes to standard output; and with a newline after it |
+| `args_text` | `((w World)) (Prod (Option (List String)) World)` | the command-line arguments, each a text; `none` where one of them is no UTF-8 |
+| `args_bytes` | `((w World)) (Prod (List ByteArray) World)` | the command-line arguments as the host gave them, each a run of bytes, whatever the bytes |
+| `read_file_at` | `((path String) (w World)) (Prod (Option ByteArray) World)` | a file named by a text, read whole; `none` when it cannot be read |
+| `read_file_at_bytes` | `((path ByteArray) (w World)) (Prod (Option ByteArray) World)` | the same of a file named by a run of bytes, whatever the bytes |
+| `read_range_at` | `((path String) (off Int) (n Int) (w World)) (Prod (Option ByteArray) World)` | a byte range of a file named by a text, as `read_range` gives it |
+| `write_file_at` | `((path String) (b ByteArray) (w World)) (Prod Bool World)` | a file named by a text, written whole; whether it succeeded |
+| `runs_of`, `held_run` | `((as (List (List Nat)))) (List ByteArray)`, `((r (Option (List Nat)))) (Option ByteArray)` | what the host handed, as runs: the arguments, and a read's answer |
+| `texts_of_runs?` | `((bs (List ByteArray))) (Option (List String))` | every run of a list as a text; `none` where one of them is no UTF-8 |
 
-A text becomes something `write` takes by `(Bytes.ofNats (ByteArray.toNats (String.toUTF8 s)))` — its bytes are a run of the LIBRARY's bytes, and the host takes Lean's (`v3/std/string`, `v3/std/bytearray`, below) —: this file names no text and imports no module, so that the proof libraries above it see no view by it.
+A text goes to an extern as `(ByteArray.toNats (String.toUTF8 s))` and a run as
+`(ByteArray.toNats b)`, and what the host hands becomes a run by `(ByteArray.ofNats ns)`: the
+byte array's own two functions, whose laws a proof about a program cites (`v3/std/bytearray`,
+below).
 
 **`v3/std/string`**, a module behind a view: the library's own text. `(import "…/std/string")`
 names the DIRECTORY, and `(use std.string)` opens it. `String` is opaque: a consumer makes one by the functions
@@ -479,7 +503,7 @@ An offset counts BYTES.
 | `String.fromUTF8Nats` | `((bs (List Nat)) (h (Utf8 bs))) String` | the text of bytes written out as numbers, with the evidence that they are well-formed UTF-8: `(utf8_ok_sound NUMBERS (Eq.refl Bool.true))`, K evaluating the view's decision. A string literal is this call |
 | `String.fromUTF8` | `((b ByteArray) (h (Utf8 (ByteArray.toNats b)))) String` | the text of a run of bytes with the evidence that its numbers are well-formed UTF-8 |
 | `String.fromUTF8?` | `((b ByteArray)) (Option String)` | the text of a run of bytes decided where the program runs; `none` where they are no UTF-8: `(String.fromUTF8? (ByteArray.ofNats ns))` of numbers |
-| `String.toUTF8` | `((s String)) ByteArray` | the text's bytes, a run; `(ByteArray.toNats (String.toUTF8 s))` their numbers, and `(Bytes.ofNats …)` of those what `write` takes |
+| `String.toUTF8` | `((s String)) ByteArray` | the text's bytes, a run; `(ByteArray.toNats (String.toUTF8 s))` their numbers, which is what `print` hands the host |
 | `String.append` | `((s String) (t String)) String` | the two texts, one after the other |
 | `String.join`, `String.intercalate` | `((ss (List String))) String`, `((sep String) (ss (List String))) String` | a list of texts as one; and with `sep` between each two: `(String.intercalate ", " (list "a" "b"))` is `a, b` |
 | `String.utf8ByteSize` | `((s String)) Nat` | how many bytes |
@@ -532,9 +556,10 @@ does not import them: its text is the library's.
 and run of bytes, which a text's bytes are. `(import "…/std/uint")`, `(import "…/std/bytearray")`, `(use std.uint)`,
 `(use std.bytearray)`. `UInt8` is a structure in full, a number below 256 with its evidence;
 `ByteArray` is opaque, known by the list of its bytes. They bear the names of Lean's two
-types, which `v3/std/bytes.shard` and the host file above are on: a file opens the library's
-or Lean's (`(use Init ByteArray UInt8)`), never both (`ambiguous_name`), and hands the host a
-run by `(Bytes.ofNats (ByteArray.toNats b))` (`v3/examples/bytes/bytes_main.shard`).
+types, which no ordinary program of the tree names: a file opens the library's
+or Lean's (`(use Init ByteArray UInt8)`), never both (`ambiguous_name`). A run goes to
+standard output by `(write_bytes b w)`, and with a newline after it by `(write_bytes_line b w)`
+(`v3/examples/bytes/bytes_main.shard`).
 
 | name | binders, result | does |
 |---|---|---|
@@ -564,7 +589,7 @@ types are Lean's is proven in `v3/std/tie/bytes.shard`, which a program does not
 
 | name | binders, result | does |
 |---|---|---|
-| `Nat.renderOnto` | `((n Nat) (rest (List Nat))) (List Nat)` | the decimal digits of `n`, as character codes, before `rest`: `(Bytes.ofNats (Nat.renderOnto n nil))` is `n` as text |
+| `Nat.renderOnto` | `((n Nat) (rest (List Nat))) (List Nat)` | the decimal digits of `n`, as character codes, before `rest`: `(ByteArray.ofNats (Nat.renderOnto n nil))` is `n`'s digits as a run of bytes (`v3/std/bytearray`) |
 | `Int.renderOnto` | `((n Int) (rest (List Nat))) (List Nat)` | the same with a leading `-` for a negative number |
 
 **`v3/std/list.shard`**: the programs of Init's list functions. They keep Init's names, so they

@@ -38,7 +38,7 @@ change what the file means.
 | `print/` | the printer behind a view (`mod.req.shard`: one opaque function, `print`). `print.shard` implements it: `cst.shard` reads a source into a tree that keeps comments, blank lines, the `'x` sugar and raw bytes; `layout.shard` prints the tree by the layout rules. Every function is a definition; the renderers form three groups, each with its measures and descent proofs |
 | `reads/` | the reader behind a view: `reads_same` and `read_error`, implemented by the loader's reader itself |
 | `test/shardfmt_test.sh` | the gate of this tool: the scenarios, the command line, the program under `ev` against the binary, every gated source of the tree, and the contract's load |
-| `test/scenarios/` | the layout's worked examples, `NAME.in` and `NAME.out`: seventeen layouts and three refusals (`refuse_NAME`: no text, `NAME.out` the message) |
+| `test/scenarios/` | the layout's worked examples, `NAME.in` and `NAME.out`: seventeen layouts and four refusals (`refuse_NAME`: no text, `NAME.out` the message) |
 
 Both views exist for the same reason: the formatter's statements are about `fmt` and `main`, and
 those are definitions only if what they call has a meaning in the logic. The reader is toolchain

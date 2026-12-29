@@ -116,7 +116,7 @@ of a file — line width, indentation, where a form breaks — is the layout law
 
 The loader is given a package root — a directory — and files under it. A file's **module path** is
 its path from the root with `/` read as `.` and `.shard` dropped: under the root `v3`,
-`v3/std/bytes.shard` is the module `std.bytes`. A module is loaded once per load.
+`v3/std/list.shard` is the module `std.list`. A module is loaded once per load.
 
 - A file stem holds no dot (`bad_module_name`); so `FILE.auto.shard`, the proof sidecar beside
   `FILE.shard`, is not a module. No module at the root is named `Init`. A path that does not end
@@ -127,8 +127,8 @@ its path from the root with `/` read as `.` and `.shard` dropped: under the root
 ### Identity
 
 A declaration's **identity** is its file's module path followed by the name it declares. The
-declared name may itself be dotted: `(fn Byte.ofNat …)` in `v3/std/bytes.shard` is
-`std.bytes.Byte.ofNat`. Declarations imported from Lean's `Init` keep Lean's names with no prefix:
+declared name may itself be dotted: `(fn Nat.renderOnto …)` in `v3/std/derive.shard` is
+`std.derive.Nat.renderOnto`. Declarations imported from Lean's `Init` keep Lean's names with no prefix:
 `List.length`. The checker's environment holds one declaration per identity.
 
 ### `import`
@@ -151,12 +151,12 @@ failed (`import_failed`; it is not read a second time), an import that names no 
 a path is a text, and the string's bytes are made one where the form is read).
 
 **The library's root.** The library is the directory `std` under a root, and a file imports
-it by a path from its own directory (`(import "../std/bytes.shard")`). A load whose root
+it by a path from its own directory (`(import "../std/list.shard")`). A load whose root
 holds no `std` — a small program's, a test's — is given the library's root (`--std-root
 DIR2`; the view's `session_std_root`; the Rust reader has the same option): every path of the
 load that begins `std/` is then read under DIR2 and not under the root, the library's own
 imports among them. Nothing else changes: a file writes the path from its own root
-(`(import "std/bytes.shard")` in a file at the root), the modules are `std.bytes` and
+(`(import "std/host.shard")` in a file at the root), the modules are `std.host` and
 `std.string` as in every load, and a record names a file by that path. On a command line a file
 of the library may be named by the path it has on the host (`v3/std/string`) as well as from
 the root, the root tried first. DIR2 is a directory under the working directory, spelled
@@ -422,8 +422,8 @@ file; two things about how they are written set them apart.
 
 - **All but 118 of their functions are definitions.** The checker reads every one: of the
   loader's closure — its command, K, the directory behind the view and the library's text
-  module —, 10,519
-  functions — 4,792 of them the rows of a generated table —, it holds 10,401 as definitions. The
+  module —, 10,596
+  functions — 4,792 of them the rows of a generated table —, it holds 10,478 as definitions. The
   other 118, the search's library and five calls of the view over it, are programs with the
   reason: a function that calls
   itself with no measure (`realize_recursion`: six), a member of a group whose functions call
@@ -572,8 +572,8 @@ file; two things about how they are written set them apart.
   (`String.append`, `String.ofNat`, `String.ofInt`). A proof that needs a literal's bytes
   cites `kernel.util.run_lit`, which is the views' requirements under `ByteArray.toList`: no
   step computes through a module (`kernel/json.shard`). The host's calls themselves take and
-  hand a list of integers, and only the host file's functions and the evaluator's driver,
-  which performs a subject program's calls, meet that list (`kernel/host.shard`,
+  hand a list of naturals, and only the host file's functions and the evaluator's driver,
+  which performs a subject program's calls, meet that list (`std/host.shard`,
   `meta/ev.shard`).
 - **A value the position gives no type to states it.** A `match`, a list literal, a
   comparison meant as a `Bool` or a negative numeral bound by a `let` takes its type from the
@@ -854,7 +854,9 @@ implementation that consumes a view itself —, until none is left.
 
 - *Within reach.* Of a run: what the entry calls, and what those call. Of `prove`: what the
   tactic function a question names calls. Of a dump and an emit: every program of the
-  load. A view no function within reach calls is not checked: a run goes through where the
+  load — and of a lowered run (`--run … --lowered`), which lowers the whole program as an
+  emit does and is linked as one. A view no function within reach calls is not checked: a run
+  goes through where the
   file imports a view whose implementation does not check and the entry reaches nothing of
   it. And a load that leaves no program reads no implementation at all: its theorems rest on
   the views' parameters (`v3/pins/reach`; `v3/kernel/test/reach_test.sh`).
@@ -940,7 +942,7 @@ declaration: it is accepted there and acts on the forms after it.
 | `structure` | `(structure NAME.{u…} BINDERS (FIELD TYPE)…)` | one constructor `NAME.mk` and a projection `NAME.FIELD` per field | `(structure Span () (lo Nat) (hi Nat) (ok (Nat.le lo hi)))` (`v3/pins/loader/struct_proj/main.shard`) |
 | `def` | `(def NAME.{u…} BINDERS TYPE (measure …)? VALUE)` | a definition of the logic; no program | `(def as_bool ((a Tok) (b Tok)) Bool (= a b))` (`v3/pins/loader/derive_eq/main.shard`) |
 | `abbrev` | as `def` | a definition unfolded first | `(abbrev two2 () Nat two)` (`v3/pins/reader/world.shard`) |
-| `opaque` | `(opaque NAME.{u…} BINDERS TYPE VALUE)` | a constant K checks and never unfolds | `(opaque w_output ((w World)) (List ByteArray) List.nil)` (`bin_ok`) |
+| `opaque` | `(opaque NAME.{u…} BINDERS TYPE VALUE)` | a constant K checks and never unfolds | `(opaque w_output ((w World)) (List (List Nat)) List.nil)` (`bin_ok`) |
 | `theorem` | `(theorem NAME.{u…} BINDERS PROP PROOF)` | a proven statement | `(theorem twice_eq ((n Nat)) (Eq (twice n) (Nat.add n n)) (exact (twice.eq_1 n)))` (`v3/pins/loader/define_basic/main.shard`) |
 | `axiom` | `(axiom NAME.{u…} BINDERS TYPE)` | an assumption, only under `(trusts NAME)` | `(axiom exit_output ((code Int) (w World)) (= (w_output (exit code w)) (w_output w)))` (`v3/examples/calc/calc_bin.shard`) |
 | `fn` | `(fn NAME BINDERS RET (measure …)? BODY)` | a definition, its equations and a program | `(fn twice ((n Nat)) Nat (+ n n))` (`define_basic`) |
@@ -1462,7 +1464,7 @@ the type's name with its arguments joined by `_`: `Tok`, `List_Tok`, `Prod_Nat_T
 |---|---|---|
 | `eq` | `NS.decEq : (a b : T) → Decidable (a = b)` and, for two or more constructors, `NS.ctorIdx` | `(if (= a b) …)` and `=` as a `Bool` at T |
 | `(ord structural)` | `NS.compare : T → T → Ordering`: constructors in declaration order, fields left to right; `NS.ctorIdx` | fields of later derivations |
-| `render` | `NS.renderOnto : T → List Nat → List Nat` and `NS.render : T → ByteArray`, the value as canonical source text | printing; import `v3/std/derive.shard` |
+| `render` | `NS.renderOnto : T → List Nat → List Nat` and `NS.render : T → ByteArray`, the value as canonical source text — a run of the library's bytes, `std.bytearray.ByteArray`, made by `std.bytearray.ByteArray.ofNats` | printing; import `v3/std/derive.shard` |
 | `(eq by F)`, `(ord by F)`, `(render by F)` | nothing: registers the file's own `F` after checking that its type is the capability's | as the generated one |
 | `size` | `NS.size : T → Nat`, 1 plus the sizes of the recursive fields, with `NS.size.eq_K` per constructor; for a nested type also one per auxiliary type (`List_T.size`); for types that name each other one per type and per auxiliary type, whichever the form names | measures |
 
@@ -1764,7 +1766,9 @@ or type arguments (`realize_descent`); more than 1,024 instances of one template
 Effects go through a token. A **World type** is the type of the last parameter of an `extern`,
 when that type is declared by a module (`std.host.World`, or a program's own `(type World (World
 Nat))`). A value of a World type is a *token*; a value whose type contains a World type — a pair
-with one, a `type` with such a field — is a *box*.
+with one, a `type` with such a field — is a *box*, and so is one whose type has a field that
+is a box's: the types that box are the least such set over all the program's types, however
+long the chain from a type down to the World (`v3/pins/loader/thread_carrier_chain`).
 
 The rule: **along every path through a function's program, each token and each box is used at most
 once.** It is checked on the erased program, for every function that has a World type in its
@@ -1772,7 +1776,10 @@ signature or calls an extern, and recorded `THREAD NAME ok` or `THREAD NAME REAS
 
 - An `extern` uses its World argument and yields a fresh token (its result, or the one inside the
   pair it returns). A call uses a token passed where the callee's parameter is a World type, and
-  a box passed where the parameter's type contains one; its result is fresh.
+  a box passed where the parameter's type contains one; its result is fresh. An extern whose
+  last parameter is no World type is an effect this check does not see — the host performs an
+  extern by its name, whatever its type says —, and a `bin` refuses one in its roster
+  (`extern_no_world`, below).
 - Building a constructor around tokens uses them and yields a box. Matching a box uses the box and
   yields its fields fresh — so unwrapping one pair twice is a second use.
 - The arms of a `match` and the branches of an `if` are separate paths. `let` is sequential; a
@@ -1799,11 +1806,12 @@ the loader builds one from the result type (for an inductive type, the first con
 fields can all be built). A type with none — a proposition, a sort — is `extern_uninhabited`; that
 extern, and one whose signature the logic cannot read, get no
 constant, and their callers are programs only (`no_l_meaning`). The host's operations are declared
-in `v3/std/host.shard`: `get_args`, `read_file`, `write`, `write_line`, `write_file`, `exit`.
+in `v3/std/host.shard`: `get_args`, `read_file`, `read_range`, `write`, `write_line`,
+`write_file`, `exit` ("Host calls").
 
 `(opaque NAME BINDERS TYPE VALUE)` is the logic's own form of the same idea: VALUE shows the type
 is inhabited and is never looked at again; there is no program. Its use here is to name what can
-be observed of a World — `(opaque w_output ((w World)) (List ByteArray) List.nil)` — with axioms
+be observed of a World — `(opaque w_output ((w World)) (List (List Nat)) List.nil)` — with axioms
 stating what each extern does to it.
 
 ### `bin`
@@ -1813,8 +1821,10 @@ required and appears once. The form is checked at the end of its file:
 
 | check | failure line |
 |---|---|
-| F is one `fn` in scope, its last parameter a World type, every other parameter `Int`, `Nat`, `ByteArray`, `(List Nat)` or `(List Int)` | `BAD-BIN NAME bad_entry: F does not take a World last` |
+| F is one `fn` in scope, its last parameter a World type, every other parameter `Int`, `Nat`, `(List Nat)` or `(List Int)` | `BAD-BIN NAME bad_entry: F does not take a World last`; `BAD-BIN NAME bad_entry: parameter N has the type T, which no command-line argument supplies (one supplies Int, Nat, (List Nat) or (List Int))` |
 | every name under `externs` is an extern in scope | `BAD-BIN NAME extern_undeclared: …` |
+| the walk of what F reaches comes to its end | `BAD-BIN NAME closure_unwalked: the walk of the entry's closure gave out before it was whole: nothing of the bin is checked` |
+| every extern under `externs` takes a World type as its last parameter | `BAD-BIN NAME extern_no_world: X takes no World as its last parameter: the host performs it, and an effect is threaded` |
 | every extern called by a function reachable from F is listed | `BAD-BIN NAME extern_outside: X is called in G and is not in the roster` |
 | every name under `requires` is an accepted theorem | pending (`sorry`): `UNMET R`; unknown: `BAD-BIN NAME unknown_requirement: …` |
 | every name under `trusts` is an axiom in scope | `BAD-BIN NAME unknown_trust: …` |
@@ -1825,7 +1835,15 @@ required and appears once. The form is checked at the end of its file:
 of a directory module is its view's `sig fn` and has no body: the check stops there. An extern
 that only a view's implementation calls is outside the roster's check, and that
 implementation's use of the World and the axioms its definitions rest on are outside the last
-two (`OPEN.md` §1).
+two (`OPEN.md` §1). The walk takes each function once, so the count of the table's
+declarations bounds it, and a program of any size is walked whole. Where it gives out all the
+same the bin is refused `closure_unwalked` and that line stands alone, with no `BIN` record:
+a closure not walked whole is checked in no part.
+
+An extern of the roster takes the World last. The host performs an extern by its name,
+whatever its type says, so the call of one is an effect; declared with no World it is a pure
+function to the logic and to the use check, which a program may call twice while its
+requirement is proven of one call (`v3/pins/loader/bin_extern_no_world`).
 
 The record is `BIN NAME entry F externs N trusts N requires MET/TOTAL`, for example `BIN main.hello
 entry main.main externs 1 trusts 1 requires 1/1`. Every failure line is an error: the load fails.
@@ -1841,10 +1859,10 @@ by the build of a native binary ("As a native binary").
 
 `--run … --trace FILE` writes one line per host call, in order: the extern's short name, its
 arguments as the host saw them, and the answer where it carries data — `get_args "a" "b"`,
-`read_file "p" -> none` or `-> (some "…")`, `write "…"`, `write_line "…"`, `write_file "p" "…" ->
-true`, `exit 3`. Bytes are quoted with `\"`, `\\`, `\n`, `\t`, `\r`, and `\xHH` for any other byte
-outside 32–126. A model of the program can produce the same lines; `v3/kernel/test/bin_test.sh`
-compares the two files byte for byte.
+`read_file "p" -> none` or `-> (some "…")`, `read_range "p" 0 12 -> (some "…")`, `write "…"`,
+`write_line "…"`, `write_file "p" "…" -> true`, `exit 3`. Bytes are quoted with `\"`, `\\`,
+`\n`, `\t`, `\r`, and `\xHH` for any other byte outside 32–126. A model of the program can
+produce the same lines; `v3/kernel/test/bin_test.sh` compares the two files byte for byte.
 
 ## Running a program
 
@@ -1875,11 +1893,11 @@ the loader on the bootstrap goes on. Nothing is printed but the program's own ou
 | `-- ARG…` | the entry's arguments; the whole list is also what `get_args` answers |
 | `--fuel N` | one unit is spent each time a function is entered; default 1,000,000,000,000 |
 | `--trace FILE` | one line per host call is written to FILE: `write_line "3"`, `read_file "p" -> none` |
-| `--lowered` | run the back end's restricted form of the program in its place (a test of the lowering) |
+| `--lowered` | run the back end's restricted form of the program in its place (a test of the lowering). The whole program is lowered, as an emit lowers it, and linked as an emit is: every view a function of the program calls, where a run links what its entry reaches |
 
 The parameters before the World are read from the arguments in order and validated before the
 program starts: `Int` (`-7`), `Nat` (`7`), and the byte-list types — `(List Nat)`,
-`(List Int)`, `ByteArray` — which take the argument's bytes.
+`(List Int)` — which take the argument's bytes.
 An entry with the World alone takes any arguments and reads them through `get_args`.
 
 | exit | line printed | meaning |
@@ -1946,23 +1964,36 @@ dropped them. `--run` holds the load's environment as well and refuses such an e
 ### Host calls
 
 A program reaches the host through `extern` declarations; the runner finds the host's operation
-by the extern's short name and builds and reads each value by the declared type. The six of
-`v3/std/host.shard`, over `(type World (World Nat))`:
+by the extern's short name and builds and reads each value by the declared type. The seven of
+`v3/std/host.shard`, over `(type World (World Nat))`, each on plain data — a run of bytes is a
+list of naturals, each below 256:
 
 | extern | signature | effect |
 |---|---|---|
-| `get_args` | `((w World)) (Prod (List ByteArray) World)` | the command-line arguments |
-| `read_file` | `((path ByteArray) (w World)) (Prod (Option ByteArray) World)` | a file's bytes; `none` when it cannot be read |
-| `write` | `((bytes ByteArray) (w World)) World` | the bytes to standard output |
-| `write_line` | `((bytes ByteArray) (w World)) World` | the bytes and a newline |
-| `write_file` | `((path ByteArray) (bytes ByteArray) (w World)) (Prod Bool World)` | a file written whole; whether it succeeded |
+| `get_args` | `((w World)) (Prod (List (List Nat)) World)` | the command-line arguments |
+| `read_file` | `((path (List Nat)) (w World)) (Prod (Option (List Nat)) World)` | a file's bytes; `none` when it cannot be read |
+| `read_range` | `((path (List Nat)) (off Int) (n Int) (w World)) (Prod (Option (List Nat)) World)` | at most `n` bytes of a file from offset `off` — fewer at the file's end, none past it —; `none` when it cannot be read or `off` or `n` is negative |
+| `write` | `((bytes (List Nat)) (w World)) World` | the bytes to standard output |
+| `write_line` | `((bytes (List Nat)) (w World)) World` | the bytes and a newline |
+| `write_file` | `((path (List Nat)) (bytes (List Nat)) (w World)) (Prod Bool World)` | a file written whole; whether it succeeded |
 | `exit` | `((code Int) (w World)) World` | the process ends with the code |
 
-The toolchain's own sources declare the same six with text as `(List Int)`
-(`v3/kernel/host.shard`), and a seventh, `read_range path off n`: at most `n` bytes from
-offset `off`. Under `--run` an extern outside the six, or one declared at types the host's values
-do not fit, is `RUN: stuck extern in F` before the host is asked (`v3/kernel/test/wire_test.sh`).
-A native binary also performs `read_range`; an extern its runtime lacks refuses the build.
+Below them the file holds the same calls over the library's types, which are what a program
+writes — a text a `String`, a run of bytes a `ByteArray`: `print`, `print_line`, `write_bytes`,
+`write_bytes_line`, `args_text`, `args_bytes`, `read_file_at`, `read_file_at_bytes`,
+`read_range_at`, `write_file_at` (`AUTHORING.md` §14). A text goes to an extern as
+`(ByteArray.toNats (String.toUTF8 s))`, a run as `(ByteArray.toNats b)`, and what the host
+hands becomes a run by `(ByteArray.ofNats ns)`: ordinary functions of the library, so no
+engine knows a type of the library's. The toolchain's own sources import this file as any
+program does.
+
+Under `--run` the evaluator's driver performs a subject program's externs by the types the
+subject declares: a run of bytes at an extern is `(List Nat)` or `(List Int)`, beside Init's
+`List`, `Option`, `Prod` and `Bool`. An extern outside the seven, or one declared at types the
+host's values do not fit, is `RUN: stuck extern in F` before the host is asked
+(`v3/kernel/test/wire_test.sh`). A native binary performs the same seven by the extern's
+name, whatever type it is declared at (`OPEN.md` §1); an extern its runtime lacks refuses
+the build.
 
 ## Proofs
 
@@ -2466,7 +2497,7 @@ split, or a `reduce` before the step.
 `(fn solve ((goal (List Nat)) (hints (List Nat))) (List Nat) …)` in
 v3/examples/tactic/bool_split.shard. It receives the goal as text, `(goal ((NAME TYPE)…) TARGET
 (applicable STEP…))`, and the hints after `(tactic M.FN)` as text, and answers one block `(STEP…)`
-as text, or nothing. The three types are byte lists (`(List Int)`, `(List Nat)`) or `ByteArray`.
+as text, or nothing. The three types are lists of numbers, `(List Nat)` or `(List Int)`.
 The function sees no elaborator state and performs no effect. Only `prove` runs it, in the
 evaluator, under `--fuel` (10^12 by default); a load replays the sidecar and never runs the
 library. A failure is `PENDING NAME auto_unsolved fp=S tactic=M.FN: REASON`: an unknown name, a
@@ -2628,7 +2659,7 @@ evaluator, `v3/bin/load ARG…` as a native binary.
 | `--run MODULE.FN` | after a clean load, run the program from that function; only its own output is printed |
 | `--fuel N` | with `--run`: the run's step budget (default 1,000,000,000,000). N is digits and nothing else, as for `--instance-budget`: another word is `load: a number is expected after --fuel`, exit 2 |
 | `--trace FILE` | with `--run`: write the run's effect trace to FILE |
-| `--lowered` | with `--run`: run the program's lowered form in its place |
+| `--lowered` | with `--run`: run the program's lowered form in its place — the whole program lowered and linked, as an emit's is ("Linked by reach") |
 | `--` | ends the options; what follows is the program's arguments under `--run` |
 | anything else | a file or a directory to load, in order; it lies under the root and is spelled from the same base (else `outside_root`) |
 
@@ -2695,7 +2726,7 @@ trusted because two fingerprints agree.
 | `STATE` | `N VERDICT[: DETAIL]` | under `--state`, N's use of the checker's state: `ok`, `primitive`, `reused`, `unsupported` | — |
 | `BOTH` | `N VERDICT[: DETAIL]` | under `--both`, N's program read without elaboration beside the erasure of its elaborated body — N a `fn`, a supplied `realize`, or a lambda lifted out of one (`F.lam_1`): `same`; `differs: typed: TEXT \| plain: TEXT`; `unread: REASON: MESSAGE`, the refusal of the reading without elaboration | — |
 | `BIN` | `N entry F externs K trusts K requires MET/TOTAL` | a `bin` form checked | — |
-| `UNMET`, `UNTHREADED`, `BAD-BIN` | `REQUIREMENT`; `FN VERDICT: DETAIL`; `N REASON: MESSAGE` | a bin's failure: a requirement still pending; a function it reaches is not threaded; any other (`bad_entry`, `extern_undeclared`, `extern_outside`, `unknown_requirement`, `unknown_trust`, `untrusted`) | errors |
+| `UNMET`, `UNTHREADED`, `BAD-BIN` | `REQUIREMENT`; `FN VERDICT: DETAIL`; `N REASON: MESSAGE` | a bin's failure: a requirement still pending; a function it reaches is not threaded; any other (`bad_entry`, `extern_undeclared`, `closure_unwalked`, `extern_no_world`, `extern_outside`, `unknown_requirement`, `unknown_trust`, `untrusted`) | errors |
 | `FILLED` | `N holes=A,B (measure …)` | the function N was read with the code its sidecar holds for those holes, and with the entry's measure where it brings one | — |
 | `SIDECAR` | `FILE schema=N current=M` | the file's proof sidecar is of an older schema; it is replayed all the same | — |
 | `RECON` | `FILE version=V current=W` | the sidecar was made under another reconstruction version; replayed all the same | — |

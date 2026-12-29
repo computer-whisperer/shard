@@ -18,9 +18,9 @@ comparison is the proposition `(<= a b)`; `/` and `%` at `Int` are the Euclidean
 | file | module | what it holds | tests |
 |---|---|---|---|
 | `list.shard` | `std.list` | programs for Init's list functions, their equations, list lemmas, a sorted list | `std_test.sh`, `template_test.sh` |
-| `bytes.shard` | `std.bytes` | LEAN's bytes and byte arrays, which the tree's ordinary programs and the host file still stand on | `define_test.sh` |
 | `string/` | `std.string` | a MODULE behind a view (`string/mod.req.shard`, `string/string.shard`): the library's own text — what well-formed UTF-8 is, a decision for it, an opaque type whose values hold the evidence, and its functions: from bytes, joined, a list joined, compared and ordered, a number's digits written and read back, the cuts, a text found and replaced; a character stated in full, and a text as its characters | `std_test.sh`, `plain_test.sh` |
 | `tie/string.shard` | `std.tie.string` | the text module tied to Lean's: its definition of UTF-8 is Lean's `ByteArray.IsValidUTF8`, the library's `String` is Lean's `String` and back, and the functions that are Lean's by name and meaning are proven so — not the cuts, the digits read, the order. Proofs alone; a consumer of the module, imported by nothing | `std_test.sh` |
+| `tie/init_bytes.shard` | `std.tie.init_bytes` | LEAN's bytes as the tie's files need them: a byte of Lean's from a number, a byte array of Lean's from and to a list of its bytes and a list of numbers, and the programs of Lean's `BitVec.toNat` and `UInt8.toNat`. The tie's files beside it cite it; no program imports the file | `define_test.sh`, `std_test.sh` |
 | `tie/init_string.shard` | `std.tie.init_string` | programs for LEAN's text functions that build — a text of two, of characters, of a number; the equality of two texts —, and for the operations of a byte, a 32-bit word and an array they are written with; their equations. The tie's proofs stand on them; no program imports the file | `std_test.sh` |
 | `tie/char.shard` | `std.tie.char` | the library's character tied to Lean's: its definition of a scalar value is Lean's `Nat.isValidChar`, a `Char` is Lean's `Char` and back, the classes and a character's bytes are Lean's, and so are a text's characters — `String.ofList`, `String.toList`, `singleton`, `push`, `front?`. Proofs alone, on the text's tie; imported by nothing | `std_test.sh` |
 | `tie/init_utf8.shard` | `std.tie.init_utf8` | programs for LEAN's text functions that decode — a text from bytes, a text's characters, its length —, their equations; the tie's too | `std_test.sh` |
@@ -29,7 +29,7 @@ comparison is the proposition `(<= a b)`; `/` and `%` at `Int` are the Euclidean
 | `tie/bytes.shard` | `std.tie.bytes` | the two modules tied to Lean's: a byte is Lean's `UInt8` and back, a run of bytes Lean's `ByteArray` and back, and the functions that are Lean's by name and meaning are proven so; no program's file imports it | `std_test.sh` |
 | `derive.shard` | `std.derive` | equality, ordering and rendering for the basic types | `derive_test.sh` |
 | `fresh.shard` | `std.fresh` | a supply of fresh names | `define_test.sh` |
-| `host.shard` | `std.host` | the `World` and the host calls | `define_test.sh`, `bin_test.sh` |
+| `host.shard` | `std.host` | the `World`, the seven host calls on plain data — a run of bytes a list of naturals —, and the same calls over the library's text and run of bytes; the toolchain's own programs import it as any program does | `define_test.sh`, `bin_test.sh` |
 | `map.shard` | `std.map` | a finite map over `Nat` keys | `std_test.sh`, `x86_test.sh` |
 | `mem.shard` | `std.mem` | a byte memory | `std_test.sh`, `x86_test.sh`, `plain_test.sh` |
 | `facts.shard` | `std.facts` | division, shift and bitwise facts | `std_test.sh` |
@@ -37,7 +37,7 @@ comparison is the proposition `(<= a b)`; `/` and `%` at `Int` are the Euclidean
 | `migration.shard` | `std.migration` | what each operator and constructor spelling means; small arithmetic lemmas | `std_test.sh` |
 
 `kernel/test/std_test.sh` loads every file of the directory in one process, holds the theorems of
-`facts`, `bits`, `migration`, `list`, `tie/init_string`, `tie/init_utf8`, `tie/string` and `tie/char` by name, each accepted on no
+`facts`, `bits`, `migration`, `list`, `tie/init_bytes`, `tie/init_string`, `tie/init_utf8`, `tie/string` and `tie/char` by name, each accepted on no
 axiom but Lean's `propext`, `Quot.sound` and `Classical.choice`; loads the text module's
 directory and its example with them, holds each function of its view to be a definition of the
 implementation and each requirement proved, and the example's theorems linked on no parameter;
@@ -60,7 +60,9 @@ by `String.append`, `String.ofNat` and `String.ofInt` — and by the same three 
 a name, a level, a term, a verdict's line, the counts —, compares two names by `String.beq`, orders
 two by `String.compare` and reads a name's bytes by `String.toUTF8` and the byte array's
 `ByteArray.toNats` (`docs/LAW.md` §4). A text is a run of the library's bytes, so the text
-module's programs call the byte array's and the byte's (`bytearray/`, `uint/`). So
+module's programs call the byte array's and the byte's (`bytearray/`, `uint/`). And the
+toolchain's programs reach the host by `host.shard`, as any program does: K's import and the
+replay's command print a line through it. So
 `list.shard` and the three modules are in the closure of every toolchain program: a build reads
 them as programs alone, as it reads K (`LANGUAGE.md`, `--unchecked`), the modules linked by
 reach (`v3/build.sh`), the Rust bootstrap reads them by the table of
@@ -100,24 +102,21 @@ the loader's instance table does not hold (`Std.LawfulLeftIdentity`). A sorted l
 `sorted_insert` keeping the proof. `Sorted` is named by a `def` because a `fn` signature reads
 `@Subtype` at the wrong universe. `sorted_nil` is the empty one.
 
-## `bytes.shard`
+## `tie/init_bytes.shard`
 
-`UInt8` and `ByteArray` are Init's types HERE: this file and the host file (`host.shard`) are
-what the tree's ordinary programs stand on. The library's own types of those names are the
-two modules below (`uint/`, `bytearray/`), which a file opens in this file's place and never
-beside a line that opens Lean's two (`ambiguous_name`). A byte runs as an integer below 256,
-a byte array as a list.
+Lean's bytes, as the tie's files need them: `UInt8` and `ByteArray` are Init's types HERE,
+each represented by its one runtime field — a byte runs as an integer below 256, a byte array
+as a list. The tie's files beside it cite it (`tie/init_string.shard`, `tie/init_utf8.shard`,
+`tie/string.shard`, `tie/char.shard`). No program imports it: a program's byte and run of
+bytes are the library's own, the two modules below (`uint/`, `bytearray/`), which a file never
+opens beside a line that opens Lean's two (`ambiguous_name`).
 
 | name | what it is |
 |---|---|
-| `Byte.ofNat n` | `n mod 256` as a byte; `Byte.ofNat_eq` says it is Init's `UInt8.ofNat` |
-| `Bytes.ofList`, `Bytes.toList` | a byte array from and to a list of bytes; the two round trips are theorems |
-| `Bytes.ofNats`, `Bytes.toNats` | a byte array from and to a list of numbers |
-Not here: text. A text's bytes are a run of the LIBRARY's bytes (`String.toUTF8`, below), and
-for the host, which takes Lean's, they are `(Bytes.ofNats (ByteArray.toNats (String.toUTF8 s)))`,
-written where the text is. This file
-imports no module: the proof libraries stand above it, and a file that sees a view has the
-view's parameters in the key of every proof stored for it (`docs/OPEN.md` §3).
+| `BitVec.toNat`, `UInt8.toNat` | Init's own functions, each `realize`d by its body written out: projections of rows |
+| `Byte.ofNat n` | `n mod 256` as a byte of Lean's; `Byte.ofNat_eq` says it is Init's `UInt8.ofNat` |
+| `Bytes.ofList`, `Bytes.toList` | a byte array of Lean's from and to a list of its bytes; `Bytes.ofList_toList` is a theorem |
+| `Bytes.ofNats`, `Bytes.toNats` | a byte array of Lean's from and to a list of numbers |
 
 ## `tie/init_string.shard`
 
@@ -138,7 +137,7 @@ body, and K checks that Init's definition equals it.
 | `List.utf8Encode` | a walk of the list, a character's bytes before the rest's | Init's `List.utf8Encode_nil`, `_cons`, `_singleton` |
 | `Char.toNat`, `UInt32.toNat` | projections | by computation |
 | `Char.ofNat` | a bound tested at a time, the character built by its constructors | cases on the three decisions |
-| `UInt8.ofNat` | `Byte.ofNat` (`bytes.shard`) | by computation |
+| `UInt8.ofNat` | `Byte.ofNat` (`tie/init_bytes.shard`) | by computation |
 | `Nat.digitChar`, `Nat.toDigits`, `Nat.repr` | Init's value written out | by computation |
 | `Nat.toDigitsCore` | `Tie.digitsCore`, a function by a measure (the fuel), its descent proven | induction on the fuel |
 | `Int.repr` | a test of the sign, the digits of the absolute value | cases |
@@ -337,7 +336,8 @@ directory named: the loader links the module's implementation by reach, as every
 it, and a file that holds a literal is given the module — the two would import each other.
 
 **Not here** (`docs/OPEN.md` §3): where `String.splitOn` cuts, as a requirement — that its
-pieces put back are the text fixes no cut —; a command's arguments as texts.
+pieces put back are the text fixes no cut. A command's arguments as texts are the host
+file's (`host.shard` `args_text`).
 
 What it costs to check: the module's own proofs, three tenths of a load of its example; nothing of
 Init's UTF-8 theory, which the files above name (`docs/DECISIONS.md`, Files, modules and views).
@@ -350,7 +350,7 @@ Lean's theory of text, and CI checks this file with the library's (`docs/LAW.md`
 link leaves no parameter under its theorems. It stands on the bytes' tie beside it
 (`tie/bytes.shard`): a text's run of bytes is taken to Lean's byte array by `ByteArray.toInit`
 and back by `ByteArray.ofInit`, and Lean's byte array and the list of its bytes' numbers for
-one another by `Bytes.toNats` and `Bytes.ofNats`.
+one another by `Bytes.toNats` and `Bytes.ofNats` (`tie/init_bytes.shard`).
 
 | theorem | says |
 |---|---|
@@ -519,13 +519,15 @@ numbers, `ByteArray.toNats`, are tied in the text's tie, which holds Lean's byte
 A program derives equality, an ordering and a rendering for its own types with
 `(derive TYPE CAPABILITY…)`; a field's procedure is the one registered for the field's type. `Nat`,
 `Int` and `Bool` have built-in equality, `Nat` and `Int` a built-in ordering. This file registers
-the rest: `Bool`'s ordering and rendering; `UInt8` and `ByteArray`'s equality, ordering
-and rendering (`Byte.decEq`, `Byte.compare`, `Bytes.decEq`, `Bytes.compare`, …); the
+the rest: `Bool`'s ordering and rendering; the
 library's text's rendering (`String.renderOnto`), its equality and its ordering being those
-its own view registers; the renderers `Nat.renderOnto` and `Int.renderOnto`. A file that renders imports
-this one. A rendering is the value as source would write it, built onto a rest
+its own view registers; the renderers `Nat.renderOnto` and `Int.renderOnto`. The library's
+byte and its run of bytes register their equality and their ordering in their own views
+(`uint/`, `bytearray/`), and neither has a rendering. A file that renders imports
+this one: the generated `T.render` answers a run of the library's bytes, made with
+`ByteArray.ofNats` (`bytearray/`). A rendering is the value as source would write it, built onto a rest
 (`T.renderOnto x rest`): a number in decimal, a text quoted with the reader's escapes. Numbers order
-by `<`; bytes byte by byte, a prefix first, as a text's own ordering does.
+by `<`.
 
 ## `fresh.shard`
 
@@ -535,19 +537,51 @@ supply's prefix and an index. `Fresh.next_ne` proves that two successive names o
 
 ## `host.shard`
 
-`(type World (World Nat))` and the six host calls, each over `ByteArray` and Init's `List`,
-`Option`, `Prod`, `Bool`:
+`(type World (World Nat))` and the seven host calls, each an `extern` on PLAIN DATA — a run of
+bytes is a list of naturals, each below 256, beside Init's `List`, `Option`, `Prod`, `Bool`
+and `Int` —, so that no engine knows a type of the library's: the Rust evaluator's handler
+and the runtime's shims perform a call by the last component of its name, and the driver that
+runs a program inside the loader (`v3/meta/ev.shard`) builds and reads every value by the type
+declared here.
 
 | call | signature |
 |---|---|
-| `get_args` | `((w World)) (Prod (List ByteArray) World)` |
-| `read_file` | `((path ByteArray) (w World)) (Prod (Option ByteArray) World)` |
-| `write`, `write_line` | `((bytes ByteArray) (w World)) World` |
-| `write_file` | `((path ByteArray) (bytes ByteArray) (w World)) (Prod Bool World)` |
+| `get_args` | `((w World)) (Prod (List (List Nat)) World)` |
+| `read_file` | `((path (List Nat)) (w World)) (Prod (Option (List Nat)) World)` |
+| `read_range` | `((path (List Nat)) (off Int) (n Int) (w World)) (Prod (Option (List Nat)) World)` |
+| `write`, `write_line` | `((bytes (List Nat)) (w World)) World` |
+| `write_file` | `((path (List Nat)) (bytes (List Nat)) (w World)) (Prod Bool World)` |
 | `exit` | `((code Int) (w World)) World` |
 
+`read_range` answers a byte range of a file: at most `n` bytes from offset `off` — fewer at
+the file's end, none past it — or `none` where the file cannot be read or `off` or `n` is
+negative. A reader of a file too large to hold reads it so.
+
+Below the externs, the same calls over the library's types, which are what a program writes:
+a text is the library's `String` (`string/`) and a run of bytes its `ByteArray`
+(`bytearray/`). The run is made of the host's list, and the list of a run, by the byte
+array's own two functions (`ByteArray.ofNats`, `ByteArray.toNats`), whose laws a proof about a
+program cites. A file's CONTENT is a run of bytes: it is input not yet read, and what reads it
+says where it is text.
+
+| function | binders, result | what it is |
+|---|---|---|
+| `runs_of` | `((as (List (List Nat)))) (List ByteArray)` | the command line's arguments as the host gave them, each a run of bytes |
+| `args_bytes` | `((w World)) (Prod (List ByteArray) World)` | `get_args`, the arguments each a run, whatever the bytes |
+| `texts_of_runs?` | `((bs (List ByteArray))) (Option (List String))` | every run of a list as a text, or `none` where one of them is no UTF-8 |
+| `args_text` | `((w World)) (Prod (Option (List String)) World)` | the arguments, each a text; `none` where one of them is no UTF-8 — a usage error of the command that asked |
+| `print`, `print_line` | `((s String) (w World)) World` | `write` and `write_line` of a text's bytes, `(ByteArray.toNats (String.toUTF8 s))` |
+| `write_bytes`, `write_bytes_line` | `((b ByteArray) (w World)) World` | `write` and `write_line` of a run, `(ByteArray.toNats b)` |
+| `held_run` | `((r (Option (List Nat)))) (Option ByteArray)` | what a read handed back, as a run |
+| `read_file_at` | `((path String) (w World)) (Prod (Option ByteArray) World)` | `read_file` of a file named by a text |
+| `read_range_at` | `((path String) (off Int) (n Int) (w World)) (Prod (Option ByteArray) World)` | `read_range` of a file named by a text |
+| `write_file_at` | `((path String) (b ByteArray) (w World)) (Prod Bool World)` | `write_file` of a file named by a text, a run its content |
+| `read_file_at_bytes` | `((path ByteArray) (w World)) (Prod (Option ByteArray) World)` | `read_file` of a file named by a run of bytes, whatever the bytes |
+
 A host call has no body in the logic: it is an opaque constant, and what a program's theorems may
-assume of it is stated as axioms in the program's contract (`v3/examples/calc/calc_bin.shard`).
+assume of it is stated as axioms in the program's contract, over the externs as they are
+declared here (`v3/examples/calc/calc_bin.shard`). The functions over the library's types are
+ordinary definitions, which such a proof opens by their equations.
 
 A program that is PROVEN of has another World, and not this one: the kernel behind a view,
 `v3/os/world` (`v3/os/README.md`). The token above is what the evaluator's host calls
@@ -592,7 +626,7 @@ What `migration.shard` states about the spellings:
 | `ctor_names`, `list_names` | `Option.some`, `Option.none`, `List.cons`, `List.nil`, `Prod.mk`; `List.length`, `List.get?Internal`, `List.getD` |
 | `land_nat`, `nat_sub_saturates` | the bitwise operations are at `Nat`; `0 - n = 0` at `Nat` |
 | `refine_subtype`, `size_nat` | a refined value is a `Subtype`; a size is a `Nat` |
-| `word_wraps`, `bytes_view`, `text_bytes` | `UInt8.ofNat` wraps mod 256; a `ByteArray` is its list; a text of bytes with their evidence has those bytes (the text module's requirement) |
+| `word_wraps`, `bytes_view`, `text_bytes` | at the library's types, each by its module's requirement: `UInt8.ofNat` wraps mod 256 (`uint/`); the bytes of a `ByteArray` made of a list are that list (`bytearray/`); a text of bytes with their evidence has those bytes (`string/`) |
 | `record_projections` | a record's fields are projections |
 
 Most of the `order_*`, `div_*` and `arith_*` lemmas are one `(by (arith))`; a proof that needs

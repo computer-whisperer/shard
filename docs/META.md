@@ -526,8 +526,9 @@ The first seven are built. `program_linked` comes before the others: a view's fu
 program only where the view's implementation was checked in the session, and this call sees
 to it for what `entries` reach — each such view's directory checked on its own, from a fresh
 start, and its programs taken, then again over what those reach (`none`: every program of the
-session, what a dump or an emit prints). Nobody names a directory to run a program
-(`LANGUAGE.md`, "Linked by reach"); a program that runs something asks once, and the calls
+session, what a dump or an emit prints and a lowered run lowers). Nobody names a directory to
+run a program (`LANGUAGE.md`, "Linked by reach"); a program that runs something asks once, and
+the calls
 below link what the session holds by then, stopping at a view's function that has none
 (`unlinked`). It links programs: `session_linked`, K's join of theorems, still names its
 directories and refuses a session that rests on a check made here.
@@ -798,7 +799,7 @@ the variable stood, and the answer says `has no source: reads_differently`.
 and the tree compared with the one it was written from (`sexpr_eq`), so a symbol that holds a
 space, is empty, ends in a dot or reads as a numeral, and a string holding a number that is no
 byte, get no text. It is not named `write`: that is the host's call for bytes to the output
-(`kernel/host.shard`), which most files that hold a tree also open. What is kept goes through
+(`std/host.shard`), which most files that hold a tree also open. What is kept goes through
 it: the sidecar is written a line an entry, each the text of the entry's tree, and an entry
 without one refuses the file (`sidecar.shard render_sidecar`). `show_sexpr` stays for a message,
 which must always appear. `write_file` is the formatter's

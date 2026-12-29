@@ -60,7 +60,7 @@ to is `COMPILE.md`.
     a view at the level of system calls (`v3/os/world`): what a call does is a law, proven of
     the machine's model, with no axiom; a platform function is an ordinary function over the
     calls (`v3/os/write.shard`); and the binary's theorem is for every list of answers
-    (rulings 29 and 42). The toolchain's own programs still call six
+    (rulings 29 and 42). The toolchain's own programs still call seven
     externs that have no definition (`v3/std/host.shard`): what such a call does is stated as
     axioms, and a binary's contract names the axioms it trusts.
 11. The evaluator defines what "run" means. Every other way of running is compared with it.
@@ -150,7 +150,9 @@ The detail, file by file, is in `KERNEL.md`.
   byte tested by its number, a string's bytes made a run and decided to be a text where
   the string ends; and a string literal of Lean's, whose bytes are a run: its numbers where
   the literal is hashed and where it is expanded to its characters, and the run's decision
-  of equality where two literals are compared. That these are Lean's `String.fromUTF8?`, `String.append`,
+  of equality where two literals are compared; and where K's import and the replay's
+  command print a line, the library's host file (`v3/std/host.shard`), which hands the
+  host a text's bytes as their numbers — what no check reads. That these are Lean's `String.fromUTF8?`, `String.append`,
   `Nat.repr`, `Int.repr` and equality is proven in `v3/std/tie/string.shard`, and that the
   run of bytes and the byte are Lean's `ByteArray` and `UInt8` in `v3/std/tie/bytes.shard`,
   which no program reads and CI checks — the order is the library's own, stated over a
@@ -1009,7 +1011,7 @@ admitted that the logic does not derive.
     stated leans: checkpoints.) The first was set aside when its design was put: a text
     is cut by functions of the library's own (ruling 58). The other two are built: a
     command's arguments are texts where its entry takes them, one that is no UTF-8 a usage
-    error (`v3/kernel/host.shard` `args_text`), and a flag's number is read by the
+    error (`v3/std/host.shard` `args_text`), and a flag's number is read by the
     library's `String.toNat?`, a digit or more and nothing else.
     Not ruled: what spares the libraries' own proofs, the four fifths (`OPEN.md` §3). Not
     built: a package, a structure of functions passed to a function; a literal's value
@@ -2086,11 +2088,11 @@ admitted that the logic does not derive.
     agent's, reported with the build: that a printer shows raw bytes which are no UTF-8
     as escapes, where a boundary refuses them; that a level's normal form now orders two
     names by the library's order of two texts, which K therefore runs (§4); and that the
-    import's JSON keys stay bytes. Not built: of a byte type nothing, the tree holding four
+    import's JSON keys stay bytes. Of a byte type it built nothing: the tree then held four
     forms of a byte — the toolchain's `Int`, the text module's `Nat`, Lean's `UInt8` and
-    `ByteArray` in the programs that are no toolchain's (`v3/std/bytes.shard`,
-    `v3/std/host.shard`), and the compile system's `Nat`. (The names of the two types and
-    what the arc leaves alone are ruling 68's.)
+    `ByteArray` in the programs that were no toolchain's, and the compile system's `Nat`.
+    (The names of the two types and what the arc leaves alone are ruling 68's; their shape
+    and what is built of them, ruling 69's.)
 
 68. *The byte types are to be `UInt8` and `ByteArray`, other fixed-width integers to follow;
     the compile system is not ported with them; the work is the library, with the toolchain
@@ -2298,7 +2300,53 @@ admitted that the logic does not derive.
     has the host; that the view of `v3/meta` changed in one signature (`program_run`'s
     arguments); the three places that became stricter on input nothing in the tree makes
     (`DECISIONS.md`, Files, modules and views); and that the compile step's drivers keep
-    their own lists and convert at the edge (ruling 68). Landing D is not released.
+    their own lists and convert at the edge (ruling 68). The report of landing C put
+    landing D with two choices inside it, a lean each — where the one host file lives:
+    `v3/std/host.shard`, the toolchain importing it and `v3/kernel/host.shard` deleted,
+    which takes a file out of the trust core's directory, the lean; or the kernel's file
+    kept and the library's deleted —; and what a host call hands over: lists of naturals,
+    a byte's number being a natural, so that the library converts with no pass through
+    integers, at one more row in the evaluator's table of plain types, the lean; or
+    integers as before — and asked: "Shall I build landing D with those two leans: move
+    the ordinary programs and pins onto the library's byte types, make `v3/std/host.shard`
+    the one host file with calls that hand naturals, and delete `v3/std/bytes.shard` and
+    `v3/kernel/host.shard`?" The owner: "Go ahead with landing D and your leans". (The
+    release of landing D, and two bare assents to stated leans: checkpoints, each cheap to
+    reopen. The file's move out of `v3/kernel/` is by this word.) BUILT OF LANDING D
+    (`DECISIONS.md`, Files, modules and views, "One host file on plain data; the ordinary
+    programs on the library's bytes"): the library's host file is the one host file — the
+    World, seven externs declared on plain data, a run of bytes a list of naturals, and the
+    same calls over the library's text and run of bytes —, every toolchain source imports
+    it, and the kernel's is gone; the tree's ordinary programs, the pins and the two
+    contracts stand on the library's `UInt8` and `ByteArray`, each contract's nine axioms
+    stated over the externs as declared; a derived rendering answers the library's run of
+    bytes; and the evaluator's driver supplies no type of Lean's at an extern. §4's
+    sentence on K names the host file by which K's import prints. The agent's, in building
+    it and reported with it: that `v3/std/bytes.shard` is not deleted outright — what the
+    tie's files cite of Lean's two types stands beside the tie
+    (`v3/std/tie/init_bytes.shard`), which no program imports, as the files of ruling 61
+    do —; that rule 10's sentence counts SEVEN externs where it said six, the toolchain's
+    own file having had a seventh (`read_range`) that the sentence had not counted; that
+    the byte array's two functions between a run and a list of numbers are loops inside
+    the module that keep no frame a byte, proven the view's; that the driver takes a run
+    of bytes at an extern as `(List Int)` beside `(List Nat)`, pins and the search's tasks
+    declaring externs of their own so, keeps its own lists as integers, hands the host
+    each number by its remainder modulo 256, and performs the seventh extern, which it
+    had left stuck; that a contract's proof opens the host file's functions by their
+    equations, the host file being a plain file still (ruling 64; `OPEN.md` §3); two
+    functions added to the host file for the programs; the smallest edits of the compile
+    step's files (ruling 68); and, older than the landing and met by every program once
+    there was one host file, that a run of a program's lowered form was linked only by
+    what its entry reaches, mended. FOUND BY THE PROBE of that build, which found no
+    defect in what the landing wrote, mended and pinned, in the loader's account above K
+    and the check that the World is used once (§4): three ways a `bin` was accepted of a
+    program its checks had not judged, each older than the landing — the walk of the
+    entry's closure stopped after a fixed count of calls and answered the part it had
+    walked; the types that box a World were a fixpoint cut off after a fixed count of
+    passes; and an extern declared with no World, which the host performs by its name all
+    the same, was a pure function to the check. A bin's checks judge the whole closure or
+    refuse it, and its roster holds threaded externs alone (`DECISIONS.md`, Programs and
+    the back end, "The checks behind a `bin` judge the whole program or refuse it").
 
 The text of rules 25 and 26, written from rulings 12 and 13: "LAW 25 and 26 look good to ratify."
 
