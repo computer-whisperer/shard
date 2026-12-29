@@ -1051,6 +1051,37 @@ entries are explained under "Measured" at the end.
     library's bytes and Lean's byte array of it have the same numbers
     (`toNats_toInit`), and `String.toInit_fromUTF8Nats` says what a literal is as Lean's
     `String`. Every theorem that was there stands, restated where it named a text's bytes.
+- ★ THE SOURCE READER SCANS THE LIBRARY'S BYTES (2026-12-29; `LAW.md` §6, 69, the first
+  stage of landing C: `v3/kernel/host.shard`, `v3/kernel/util.shard`, `v3/kernel/sym.shard`,
+  `v3/ast/sexpr.shard` and what holds a string token or calls the reader). A file's content
+  is a `ByteArray` from the host function that reads it to the reader that scans it, and
+  what the reader cuts out is a `ByteArray` (a string token: any bytes) or passes the text
+  module's decision (`String.fromUTF8?`: a symbol). The agent's choices, reported: (1) THE
+  READER RECURSES ON THE LIST OF BYTES, `(List UInt8)` asked once of the run, and tests a
+  byte through its number (`byte_is`, `byte_ws`, `byte_digit`, `byte_hex`) — not on the
+  run's NUMBERS (`ByteArray.toNats`), which would have left every function as it stood but
+  for `Int` to `Nat`: a pass over the file to make the numbers, a frame of the stack for
+  each byte in that pass, and a token made again of numbers that the type no longer knows
+  to be bytes. Scanned as bytes a token is the very cells read. (2) THE EXTERNS ARE
+  UNCHANGED — the host hands a list of integers, as the design put to the owner said ("as
+  now") — and the run is made of that list, and the list of a run, in two functions of the
+  helper file, each by an accumulator and one reverse: a file's bytes are more than a
+  stack holds frames (a file of 10.5 MB reads on both engines). Whether the externs are to
+  hand naturals is left to the one host file (`OPEN.md` §3). (3) THE HOST FUNCTIONS OVER
+  THE HOST'S OWN LIST STAY UNDER TEMPORARY NAMES (`read_file_ints`, `read_range_ints`,
+  `write_file_ints`) for the readers the later stages port — the JSON reader, the Init
+  index, the records —, so that no file is converted to a run and back for them; the
+  loader reads a file of the tree once, as the list its records note, and makes the run
+  for the reader. (4) A hex digit's value is a `Nat`, 0 for a byte that is none, asked
+  after the test, where the integer function answered −1. (5) ONE EDGE BEHAVES OTHERWISE:
+  a `\u{…}` escape past U+10FFFF put a number above 255 into a string token, which a
+  token now cannot hold — each computed byte is its number modulo 256 —; such a token is
+  still no UTF-8 and a literal of it still refused, but `source_text` writes it back
+  where it answered none (`OPEN.md` §1, the row of that escape). The reader's test that
+  held "a string holding a number that is no byte is not written" is restated to what
+  the type now says. (6) The view of `v3/meta` changed in one signature: `sidecar_read`
+  takes a `ByteArray`. Ported by a worker agent in a copy of the tree from a written
+  brief, its every file read into the tree and gated by the main session.
 
 ## The toolchain as a library
 
@@ -2741,7 +2772,7 @@ entries are explained under "Measured" at the end.
 
 - ★ `Symbol` is an ordinary type, `(type Symbol (MkSym String))` in `kernel/sym.shard` —
   its text, the library's (`v3/std/string`) —, with ordinary operations (`sym`, `sym_str`, `sym_eq`,
-  `sym_append`, `sym_of_chars?`), and no reader or engine knows it (`LAW.md` rule 26); not a built-in stored
+  `sym_append`, `sym_of_bytes?`), and no reader or engine knows it (`LAW.md` rule 26); not a built-in stored
   as an interned id, which it was: it had no type in the logic, and nine tenths of the
   toolchain's functions were out of the checker's reach for it. Not the interned id kept
   beside the declaration as an engine's shortcut — rule 26 allows one, but it saved nothing on
@@ -2762,7 +2793,7 @@ entries are explained under "Measured" at the end.
   the module's functions alone. Not a `Name` literal in place of symbols —
   K's `Name` is built of them.
 - A symbol is made of other symbols' texts, or of bytes from outside by a function that
-  answers none (`kernel/sym.shard`: `sym_append`, `sym_nat`, `sym_int`, `sym_of_chars?`;
+  answers none (`kernel/sym.shard`: `sym_append`, `sym_nat`, `sym_int`, `sym_of_bytes?`;
   `kernel/name.shard`: `name_sym`, a name's rendering as one symbol). Built a landing before
   the field became a `String`, so that every output of that landing was byte for byte what
   it had been: a `String` of bytes needs Init's validator and an answer
@@ -2780,7 +2811,7 @@ entries are explained under "Measured" at the end.
   UTF-8 the text they spell, any others a mark and their numbers (`sym_of_chars`; the
   owner: "This works -- land with the reversible spelling.", `LAW.md` §6, 43). It was kept
   only until the printers gave text and went with its last caller: a symbol of what a
-  printer built is `(sym t)`, and a symbol of bytes is made by `sym_of_chars?` alone, which
+  printer built is `(sym t)`, and a symbol of bytes is made by `sym_of_bytes?` alone, which
   refuses. Turned down when it was built, and still: every printer converted in the
   landing that made a symbol a `String` — nothing could land in stages —; a way to fail
   threaded through pure builders for a failure that a right printer never produces; one

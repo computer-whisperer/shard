@@ -15,6 +15,7 @@
 
 (import "etable.shard")
 (import "erase.shard")
+(import "../std/bytearray")
 (use Init Bool Eq Int List Nat Option Prod absurd congrArg ne_true_of_eq_false)
 (use Init.Bool false true)
 (use Init.List cons nil)
@@ -53,6 +54,7 @@
 (use meta.Scope)
 (use ast.sexpr.SExpr)
 (use std.string)
+(use std.bytearray)
 
 ;; ---- pre-registration ----------------------------------------------------------------
 ;; a file's E heads — name, kind, arity, a type's constructors — before any body. A `realize`
@@ -1900,15 +1902,18 @@
 ;; two spellings — a file's own type `List`, or a function of its own under the module's
 ;; dotted name, changes nothing of what its literals are. The function's written binders are
 ;; the bytes and their evidence
-(fn read_etext ((r Rd) (bs (List Int))) TRes
-  (if (bool_not (utf8_valid bs)) (TErr (sym "bad_string") "a string literal's bytes are not UTF-8")
-  (match (es_info (rd_es r) (n1 (sym "List")))
-    ((some (EIInd _ (cons nil_id (cons cons_id nil))))
-     (if (text_fn_info (es_info (rd_es r) (text_fn_id)))
-       (TOk (ECall (text_fn_id) (list (cons_chain cons_id nil_id (nat_lits bs)))))
-       (TErr (sym "no_text")
-         "a string literal is the library's text, and std.string.String.fromUTF8Nats is not in sight")))
-    (_ (TErr (sym "no_list") "a string literal needs Init's List")))))
+(fn read_etext ((r Rd) (b ByteArray)) TRes
+  (match (String.fromUTF8? b)
+    (none (TErr (sym "bad_string") "a string literal's bytes are not UTF-8"))
+    ((some _)
+     (match (es_info (rd_es r) (n1 (sym "List")))
+       ((some (EIInd _ (cons nil_id (cons cons_id nil))))
+        (if (text_fn_info (es_info (rd_es r) (text_fn_id)))
+          (TOk
+            (ECall (text_fn_id) (list (cons_chain cons_id nil_id (nat_lits (ByteArray.toNats b))))))
+          (TErr (sym "no_text")
+            "a string literal is the library's text, and std.string.String.fromUTF8Nats is not in sight")))
+       (_ (TErr (sym "no_list") "a string literal needs Init's List"))))))
 (fn text_fn_id () Name
   (Str (Str (n2 (sym "std") (sym "string")) (sym "String")) (sym "fromUTF8Nats")))
 ;; a character literal, the library's character (elab.shard elab_char): the structure's
@@ -1936,11 +1941,11 @@
     ((some (EIFn n)) (= n 2))
     ((some (EISig n)) (= n 2))
     (_ false)))
-(fn nat_lits ((bs (List Int))) (List ETerm)
+(fn nat_lits ((bs (List Nat))) (List ETerm)
   (measure (struct bs))
   (match bs
     (nil nil)
-    ((cons b r) (cons (ELit (LNat b)) (nat_lits r)))))
+    ((cons b r) (cons (ELit (LNat (Int.ofNat b))) (nat_lits r)))))
 (fn list_in_scope ((r Rd)) (Option (Prod Name Name))
   (match (type_ident (rd_es r) (rd_sc r) (rd_env r) (n1 (sym "List")))
     ((TyOk (ETCon id _) _) (list_cells r id))

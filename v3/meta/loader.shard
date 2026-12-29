@@ -39,6 +39,7 @@
 (import "proved.shard")
 (import "../ast/base.shard")
 (import "../ast/records.shard")
+(import "../std/bytearray")
 (use Init Bool Eq Int List Nat Not Option Prod absurd congrArg if_pos ne_true_of_eq_false)
 (use Init.Bool false true)
 (use Init.List cons nil)
@@ -118,6 +119,7 @@
 (use ast.sexpr.SExpr)
 (use ast.script.Tried)
 (use std.string)
+(use std.bytearray)
 
 ;; ---- paths ---------------------------------------------------------------------------
 ;; normalized: empty and `.` components dropped, `..` pops; None if `..` would climb above the start
@@ -619,12 +621,15 @@
 ;; noted — the bytes, or that there was no such file —; in a reading that stands on a record,
 ;; from the record's files, and a path the record does not hold is noted and answered as no
 ;; file (kc_plain refuses such a reading). Lean's export is not read here: it is the index's
-;; to read by ranges, and a record names it by the index's header
-(fn ld_read ((l Load) (rel String) (w World)) (Prod (Prod Load (Option (List Int))) World)
+;; to read by ranges, and a record names it by the index's header. The file comes from the
+;; host and from a record as the host's list of integers, which is what a record notes
+;; (kept.shard, proved.shard); what a reading is handed is the run of those bytes
+(fn ld_read ((l Load) (rel String) (w World)) (Prod (Prod Load (Option ByteArray)) World)
   (match (ld_read_src l rel w)
     ((Prod.mk (Prod.mk l1 r) w1)
      (Prod.mk
-       (Prod.mk (if (pv_on l1) (with Load l1 (seen (cons (pv_seen rel r) (Load.seen l1)))) l1) r)
+       (Prod.mk (if (pv_on l1) (with Load l1 (seen (cons (pv_seen rel r) (Load.seen l1)))) l1)
+         (held_run r))
        w1))))
 ;; whether the load takes files' proofs as checked: asked to (--proved), and a plain load that
 ;; checks — no kept checks beside it, not the reading of programs alone, not both readings,
@@ -644,15 +649,15 @@
 ;; sidecar
 (fn pv_seen0 ((dir String)) (List PvFile)
   (if (= dir "") nil
-  (list (pv_seen (join_path (base_rel)) (some (base_source)))
+  (list (pv_seen (join_path (base_rel)) (some (ints_of_run (base_source))))
     (pv_seen (String.append (drop_shard_suffix (join_path (base_rel))) ".auto.shard") none))))
 (fn ld_read_src ((l Load) (rel String) (w World)) (Prod (Prod Load (Option (List Int))) World)
   (match (Load.src l)
     (KcHost
-      (match (read_file_at (root_path l rel) w)
+      (match (read_file_ints (root_path l rel) w)
         ((Prod.mk r w1) (Prod.mk (Prod.mk l r) w1))))
     ((KcLog rs)
-     (match (read_file_at (root_path l rel) w)
+     (match (read_file_ints (root_path l rel) w)
        ((Prod.mk r w1)
         (Prod.mk (Prod.mk (with Load l (src (KcLog (cons (KcFile rel r) rs)))) r) w1))))
     ((KcHeld fs strays)
@@ -1082,7 +1087,7 @@
 (fn import_form ((args (List SExpr))) Form
   (match args
     ((cons (SStr bs) nil)
-     (match (text_of_utf8? bs)
+     (match (String.fromUTF8? bs)
        ((some p) (FImportFile p))
        (none (FBad (sym "bad_import") "(import \"FILE\"): the path is no UTF-8"))))
     ((cons (SSym i) _)
@@ -4888,7 +4893,7 @@
   (if (bool_not (pv_file_ok l ms)) (Prod.mk (Prod.mk l ms) w)
   (match (init_opened l w)
     ((Prod.mk (Prod.mk l1 _) w1)
-     (match (read_file_at (pv_path l1 (Fx.module (ModSt.fx ms))) w1)
+     (match (read_file_ints (pv_path l1 (Fx.module (ModSt.fx ms))) w1)
        ((Prod.mk none w2) (Prod.mk (Prod.mk l1 ms) w2))
        ((Prod.mk (some bs) w2)
         (match (pv_parse bs)
@@ -4988,7 +4993,7 @@
                (none (Prod.mk (Prod.mk l ms) w))
                ((some fs)
                 (match
-                  (write_file_at (pv_path l (Fx.module (ModSt.fx ms)))
+                  (write_file_ints (pv_path l (Fx.module (ModSt.fx ms)))
                     (pv_text
                       (pv_rec (utf8 (show_name (Fx.module (ModSt.fx ms)))) (utf8 (pv_export l))
                         (Load.budget l)
@@ -5233,7 +5238,7 @@
        (_ (Prod.mk (Prod.mk l ms) w))))))
 ;; (import "../…/std/string"): from the file's own directory to the root's
 (fn text_import ((rel (List String))) SExpr
-  (SList (list (SSym (sym "import")) (SStr (utf8 (text_up rel "std/string"))))))
+  (SList (list (SSym (sym "import")) (SStr (String.toUTF8 (text_up rel "std/string"))))))
 (fn text_up ((rel (List String)) (acc String)) String
   (measure (struct rel))
   (match rel
@@ -5245,7 +5250,7 @@
 ;; declarations take found, its leading directives split off, its sidecar read — and its first
 ;; stages run (mod_list). A text that does not read or expand is its file's record and no
 ;; module
-(fn text_open ((l Load) (rel (List String)) (mp Name) (view Bool) (src (List Int)) (w World))
+(fn text_open ((l Load) (rel (List String)) (mp Name) (view Bool) (src ByteArray) (w World))
   (Prod (Prod Load (Option ModSt)) World)
   (match (read_all src)
     ((RAErr e off)
@@ -6855,12 +6860,12 @@
   (match fs
     (nil (Prod.mk none w))
     ((cons (KcFile p b) r)
-     (match (read_file_at (root_path l p) w)
+     (match (read_file_ints (root_path l p) w)
        ((Prod.mk now w1) (if (kc_bytes_eq b now) (kc_same l r w1) (Prod.mk (some p) w1)))))))
 (fn kc_check ((l0 Load) (dir (List String)) (w0 World)) (Prod Load World)
   (match (kc_start l0 w0)
     ((Prod.mk (Prod.mk l lb) w)
-     (match (read_file_at (kc_file l dir) w)
+     (match (read_file_ints (kc_file l dir) w)
        ((Prod.mk none w1) (kc_fresh l lb dir "no record" w1))
        ((Prod.mk (some bs) w1)
         (match (kc_parse bs)
@@ -6964,7 +6969,7 @@
                 (match (kc_export lc)
                   ((Prod.mk n b)
                    (match
-                     (write_file_at (kc_file l dir)
+                     (write_file_ints (kc_file l dir)
                        (kc_text
                          (kc_rec (join_path dir) n b (Load.budget lc)
                            (kc_mods_text (kc_mods_of lc lf))

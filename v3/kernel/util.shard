@@ -11,12 +11,14 @@
 (import "../std/list.shard")
 (import "../std/string")
 (import "../std/bytearray")
+(import "../std/uint")
 (use Init Bool Int List Nat Option Ordering Prod congrArg)
 (use Init.Bool false true)
 (use Init.List cons nil)
 (use Init.Option none some)
 (use std.string)
 (use std.bytearray)
+(use std.uint)
 
 ;; ---- lists ------------------------------------------------------------
 
@@ -341,7 +343,7 @@
 (fn max_int ((a Int) (b Int)) Int (if (< a b) b a))
 (fn max_nat ((a Nat) (b Nat)) Nat (if (< a b) b a))
 
-;; a hex digit's value, -1 for a non-digit (json.shard's escapes, sexpr.shard's)
+;; a hex digit's value, -1 for a non-digit (json.shard's escapes)
 (fn hex_val ((c Int)) Int
   (if (is_digit c) (- c 48)
   (if (bool_and (<= 97 c) (<= c 102)) (+ 10 (- c 97))
@@ -354,3 +356,56 @@
   (match (text_of_utf8? bs)
     ((some _) true)
     (none false)))
+
+;; ---- the library's bytes ----------------------------------------------------------------
+;; A byte is the library's `UInt8` (std/uint) and a run of bytes its `ByteArray`
+;; (std/bytearray). What scans a run asks for the list of its bytes once and recurses on it,
+;; and a byte is tested by its number: `byte_is` at one number, `byte_in` between two
+(fn byte_is ((c UInt8) (n Nat)) Bool (= (UInt8.toNat c) n))
+(fn byte_in ((c UInt8) (lo Nat) (hi Nat)) Bool
+  (bool_and (<= lo (UInt8.toNat c)) (<= (UInt8.toNat c) hi)))
+(fn byte_ws ((c UInt8)) Bool
+  (bool_or (byte_is c 32) (bool_or (byte_is c 10) (bool_or (byte_is c 13) (byte_is c 9)))))
+(fn byte_digit ((c UInt8)) Bool (byte_in c 48 57))
+(fn byte_hex ((c UInt8)) Bool
+  (bool_or (byte_digit c) (bool_or (byte_in c 97 102) (byte_in c 65 70))))
+;; a hex digit's value, asked after `byte_hex`: 0 for a byte that is none
+(fn byte_hex_val ((c UInt8)) Nat
+  (if (byte_digit c) (- (UInt8.toNat c) 48)
+  (if (byte_in c 97 102) (+ 10 (- (UInt8.toNat c) 97))
+  (if (byte_in c 65 70) (+ 10 (- (UInt8.toNat c) 65))
+  0))))
+;; every byte as `\xHH`
+(fn hex_of_bytes ((bs (List UInt8))) String
+  (measure (struct bs))
+  (match bs
+    (nil "")
+    ((cons b r)
+     (String.append
+       (String.append "\\x"
+         (String.append (hex_digit_text (Int.ofNat (/ (UInt8.toNat b) 16)))
+           (hex_digit_text (Int.ofNat (mod (UInt8.toNat b) 16)))))
+       (hex_of_bytes r)))))
+;; a run of bytes shown in a printer's text, which cannot refuse: the text the bytes spell
+;; where they are UTF-8; where they are not, each byte as `\xHH`. No boundary: bytes that are
+;; to BE a text pass `String.fromUTF8?` and are refused
+(fn shown_run ((b ByteArray)) String
+  (match (String.fromUTF8? b)
+    ((some s) s)
+    (none (hex_of_bytes (ByteArray.toList b)))))
+;; The host's edge. The host hands and takes a list of integers, each a byte's number
+;; (host.shard); `run_of_ints` is the run of such a list — an integer that is no byte is
+;; taken by its absolute value modulo 256 — and `ints_of_run` the list of a run. Each walks
+;; with an accumulator and reverses once: a file's bytes are more than a stack holds frames
+(fn run_of_ints_go ((is (List Int)) (acc (List UInt8))) (List UInt8)
+  (measure (struct is))
+  (match is
+    (nil acc)
+    ((cons i r) (run_of_ints_go r (cons (UInt8.ofNat (Int.natAbs i)) acc)))))
+(fn run_of_ints ((is (List Int))) ByteArray (ByteArray.ofList (rev (run_of_ints_go is nil))))
+(fn ints_of_run_go ((bs (List UInt8)) (acc (List Int))) (List Int)
+  (measure (struct bs))
+  (match bs
+    (nil acc)
+    ((cons b r) (ints_of_run_go r (cons (Int.ofNat (UInt8.toNat b)) acc)))))
+(fn ints_of_run ((b ByteArray)) (List Int) (rev (ints_of_run_go (ByteArray.toList b) nil)))

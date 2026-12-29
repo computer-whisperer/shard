@@ -62,7 +62,7 @@ joined and `sym_nat` a number's digits — ordinary functions over
 `(type Symbol (MkSym String))`, the text the library's (`v3/std/string`). A symbol of bytes that
 come from outside is made only through the text module's decision of well-formed UTF-8
 (`String.fromUTF8?`), which answers none where they are none — a source file's by
-`sym_of_chars?`, where the reader refuses such a symbol (`bad_symbol`); a name of Lean's export
+`sym_of_bytes?`, where the reader refuses such a symbol (`bad_symbol`); a name of Lean's export
 by the JSON reader's accessor, where the record is malformed. Nothing else makes a symbol of bytes: the toolchain's own printers give
 texts, and a symbol of one is `(sym t)`. `(quote x)` is refused `no_quote`
 with the spelling to write (pin `quote_refused`), and so is the mark `'x` by the reader
@@ -561,7 +561,12 @@ file; two things about how they are written set them apart.
   structural clause or none and are programs (`group_measure`). A size is the one derivation a
   build reads: its functions are definitions with no program, the loader makes them under
   `--unchecked` too, and the Rust reader passes the form over.
-- **Text there is a list of bytes, `(List Int)`, and a literal is the library's `String`.** A
+- **Bytes there are the library's where the source reader takes them, and a list of integers
+  elsewhere still; a literal is the library's `String`.** A source file's bytes are a
+  `ByteArray` (`v3/std/bytearray`) from the host function that reads the file to the reader
+  that scans them, a `UInt8` a step, and a string token holds one. The readers not yet on
+  the byte types — the JSON reader, the Init index, the records of kept and proved checks —
+  scan a `(List Int)`, and for them a
   literal used as bytes is converted: `(utf8 "…")` (`kernel/util.shard`); without the
   conversion a function the checker reads is refused `type_mismatch: expected (List Int),
   found std.string.String`. The sources convert every such literal, also in a function that is a

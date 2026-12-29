@@ -2263,7 +2263,17 @@ admitted that the logic does not derive.
     the hashes stay and the programs are compared too. The agent's, reported with it: that
     a constant of Lean's library which two files each realize is no clash, and that the
     Rust reader, which is trusted, is left as it was — it refuses nothing the loader
-    refuses (`DECISIONS.md`, Files, modules and views; `OPEN.md` §1).
+    refuses (`DECISIONS.md`, Files, modules and views; `OPEN.md` §1). BUILT OF LANDING C, its
+    first stage: the host file's functions give and take a run of the library's bytes, and
+    the source reader scans one, a string token a `ByteArray` (`DECISIONS.md`, Files,
+    modules and views, "The source reader scans the library's bytes"). The agent's, in
+    building it and reported with it: that landing C is built in stages, each a commit —
+    the host file and the source reader; the JSON reader, the Init index and K's literal
+    bytes, with the full replay; the records, a run's arguments and trace —; that the
+    reader recurses on the list of bytes and not on their numbers; that the externs hand a
+    list of integers still, the run made of it at one edge; and the temporary functions
+    over the host's own list, each to go with its last caller. §4's sentence on K is as it
+    was: K's own files call nothing new in this stage.
 
 The text of rules 25 and 26, written from rulings 12 and 13: "LAW 25 and 26 look good to ratify."
 

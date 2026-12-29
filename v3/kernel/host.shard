@@ -5,16 +5,22 @@
 ;;; what crosses to the host is bytes, as (List Int). These are the toolchain's
 ;;; signatures; the library declares v3/std/host.shard's, over ByteArray, and ev.shard's
 ;;; driver reads either by the declared type.
-;;; Below the externs, the same calls for a program whose text is the library's `String`:
-;;; the arguments as texts (`args_text`), a text written (`print`, `print_line`), a file
-;;; named by a text (`read_file_at`, `read_range_at`, `write_file_at`). A file's CONTENT
-;;; stays bytes: it is input not yet read, and what reads it says where it is text.
+;;; Below the externs, the same calls for a program whose text is the library's `String`
+;;; and whose bytes are the library's `ByteArray` (std/bytearray): the arguments as texts
+;;; (`args_text`), a text written (`print`, `print_line`), a run of bytes written
+;;; (`write_bytes`), a file named by a text (`read_file_at`, `read_range_at`,
+;;; `write_file_at`). A file's CONTENT is a run of bytes: it is input not yet read, and what
+;;; reads it says where it is text. The run is made of the host's list, and the list of a
+;;; run, here (util.shard `run_of_ints`, `ints_of_run`).
 
 (import "util.shard")
 (import "../std/string")
+(import "../std/bytearray")
 (use Init Bool Int List Option Prod)
+(use Init.Option none some)
 (use kernel.util)
 (use std.string)
+(use std.bytearray)
 (type World (World Int))
 
 (extern get_args ((w World)) (Prod (List (List Int)) World))
@@ -36,9 +42,26 @@
     ((Prod.mk args w1) (Prod.mk (texts_of_utf8? args) w1))))
 (fn print ((s String) (w World)) World (write (utf8 s) w))
 (fn print_line ((s String) (w World)) World (write_line (utf8 s) w))
-(fn read_file_at ((path String) (w World)) (Prod (Option (List Int)) World)
+(fn write_bytes ((b ByteArray) (w World)) World (write (ints_of_run b) w))
+;; what a read handed back, as a run
+(fn held_run ((r (Option (List Int)))) (Option ByteArray)
+  (match r
+    ((some bs) (some (run_of_ints bs)))
+    (none none)))
+(fn read_file_at ((path String) (w World)) (Prod (Option ByteArray) World)
+  (match (read_file (utf8 path) w)
+    ((Prod.mk r w1) (Prod.mk (held_run r) w1))))
+(fn read_range_at ((path String) (off Int) (n Int) (w World)) (Prod (Option ByteArray) World)
+  (match (read_range (utf8 path) off n w)
+    ((Prod.mk r w1) (Prod.mk (held_run r) w1))))
+(fn write_file_at ((path String) (b ByteArray) (w World)) (Prod Bool World)
+  (write_file (utf8 path) (ints_of_run b) w))
+;; The same three over the host's own list of integers, for the callers that hold a file's
+;; bytes so: the JSON reader's, the Init index, the on-demand Init loader, the kept and the
+;; proved records, SHA-256, the evaluator's driver. Each goes with its last caller
+(fn read_file_ints ((path String) (w World)) (Prod (Option (List Int)) World)
   (read_file (utf8 path) w))
-(fn read_range_at ((path String) (off Int) (n Int) (w World)) (Prod (Option (List Int)) World)
+(fn read_range_ints ((path String) (off Int) (n Int) (w World)) (Prod (Option (List Int)) World)
   (read_range (utf8 path) off n w))
-(fn write_file_at ((path String) (bytes (List Int)) (w World)) (Prod Bool World)
+(fn write_file_ints ((path String) (bytes (List Int)) (w World)) (Prod Bool World)
   (write_file (utf8 path) bytes w))

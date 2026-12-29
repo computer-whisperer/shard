@@ -34,6 +34,7 @@
 (import "../ast/base.shard")
 (import "inhabit.shard")
 (import "../ast/script.shard")
+(import "../std/bytearray")
 (use Init Bool Int List Nat Option Prod)
 (use Init.Bool false true)
 (use Init.List cons nil)
@@ -70,6 +71,7 @@
 (use meta.MCtx)
 (use meta.URes)
 (use std.string)
+(use std.bytearray)
 
 ;; what elaboration generates beside the term: the owner the names hang under, the next
 ;; matcher's number, the declarations made so far in admission order (already checked into
@@ -481,30 +483,32 @@
 ;; here, a cell a byte, and not read as a `(list …)`, which counts a level an element
 (fn nm_text () Name (n2 (sym "std") (sym "string")))
 (fn text_const ((s String)) Expr (mk_const (Str (nm_text) (sym s)) nil))
-(fn bytes_expr ((bs (List Int))) Expr
+(fn bytes_expr ((bs (List Nat))) Expr
   (measure (struct bs))
   (match bs
     (nil (mk_app (mk_const (n2 (sym "List") (sym "nil")) (list LZero)) (mk_const (nm_nat) nil)))
     ((cons b r)
      (mk_app_n (mk_const (n2 (sym "List") (sym "cons")) (list LZero))
-       (list (mk_const (nm_nat) nil) (mk_lit (LitNat b)) (bytes_expr r))))))
-(fn all_ascii ((bs (List Int))) Bool
+       (list (mk_const (nm_nat) nil) (mk_lit (LitNat (Int.ofNat b))) (bytes_expr r))))))
+(fn all_ascii ((bs (List Nat))) Bool
   (measure (struct bs))
   (match bs
     (nil true)
     ((cons b r) (if (< b 128) (all_ascii r) false))))
-(fn elab_text ((e El) (bs (List Int)) (expected (Option Expr))) ERes
-  (if (bool_not (utf8_valid bs)) (EErr (sym "bad_string") "a string literal's bytes are not UTF-8")
-  (let ((l (bytes_expr bs)))
-    (check_expected e
-      (mk_app_n (mk_const (Str (Str (nm_text) (sym "String")) (sym "fromUTF8Nats")) nil)
-        (list l
-          (mk_app_n (text_const (if (all_ascii bs) "utf8_ascii_sound" "utf8_ok_sound"))
-            (list l
-              (mk_app_n (mk_const (n2 (sym "Eq") (sym "refl")) (list (LSucc LZero)))
-                (list (mk_const (nm_bool) nil) (mk_const (n2 (sym "Bool") (sym "true")) nil)))))))
-      (text_const "String")
-      expected))))
+(fn elab_text ((e El) (b ByteArray) (expected (Option Expr))) ERes
+  (match (String.fromUTF8? b)
+    (none (EErr (sym "bad_string") "a string literal's bytes are not UTF-8"))
+    ((some _)
+     (let ((bs (ByteArray.toNats b)) (l (bytes_expr bs)))
+       (check_expected e
+         (mk_app_n (mk_const (Str (Str (nm_text) (sym "String")) (sym "fromUTF8Nats")) nil)
+           (list l
+             (mk_app_n (text_const (if (all_ascii bs) "utf8_ascii_sound" "utf8_ok_sound"))
+               (list l
+                 (mk_app_n (mk_const (n2 (sym "Eq") (sym "refl")) (list (LSucc LZero)))
+                   (list (mk_const (nm_bool) nil) (mk_const (n2 (sym "Bool") (sym "true")) nil)))))))
+         (text_const "String")
+         expected)))))
 
 ;; ---- a character literal is the library's character -----------------------------------------
 ;; `(char "x")` is the library's `Char` of the one character written (docs/LAW.md §6, 66):

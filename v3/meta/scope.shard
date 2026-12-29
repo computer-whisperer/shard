@@ -9,6 +9,7 @@
 
 (import "../ast/sexpr.shard")
 (import "../kernel/k")
+(import "../std/bytearray")
 (use Init Bool Int List Nat Option Prod)
 (use Init.Bool false true)
 (use Init.List cons nil)
@@ -26,6 +27,7 @@
 (use kernel.name.Name)
 (use ast.sexpr.SExpr)
 (use std.string)
+(use std.bytearray)
 
 ;; the scope the loader builds (loader.shard): the module's own path
 ;; (Anon for a scratch file: declared names stay bare), the opened prefixes in
@@ -266,32 +268,33 @@
 ;; the one character written. Its number: the scalar value of bytes that are ONE well-formed
 ;; character of UTF-8 — none where they are no UTF-8, no character, or more than one. A
 ;; character's first byte says how many bytes it has, and each byte after it brings six bits
-(fn char_alone ((v Int) (r (List Int))) (Option Int)
+(fn char_alone ((v Nat) (r (List Nat))) (Option Int)
   (match r
-    (nil (some v))
+    (nil (some (Int.ofNat v)))
     (_ none)))
-(fn char_two ((v Int) (r (List Int))) (Option Int)
+(fn char_two ((v Nat) (r (List Nat))) (Option Int)
   (match r
     ((cons b t) (char_alone (+ (* v 64) (- b 128)) t))
     (_ none)))
-(fn char_three ((v Int) (r (List Int))) (Option Int)
+(fn char_three ((v Nat) (r (List Nat))) (Option Int)
   (match r
     ((cons b t) (char_two (+ (* v 64) (- b 128)) t))
     (_ none)))
-(fn char_four ((v Int) (r (List Int))) (Option Int)
+(fn char_four ((v Nat) (r (List Nat))) (Option Int)
   (match r
     ((cons b t) (char_three (+ (* v 64) (- b 128)) t))
     (_ none)))
-(fn char_scalar ((bs (List Int))) (Option Int)
-  (if (utf8_valid bs)
-    (match bs
-      (nil none)
-      ((cons a r)
-       (if (<= a 127) (char_alone a r)
-       (if (<= a 223) (char_two (- a 192) r)
-       (if (<= a 239) (char_three (- a 224) r)
-       (char_four (- a 240) r))))))
-    none))
+(fn char_scalar ((b ByteArray)) (Option Int)
+  (match (String.fromUTF8? b)
+    ((some _)
+     (match (ByteArray.toNats b)
+       (nil none)
+       ((cons a r)
+        (if (<= a 127) (char_alone a r)
+        (if (<= a 223) (char_two (- a 192) r)
+        (if (<= a 239) (char_three (- a 224) r)
+        (char_four (- a 240) r)))))))
+    (none none)))
 ;; the visible procedures derived for a capability at a type: none, the one, or — two modules
 ;; of the closure each derived it — several
 (fn derived_for ((sc Scope) (ty Expr) (cap Symbol)) (List Name)

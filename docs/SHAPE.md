@@ -234,7 +234,7 @@ host calls.
   names nothing of Lean's text any more —; a byte and a run of bytes are built under
   it, types of the library's own in two modules behind views (`v3/std/uint`,
   `v3/std/bytearray`; `LAW.md` §6, 68 and 69), proven Lean's `UInt8` and `ByteArray` in a
-  file apart, and a text's bytes are such a run — the toolchain's raw input and the
+  file apart, and a text's bytes are such a run, and the toolchain's source reader scans one — the rest of the toolchain's raw input and the
   tree's ordinary programs are not on them yet (`OPEN.md` §3) —; and a library is distributed as
   its source alone, its proofs passed over under records (`LAW.md` §6, 60; `OPEN.md` §3).
 - The full gate is an hour and a quarter in CI, and two hours where the

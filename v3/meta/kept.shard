@@ -31,7 +31,6 @@
 (use kernel.name)
 (use kernel.sym)
 (use kernel.util)
-(use ast.sexpr)
 (use std.string)
 
 (fn kc_version () Int 1)
@@ -273,7 +272,7 @@
   (if (sym_eq (KcSt.at st) (sym "head"))
     (match (starts_with_lit (utf8 "shard-kept ") line)
       ((some v)
-       (if (bool_and (kc_number v) (= (digits_val v 0) (kc_version)))
+       (if (bool_and (kc_number v) (= (kc_digits_val v 0) (kc_version)))
          (with KcSt st (at (sym "body")))
          (kc_bad st)))
       (none (kc_bad st)))
@@ -286,7 +285,8 @@
               ((some shown)
                (if (kc_number c)
                  (with KcSt st
-                   (k (with KcRec k (recs (cons (Prod.mk (digits_val c 0) shown) (KcRec.recs k))))))
+                   (k
+                     (with KcRec k (recs (cons (Prod.mk (kc_digits_val c 0) shown) (KcRec.recs k))))))
                  (kc_bad st)))
               (none (kc_bad st))))
            (none (kc_bad st))))
@@ -329,7 +329,7 @@
                                   (match (starts_with_lit (utf8 "budget ") line)
                                     ((some v)
                                      (if (kc_number v)
-                                       (with KcSt st (k (with KcRec k (budget (digits_val v 0)))))
+                                       (with KcSt st (k (with KcRec k (budget (kc_digits_val v 0)))))
                                        (kc_bad st)))
                                     (none (kc_bad st))))))))))))))))))))
 ;; numbers with a space before each, as kc_numbers writes them; none where the text is other
@@ -337,12 +337,13 @@
   (measure (struct bs))
   (match bs
     (nil
-      (if open (if (kc_number (rev cur)) (some (rev (cons (digits_val (rev cur) 0) acc))) none)
+      (if open (if (kc_number (rev cur)) (some (rev (cons (kc_digits_val (rev cur) 0) acc))) none)
       (some (rev acc))))
     ((cons c r)
      (if (= c 32)
        (if open
-         (if (kc_number (rev cur)) (kc_spaced r nil true (cons (digits_val (rev cur) 0) acc)) none)
+         (if (kc_number (rev cur)) (kc_spaced r nil true (cons (kc_digits_val (rev cur) 0) acc))
+         none)
          (kc_spaced r nil true acc))
      (if open (kc_spaced r (cons c cur) true acc)
      none)))))
@@ -359,7 +360,8 @@
               (if (kc_number h)
                 (let ((k (KcSt.k st)))
                   (with KcSt st
-                    (k (with KcRec k (mods (cons (KcMod n file (digits_val h 0)) (KcRec.mods k)))))))
+                    (k
+                      (with KcRec k (mods (cons (KcMod n file (kc_digits_val h 0)) (KcRec.mods k)))))))
                 (kc_bad st)))
              (none (kc_bad st))))
           (none (kc_bad st))))
@@ -371,15 +373,26 @@
   (match bs
     (nil none)
     ((cons c r) (if (= c 32) (some (Prod.mk (rev cur) r)) (kc_word r (cons c cur))))))
-;; digits, and at least one
+;; digits, and at least one; the number they spell
+(fn kc_digits ((bs (List Int))) Bool
+  (measure (struct bs))
+  (match bs
+    (nil true)
+    ((cons c r) (if (is_digit c) (kc_digits r) false))))
 (fn kc_number ((bs (List Int))) Bool
   (match bs
     (nil false)
-    (_ (all_digits bs))))
+    (_ (kc_digits bs))))
+(fn kc_digits_val ((bs (List Int)) (acc Int)) Int
+  (measure (struct bs))
+  (match bs
+    (nil acc)
+    ((cons c r) (kc_digits_val r (+ (* acc 10) (- c 48))))))
 ;; `N M`: two numbers
 (fn kc_two ((bs (List Int))) (Option (Prod Int Int))
   (match (kc_word bs nil)
     ((some (Prod.mk a b))
-     (if (bool_and (kc_number a) (kc_number b)) (some (Prod.mk (digits_val a 0) (digits_val b 0)))
-     none))
+     (if (bool_and (kc_number a) (kc_number b))
+       (some (Prod.mk (kc_digits_val a 0) (kc_digits_val b 0)))
+       none))
     (none none)))

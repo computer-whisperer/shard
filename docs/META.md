@@ -646,7 +646,7 @@ program that hands the result on takes the tree; a message takes the text.
 
 ```
 ;; text meets the trees here and nowhere else (v3/ast/sexpr.shard)
-(fn read_all    ((src (List Int))) RAll)                     ; built: every tree of a text
+(fn read_all    ((src ByteArray)) RAll)                      ; built: every tree of a text's bytes
 (fn source_text ((t SExpr)) (Option String))                 ; built: one line; `none` for a tree no text reads back to
 (fn write_file  ((forms (List SExpr))) (Option (List Int)))  ; laid out as a source file is
 
@@ -827,7 +827,7 @@ project is to keep the result, and only then.
 
 ```
 (sig fn sidecar_path ((s Session) (file String)) String)           ; of a file the session's records name
-(sig fn sidecar_read ((text (List Int))) (Tried Side))
+(sig fn sidecar_read ((text ByteArray)) (Tried Side))
 (sig fn sidecar_text ((side Side)) (Tried String))                 ; `render_sidecar`, at the schema written today
 ```
 
