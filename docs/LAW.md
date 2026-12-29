@@ -2251,8 +2251,19 @@ admitted that the logic does not derive.
     never the reverse. AND FOUND BY THE PROBE of the Rust reader's edit, which found no
     disagreement of that edit, a hole older than this landing and not mended in it: two
     files that construct one identity are not refused where an implementation linked by
-    reach reads one of them, and the program that runs is then not the one proven
-    (`OPEN.md` §1): the next work (§5, soundness first).
+    reach reads one of them, and the program that runs is then not the one proven. The
+    report of that build said the hole would be mended next and asked whether landing C is
+    then to be built: "Let's continue with C". (The release of landing C; the agent's
+    reading, said in the report it answers: the mend first, §5.) THE HOLE IS MENDED AND
+    PINNED: where the programs of two lines of a load are joined, what they hold under one
+    identity is one program term for term, or the load is refused and nothing is linked of
+    it (`LANGUAGE.md`, "One identity, one program"; `v3/pins/reach/ident`). It sets aside a
+    grade the owner had assented to in 2026-11 for a file read twice — the modules' hashes
+    compared and not the programs, "as long as it doesn't introduce a soundness issue" —:
+    the hashes stay and the programs are compared too. The agent's, reported with it: that
+    a constant of Lean's library which two files each realize is no clash, and that the
+    Rust reader, which is trusted, is left as it was — it refuses nothing the loader
+    refuses (`DECISIONS.md`, Files, modules and views; `OPEN.md` §1).
 
 The text of rules 25 and 26, written from rulings 12 and 13: "LAW 25 and 26 look good to ratify."
 

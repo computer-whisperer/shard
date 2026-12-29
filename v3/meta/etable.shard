@@ -243,12 +243,36 @@
   (match ds
     (nil main)
     ((cons d r)
-     (let ((n (edecl_name d)))
-       (if (substitutes main n d)
-         (es_merge_decls (es_add_decl (es_register_all main (entry_module ftbl n) (decl_infos d)) d)
-           r
-           ftbl)
-         (es_merge_decls main r ftbl))))))
+     (if (substitutes main (edecl_name d) d) (es_merge_decls (es_take main d ftbl) r ftbl)
+     (es_merge_decls main r ftbl)))))
+;; the table with a check's declaration, registered under the module the check read it in
+(fn es_take ((main ESt) (d EDecl) (ftbl (IntMap (List EEnt)))) ESt
+  (es_add_decl (es_register_all main (reg_module ftbl d) (decl_infos d)) d))
+;; the module a table registered a declaration under. A sig's is its VIEW's: where the
+;; view's implementation was registered over it, under the module of the file it stands in,
+;; the sig's own entry is the older one
+(fn reg_module ((t (IntMap (List EEnt))) (d EDecl)) Name
+  (match d
+    ((ESig n _ _ _) (sig_module t n))
+    ((ESigType n _) (sig_module t n))
+    (_ (entry_module t (edecl_name d)))))
+(fn sig_module ((t (IntMap (List EEnt))) (id Name)) Name
+  (match (im_find t (name_key id))
+    (none Anon)
+    ((some b)
+     (match (sig_entry b id)
+       ((some m) m)
+       (none (entry_module t id))))))
+(fn sig_entry ((b (List EEnt)) (id Name)) (Option Name)
+  (measure (struct b))
+  (match b
+    (nil none)
+    ((cons (EEnt _ i m x) r) (if (bool_and (name_eq i id) (info_sig x)) (some m) (sig_entry r id)))))
+(fn info_sig ((x EInfo)) Bool
+  (match x
+    ((EISig _) true)
+    ((EISigType _) true)
+    (_ false)))
 ;; d takes the identity n in main: n is new, or main holds a sig fn and d is a fn, a sig type and d a type
 (fn substitutes ((main ESt) (n Name) (d EDecl)) Bool
   (match (es_find_decl main n)
@@ -269,6 +293,118 @@
      (match (full_entry b id)
        ((some (EEnt _ _ m _)) m)
        (none Anon)))))
+;; ONE IDENTITY, ONE PROGRAM, WHERE TWO LINES OF A LOAD ARE JOINED. The merge above keeps the
+;; table's declaration under an identity the check holds too, and drops the check's: right
+;; where the two are one program — a file both lines read — and wrong anywhere else: the
+;; check's functions were read, and where the load checks proven, against the declaration
+;; dropped, and would run the one kept. So before a program is taken of the merged table the
+;; two are held to each other (es_clashes: the merge's own walk, each identity both hold
+;; judged). `view` is the module of the directory the check is of, and `impld` the sigs the
+;; walk has so far put an implementation under, each with its view's module:
+;;   the table holds no declaration of the name    taken — unless it holds one of the
+;;       identities the declaration registers under ANOTHER declaration (held_other: a
+;;       function named as a type's constructor is, a constructor two types state): a clash;
+;;   the same program, term for term (prog.shard edecl_same), and of two sigs stated by one
+;;       view (same_decl)    nothing to say;
+;;   a fn under the table's sig fn, a type under its sig type (substitutes)    THE LINK, and
+;;       only the view's own check makes it: the sig was registered by the module this check
+;;       is of (`view`), the implementing declaration by that module or one under it — a file
+;;       of the view's directory —, and a type's constructors are new to the table. The sig
+;;       is noted (`impld`);
+;;   a sig where the table holds a fn or a type (implements)    the same link met from a
+;;       consumer's side, and only where the walk put that implementation under this very
+;;       sig, of this very view (sig_put);
+;;   anything else    a clash: the identity, the module the table holds it under and the
+;;       module the check read it in. Whoever holds the load says which are errors
+;;       (loader.shard forks_agree: all but a constant of Lean's library that two files each
+;;       gave a program).
+;; By the programs and not by the modules' names: one module path can be two files — `w.shard`
+;; and the directory `w` —, and a name says nothing of what stands under it. And a function
+;; is a view's implementation by the CHECK it came from, not by where it is written: a file
+;; of the view's directory read by another line, or a file whose path spells the view's
+;; module, gives a view nothing.
+(type EClash (EClash Name Name Name))
+(fn es_clashes
+  ((main ESt)
+   (ds (List EDecl))
+   (ftbl (IntMap (List EEnt)))
+   (view Name)
+   (impld (List (Prod Name EDecl)))
+   (acc (List EClash)))
+  (Prod (Prod ESt (List (Prod Name EDecl))) (List EClash))
+  (measure (struct ds))
+  (match ds
+    (nil (Prod.mk (Prod.mk main impld) acc))
+    ((cons d r)
+     (let ((n (edecl_name d)))
+       (match (es_find_decl main n)
+         (none
+           (match (held_other main (decl_infos d))
+             ((some i)
+              (es_clashes main r ftbl view impld
+                (cons (EClash i (entry_module (es_tbl main) i) (entry_module ftbl n)) acc)))
+             (none (es_clashes (es_take main d ftbl) r ftbl view impld acc))))
+         ((some d0)
+          (let ((tm (reg_module (es_tbl main) d0)) (fm (reg_module ftbl d)))
+            (if (same_decl d0 d tm fm) (es_clashes main r ftbl view impld acc)
+            (if (bool_and (substitutes main n d) (own_impl main d tm fm view))
+              (es_clashes (es_take main d ftbl) r ftbl view (cons (Prod.mk tm d0) impld) acc)
+            (if (bool_and (implements d0 d) (sig_put impld d fm))
+              (es_clashes main r ftbl view impld acc)
+              (es_clashes main r ftbl view impld (cons (EClash n tm fm) acc))))))))))))
+;; the two declarations are one: the same program term for term — and, of two sigs, stated
+;; by ONE view (`tm` and `fm`, the modules that registered them): a sig stands for whatever
+;; its view's implementation is, and two views that state one identity state two things
+(fn same_decl ((d0 EDecl) (d EDecl) (tm Name) (fm Name)) Bool
+  (if (edecl_same d0 d)
+    (match d
+      ((ESig _ _ _ _) (name_eq tm fm))
+      ((ESigType _ _) (name_eq tm fm))
+      (_ true))
+    false))
+;; the first of the identities a declaration registers that the table holds
+(fn held_other ((main ESt) (infos (List (Prod Name EInfo)))) (Option Name)
+  (measure (struct infos))
+  (match infos
+    (nil none)
+    ((cons (Prod.mk i _) r) (if (es_has main i) (some i) (held_other main r)))))
+;; the check's declaration `d` is the implementation of the sig the table holds under its
+;; name: the sig is of the view this check is of (`tm` is `view`), `d` was registered by that
+;; module or one under it (`fm`), and what `d` registers beside its own name — a type's
+;; constructors — the table does not hold
+(fn own_impl ((main ESt) (d EDecl) (tm Name) (fm Name) (view Name)) Bool
+  (bool_and (name_eq tm view)
+    (bool_and (name_under fm view)
+      (match (held_other main (List.drop 1 (decl_infos d)))
+        (none true)
+        ((some _) false)))))
+;; the sig `d`, of the view `fm`, is one the walk put an implementation under
+(fn sig_put ((impld (List (Prod Name EDecl))) (d EDecl) (fm Name)) Bool
+  (measure (struct impld))
+  (match impld
+    (nil false)
+    ((cons (Prod.mk v s) r) (if (bool_and (name_eq v fm) (edecl_same s d)) true (sig_put r d fm)))))
+;; the module `m` is `p` or stands under it: a file of the directory whose view is `p`
+(fn name_under ((m Name) (p Name)) Bool
+  (measure (struct m))
+  (if (name_eq m p) true
+  (match m
+    (Anon false)
+    ((Str q _) (name_under q p))
+    ((Num q _) (name_under q p)))))
+;; the table's declaration is what implements the check's: a fn where the check holds the
+;; view's sig fn, a type where it holds the sig type
+(fn implements ((d0 EDecl) (d EDecl)) Bool
+  (match d
+    ((ESig _ _ _ _)
+     (match d0
+       ((EFn _ _ _ _ _ _) true)
+       (_ false)))
+    ((ESigType _ _)
+     (match d0
+       ((EInd _ _ _) true)
+       (_ false)))
+    (_ false)))
 
 ;; ---- resolution ----------------------------------------------------------------------------
 (type EHit (EHit Name Name EInfo))  ; identity, module, info

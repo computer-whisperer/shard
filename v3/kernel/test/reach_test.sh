@@ -15,7 +15,18 @@
 #   - the check is a CHECK: an implementation whose requirement's proof does not hold fails a
 #     run by the load that checks, and the reading of programs alone, which passes proofs
 #     over, runs it;
-#   - in a load that keeps checks the check is the kept one, made once and used after.
+#   - in a load that keeps checks the check is the kept one, made once and used after;
+#   - ONE IDENTITY, ONE PROGRAM (v3/pins/reach/ident): two files that construct one identity,
+#     one read by the consumer and the other only by an implementation's check, are refused
+#     where their programs would be joined — a run, a dump, a load that names the directory
+#     in either order —, and nothing runs; the load of the consumer alone, which joins
+#     nothing, is clean; and what IS one program is not refused: a file both lines read, an
+#     instance of a template such a file took, a constant of Lean's library each gave a
+#     program. A function stands under a view's sig only from the check of that view: not
+#     from a file whose path spells the view's module (ident/fd), not from a file of the
+#     view's directory read as a root (ident/in) or by another directory's check
+#     (ident/nest). A constructor's identity is held like a function's (ident/ct). And two
+#     views that state one sig identity are two sigs (ident/two).
 # Exit code = the number of checks that failed.
 set -u
 cd "$(dirname "$0")/../../.."
@@ -73,5 +84,36 @@ checks=$((checks+1)); [ "$rc" = 0 ] && grep -qx 'KEPT pins/reach/good used' "$OU
 checks=$((checks+1)); diff -r "$OUT/emit" "$OUT/emit1" > /dev/null && diff -r "$OUT/emit1" "$OUT/emit2" > /dev/null || bad "the C text is not the same with a kept check, made or used, as without"
 load --kept "$KEPT" --run $ENTRY "$P/main.shard" > "$OUT/k3.txt" 2>&1; rc=$?
 checks=$((checks+1)); [ "$rc" = 42 ] && [ ! -e "$KEPT/pins.reach.bad.kept" ] || bad "a run that keeps checks: exit $rc, or the view it does not reach was checked"
+# ---- one identity, one program -------------------------------------------------------------------
+I=$P/ident
+DUP='duplicate_name: pins\.reach\.ident\.a\.b\.f'
+for u in "" --unchecked; do
+  load $u --run pins.reach.ident.main.main "$I/main.shard" > "$OUT/id_run.txt" 2>&1; rc=$?
+  checks=$((checks+1)); [ "$rc" = 2 ] && grep -q "^LOAD-ERROR .* $DUP" "$OUT/id_run.txt" || { bad "run ${u:-checked}: two files that construct one identity, one read by the implementation alone, were linked (exit $rc)"; grep -E '^(REACH|LOAD)' "$OUT/id_run.txt" | head -4 | cut -c1-240; }
+  load $u --dump "$I/main.shard" > "$OUT/id_dump.txt" 2>&1; rc=$?
+  checks=$((checks+1)); [ "$rc" = 2 ] && grep -q "^LOAD-ERROR .* $DUP" "$OUT/id_dump.txt" && ! grep -q '^fn ' "$OUT/id_dump.txt" || { bad "dump ${u:-checked}: the two were linked and printed (exit $rc)"; grep -E '^(REACH|LOAD)' "$OUT/id_dump.txt" | head -4 | cut -c1-240; }
+  for roots in "$I/main.shard $I/w" "$I/w $I/main.shard"; do
+    load $u $roots > "$OUT/id_named.txt" 2>&1; rc=$?
+    checks=$((checks+1)); [ "$rc" != 0 ] && grep -q "LOAD-ERROR .* $DUP" "$OUT/id_named.txt" || { bad "load ${u:-checked} of [$roots]: the two were not refused (exit $rc)"; grep -E 'ERROR|^LOAD' "$OUT/id_named.txt" | head -4 | cut -c1-240; }
+  done
+  for t in "ok 11" "real 12" "inst 25"; do
+    set -- $t
+    load $u --run pins.reach.ident.$1.main "$I/$1.shard" > "$OUT/id_$1.txt" 2>&1; rc=$?
+    checks=$((checks+1)); [ "$rc" = "$2" ] || { bad "run ${u:-checked} of ident/$1.shard: exit $rc, not $2"; grep -E 'ERROR|^LOAD' "$OUT/id_$1.txt" | head -4 | cut -c1-240; }
+  done
+done
+# each of these five has a root of its own, the library under v3
+loadr() { local root=$1; shift; "$EVAL" direct v3/tools/load.shard --root "$root" --std-root v3 $INIT "$@"; }
+for u in "" --unchecked; do
+  for c in "fd m.main w\.w_n fd/m.shard" "in w.main w\.w_n in/w/tool.shard" "nest m.main w\.w_n nest/w/inner nest/m.shard" "ct m.main a\.b\.T\.A ct/m.shard" "two m.main w\.inner\.g two/m.shard"; do
+    set -- $c; r=$1; e=$2; id=$3; shift 3; roots=""; for f in "$@"; do roots="$roots $I/$f"; done
+    loadr "$I/$r" $u --run $e $roots > "$OUT/id_$r.txt" 2>&1; rc=$?
+    checks=$((checks+1)); [ "$rc" = 2 ] && grep -q "LOAD-ERROR .* duplicate_name: $id" "$OUT/id_$r.txt" || { bad "run ${u:-checked} of ident/$r: two declarations under one identity were linked (exit $rc)"; grep -E 'ERROR|^LOAD' "$OUT/id_$r.txt" | head -4 | cut -c1-240; }
+  done
+  loadr "$I/nest" $u --run m.main "$I/nest/m.shard" > "$OUT/id_nest1.txt" 2>&1; rc=$?
+  checks=$((checks+1)); [ "$rc" = 41 ] || { bad "run ${u:-checked} of ident/nest/m.shard alone: exit $rc, not 41"; grep -E 'ERROR|^LOAD' "$OUT/id_nest1.txt" | head -4 | cut -c1-240; }
+done
+load "$I/main.shard" > "$OUT/id_plain.txt" 2>&1; rc=$?
+checks=$((checks+1)); [ "$rc" = 0 ] && grep -q 'refused 0 .*errors 0$' "$OUT/id_plain.txt" || bad "the load of the consumer alone, which joins nothing, is not clean (exit $rc)"
 echo "reach_test: $checks checks, $fail failed"
 exit $fail

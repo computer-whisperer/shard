@@ -181,6 +181,189 @@
 (type Prog (Prog (List EDecl)))
 
 ;; ---------------------------------------------------------------------
+;; ONE PROGRAM. Two declarations are one program where what an engine runs of each is the
+;; same, term for term and every name in full: the identity, the count of type parameters,
+;; the parameters' and the result's types, the body. Outside the comparison, since nothing
+;; runs by them: the measure clause (ERec) and a numeral's kind — LNat and LInt are one
+;; integer at run time. What a loader holds the two declarations to that two lines of a load
+;; bring under one identity, where their programs are joined (etable.shard es_clashes).
+(fn elit_is ((b ELit) (x Int)) Bool
+  (match b
+    ((LNat y) (= x y))
+    ((LInt y) (= x y))
+    ((LStr _) false)))
+(fn elit_same ((a ELit) (b ELit)) Bool
+  (match a
+    ((LStr x)
+     (match b
+       ((LStr y) (int_list_eq x y))
+       (_ false)))
+    ((LNat x) (elit_is b x))
+    ((LInt x) (elit_is b x))))
+(fn epat_same ((a EPat) (b EPat)) Bool
+  (measure (EPat.size a))
+  (match a
+    (PVar
+      (match b
+        (PVar true)
+        (_ false)))
+    ((PCtor c ps)
+     (match b
+       ((PCtor d qs) (bool_and (name_eq c d) (epats_same ps qs)))
+       (_ false)))
+    ((PLit x)
+     (match b
+       ((PLit y) (elit_same x y))
+       (_ false)))))
+(fn epats_same ((as (List EPat)) (bs (List EPat))) Bool
+  (measure (List_EPat.size as))
+  (match as
+    (nil
+      (match bs
+        (nil true)
+        (_ false)))
+    ((cons a ar)
+     (match bs
+       ((cons b br) (bool_and (epat_same a b) (epats_same ar br)))
+       (nil false)))))
+(fulfills epat_same.dec_1 (by (intro a b c ps h d qs hb) (rw h) (rw EPat.size.eq_2) (arith)))
+(fulfills epats_same.dec_1
+  (by (intro as bs a ar h b br hb) (rw h) (rw List_EPat.size.eq_2) (arith)))
+(fulfills epats_same.dec_2
+  (by (intro as bs a ar h b br hb) (rw h) (rw List_EPat.size.eq_2) (arith)))
+(fn eterm_same ((a ETerm) (b ETerm)) Bool
+  (measure (ETerm.size a))
+  (match a
+    ((EBVar i)
+     (match b
+       ((EBVar j) (= i j))
+       (_ false)))
+    ((ELit x)
+     (match b
+       ((ELit y) (elit_same x y))
+       (_ false)))
+    ((ECtor c as)
+     (match b
+       ((ECtor d bs) (bool_and (name_eq c d) (eterms_same as bs)))
+       (_ false)))
+    ((ECall c as)
+     (match b
+       ((ECall d bs) (bool_and (name_eq c d) (eterms_same as bs)))
+       (_ false)))
+    ((EPrim c as)
+     (match b
+       ((EPrim d bs) (bool_and (name_eq c d) (eterms_same as bs)))
+       (_ false)))
+    ((EExt c as)
+     (match b
+       ((EExt d bs) (bool_and (name_eq c d) (eterms_same as bs)))
+       (_ false)))
+    ((EMatch s arms)
+     (match b
+       ((EMatch t brms) (bool_and (eterm_same s t) (earms_same arms brms)))
+       (_ false)))
+    ((ELet rs x)
+     (match b
+       ((ELet ss y) (bool_and (eterms_same rs ss) (eterm_same x y)))
+       (_ false)))
+    ((EIf c t e)
+     (match b
+       ((EIf c2 t2 e2) (bool_and (eterm_same c c2) (bool_and (eterm_same t t2) (eterm_same e e2))))
+       (_ false)))
+    ((ELam ts r x)
+     (match b
+       ((ELam us q y) (bool_and (etypes_eq ts us) (bool_and (etype_eq r q) (eterm_same x y))))
+       (_ false)))
+    (EAbsurd
+      (match b
+        (EAbsurd true)
+        (_ false)))))
+(fn eterms_same ((as (List ETerm)) (bs (List ETerm))) Bool
+  (measure (List_ETerm.size as))
+  (match as
+    (nil
+      (match bs
+        (nil true)
+        (_ false)))
+    ((cons a ar)
+     (match bs
+       ((cons b br) (bool_and (eterm_same a b) (eterms_same ar br)))
+       (nil false)))))
+(fn earms_same ((as (List EArm)) (bs (List EArm))) Bool
+  (measure (List_EArm.size as))
+  (match as
+    (nil
+      (match bs
+        (nil true)
+        (_ false)))
+    ((cons (EArm p x) ar)
+     (match bs
+       ((cons (EArm q y) br)
+        (bool_and (epat_same p q) (bool_and (eterm_same x y) (earms_same ar br))))
+       (nil false)))))
+(fulfills eterm_same.dec_1 (by (intro a b c as h d bs hb) (rw h) (rw ETerm.size.eq_3) (arith)))
+(fulfills eterm_same.dec_2 (by (intro a b c as h d bs hb) (rw h) (rw ETerm.size.eq_4) (arith)))
+(fulfills eterm_same.dec_3 (by (intro a b c as h d bs hb) (rw h) (rw ETerm.size.eq_5) (arith)))
+(fulfills eterm_same.dec_4 (by (intro a b c as h d bs hb) (rw h) (rw ETerm.size.eq_6) (arith)))
+(fulfills eterm_same.dec_5 (by (intro a b s arms h t brms hb) (rw h) (rw ETerm.size.eq_7) (arith)))
+(fulfills eterm_same.dec_6 (by (intro a b s arms h t brms hb) (rw h) (rw ETerm.size.eq_7) (arith)))
+(fulfills eterm_same.dec_7 (by (intro a b rs x h ss y hb) (rw h) (rw ETerm.size.eq_8) (arith)))
+(fulfills eterm_same.dec_8 (by (intro a b rs x h ss y hb) (rw h) (rw ETerm.size.eq_8) (arith)))
+(fulfills eterm_same.dec_9 (by (intro a b c t e h c2 t2 e2 hb) (rw h) (rw ETerm.size.eq_9) (arith)))
+(fulfills eterm_same.dec_10
+  (by (intro a b c t e h c2 t2 e2 hb) (rw h) (rw ETerm.size.eq_9) (arith)))
+(fulfills eterm_same.dec_11
+  (by (intro a b c t e h c2 t2 e2 hb) (rw h) (rw ETerm.size.eq_9) (arith)))
+(fulfills eterm_same.dec_12
+  (by (intro a b ts r x h us q y hb) (rw h) (rw ETerm.size.eq_10) (arith)))
+(fulfills eterms_same.dec_1
+  (by (intro as bs a ar h b br hb) (rw h) (rw List_ETerm.size.eq_2) (arith)))
+(fulfills eterms_same.dec_2
+  (by (intro as bs a ar h b br hb) (rw h) (rw List_ETerm.size.eq_2) (arith)))
+(fulfills earms_same.dec_1
+  (by (intro as bs p x ar h q y br hb) (rw h) (rw List_EArm.size.eq_2) (rw EArm.size.eq_1) (arith)))
+(fulfills earms_same.dec_2
+  (by (intro as bs p x ar h q y br hb) (rw h) (rw List_EArm.size.eq_2) (arith)))
+(fn ectors_same ((as (List ECtorDef)) (bs (List ECtorDef))) Bool
+  (measure (struct as))
+  (match as
+    (nil
+      (match bs
+        (nil true)
+        (_ false)))
+    ((cons (ECtorDef c ts) ar)
+     (match bs
+       ((cons (ECtorDef d us) br)
+        (bool_and (name_eq c d) (bool_and (etypes_eq ts us) (ectors_same ar br))))
+       (nil false)))))
+(fn sig_same ((ps (List EType)) (r EType) (qs (List EType)) (q EType)) Bool
+  (bool_and (etypes_eq ps qs) (etype_eq r q)))
+(fn edecl_same ((a EDecl) (b EDecl)) Bool
+  (match a
+    ((EInd n k cs)
+     (match b
+       ((EInd m j ds) (bool_and (name_eq n m) (bool_and (= k j) (ectors_same cs ds))))
+       (_ false)))
+    ((EFn n k ps r _ x)
+     (match b
+       ((EFn m j qs q _ y)
+        (bool_and (name_eq n m)
+          (bool_and (= k j) (bool_and (etypes_eq ps qs) (bool_and (etype_eq r q) (eterm_same x y))))))
+       (_ false)))
+    ((EExtern n k ps r)
+     (match b
+       ((EExtern m j qs q) (bool_and (name_eq n m) (bool_and (= k j) (sig_same ps r qs q))))
+       (_ false)))
+    ((ESig n k ps r)
+     (match b
+       ((ESig m j qs q) (bool_and (name_eq n m) (bool_and (= k j) (sig_same ps r qs q))))
+       (_ false)))
+    ((ESigType n k)
+     (match b
+       ((ESigType m j) (bool_and (name_eq n m) (= k j)))
+       (_ false)))))
+
+;; ---------------------------------------------------------------------
 ;; VALUES and RESULTS. A value is closed data: `ev` values carry no
 ;; index (the bootstrap's invariant, eval.rs). Nat and Int are both
 ;; VInt; a Bool is the cell (VCtor Bool.true Nil).

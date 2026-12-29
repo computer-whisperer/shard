@@ -384,7 +384,11 @@ entries are explained under "Measured" at the end.
   it reports a file changed while a load ran, and is no authority (a hash never is). The owner on
   that grade, 2026-11-28: "I think the doubled read with basic hashed validation is fine for
   now." — not the two readings' programs compared structurally, which would be an authority and
-  needs an equality on program terms with some twenty descents proven. Not an
+  needs an equality on program terms with some twenty descents proven. THE PROGRAMS ARE
+  COMPARED TOO, SINCE 2026-12-28 (the entry "ONE IDENTITY, ONE PROGRAM, WHERE TWO LINES ARE
+  JOINED", below): the owner's condition was "as long as it doesn't introduce a soundness
+  issue", and one was found — not of a file read twice, which the hashes cover, but of two
+  FILES that bring one identity, which no hash of a module sees. The hashes stay. Not an
   order the callers of the loader must know (consumers first, a directory before the
   directories whose implementations import its view) — a builder made for a project gives a
   directory and its consumers to one load, and the rule was learned by a refusal
@@ -392,6 +396,43 @@ entries are explained under "Measured" at the end.
   skipped — the link reads the main line's constant, and the program would be the other
   reading's; not every file an implementation imports read once more by the main line when
   the check ends — the files checked twice in every load of a directory, not in one order alone.
+- ★ ONE IDENTITY, ONE PROGRAM, WHERE TWO LINES ARE JOINED (2026-12-28; `v3/ast/prog.shard`
+  `edecl_same`, `v3/meta/etable.shard` `es_clashes`, `v3/meta/loader.shard` `forks_agree`;
+  `LANGUAGE.md`, "One identity, one program"). Found by the independent probe of the Rust
+  reader's edit for the text on the byte array, and older than it: the linked program took
+  of an implementation's check what the main line lacked and DROPPED a declaration whose
+  identity the main line held, on the ground that it was the same file read twice. Nothing
+  held it to that. `a.shard` declaring `b.f` and `a/b.shard` declaring `f` are one identity;
+  with one read by a consumer and the other only by an implementation linked by reach, the
+  load that checks exited 0, the implementation's requirement stood proven of its own
+  function, and the run answered with the consumer's (22 where the requirement says 21). A
+  consumer's `std.shard` could so replace a function inside a library module. Chosen: the
+  PROGRAMS two lines hold under one identity are compared term for term, every name in
+  full, where the lines are joined, and a difference is an error of the load
+  (`duplicate_name`) — rule 19's identity, the name with the content. Because the fault is
+  in what RUNS: K's own join of theorems takes one constant a name and was never wrong.
+  Turned down: the modules' names compared, an identity refused where two modules
+  registered it — one module path can be two files, `w.shard` and the directory `w`, and a
+  name says nothing of what stands under it; the dump's text compared, as a kept
+  check's two readings are — a projection, names by their last component; the modules'
+  hashes — they hold what K accepted and nothing of a function read as a program alone;
+  the refusal made in the Rust reader too — it refuses nothing the loader refuses, the
+  loader is the gate, and the reader is trusted code left as it was (`OPEN.md` §1). The
+  agent's, and reported: that a constant of Lean's library which two files each REALIZE is
+  no error — each realization is held to the constant by K where the load checks, and an
+  implementation's own realization must not break a consumer that cannot see it (rule 18)
+  —; that a function stands under a view's sig only from the CHECK of that view, and not
+  by where it is written — the mend as first built took any function registered under the
+  view's module or below it, and an independent probe ran three loads through that: a file
+  `w.shard` beside the directory `w`, a file of the view's directory read as a root, and
+  one read by a nested directory's check —, and a second round found that two views can
+  state one sig identity, which reads as one sig and is two —; that every identity a
+  declaration registers is compared, a type's constructors with its name; that the
+  measure clause and a numeral's kind are outside the comparison; and that two files which
+  bring one identity with the SAME program are not refused across lines, where one line
+  refuses the second (nothing runs otherwise than proven; `OPEN.md` §1). Cost: every
+  declaration two lines both hold is walked once after each root of a load that checked an
+  implementation.
 - ★ THE TABLE A CONSUMER IS READ AGAINST HOLDS NO IMPLEMENTATION (2026-12-23;
   `v3/meta/loader.shard` `Load.impls`, `ld_took`, `ld_linked`). The end of an implementation's
   check had put its programs into the load's one table of programs, so whatever the main line

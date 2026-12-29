@@ -409,7 +409,7 @@ function a body that runs by attaching one (`realize`), never by declaring a nam
 | A file's declarations live under its module path; no form declares a bare name | — |
 | A declaration may not take a name Init declares | the module `Classical` declaring `choice`: `REFUSE Classical.choice name_taken` (`v3/pins/loader/init_name_taken_l`) |
 | A `fn` or `extern` may not take the name of a declared constant, nor a declaration the name of a function that has no definition | `name_taken` (`v3/pins/loader/def_takes_fn`) |
-| Two files may not construct one identity (`a.shard` declaring `b.c`, `a/b.shard` declaring `c`) | the second: `duplicate_name` for a program, `already_declared` for the checker (`v3/pins/loader/qualified_collision`, `qualified_collision_l`) |
+| Two files may not construct one identity (`a.shard` declaring `b.c`, `a/b.shard` declaring `c`) | the second: `duplicate_name` for a program, `already_declared` for the checker (`v3/pins/loader/qualified_collision`, `qualified_collision_l`). Where one of the two is read by a file and the other only by the check of an implementation, no line of the load reads both: the load is refused where their programs would be joined, `LOAD-ERROR FILE duplicate_name: …` (`v3/pins/reach/ident`; "A file the implementation imports", below) |
 | Lean's keywords and operator spellings that have no form here | `lean_form`, `lean_symbol`, each with the spelling to write |
 
 ### Toolchain files and ordinary files
@@ -801,6 +801,44 @@ root the two are compared by the modules' hashes — what K accepted of each —
 they differ is `LOAD-ERROR FILE module_differs: …`. What is proved does not rest on that
 comparison: a linked declaration is K's check in one environment (below).
 
+**One identity, one program.** The hashes compare a file both lines read. Two FILES can bring
+one identity — `a.shard` declaring `b.f` and `a/b.shard` declaring `f`; a consumer's
+`std.shard` declaring a name inside a library module — and a line that reads both refuses the
+second ("The naming law"). Where a file reads one and only the check of an implementation
+reads the other, no line reads both, and the program linked of the two would run the
+implementation's functions on a declaration they were not read against, and where the load
+checks not proven of. So after each root, and before a program leaves, the PROGRAMS are held to
+each other as the linked program joins them — the main line's, then each check's, oldest
+first —: an identity that two of them hold must be one program in both, term for term and
+every name in full (the measure clause and a numeral's kind aside, which nothing runs by).
+That is so of everything a file both read brings: its declarations, the lambdas it lifts,
+the instances it takes of a template. A function under the `sig fn` it implements, and a type
+under its `sig type`, are the link itself, and only the CHECK OF THAT VIEW makes it: a
+function another line brings under a view's identity — from a file whose path spells the
+view's module, as `w.shard` beside the directory `w`, or from a file of the view's directory
+read as a root or by another directory's check — gives the view nothing and is refused like
+any other. Every identity a declaration registers is held so, a type's constructors with its
+name: a function named as another line's constructor is a clash. And a sig is its VIEW's:
+two views that state one identity — `w` stating `inner.g`, the nested view `w/inner` stating
+`g` — state two sigs, however alike they read, and a line that consumed one is not served by
+the implementation of the other.
+Anything else is an error of the load, said once an identity, and nothing is linked of it:
+
+```
+LOAD-ERROR pins/reach/ident/a.shard duplicate_name: pins.reach.ident.a.b.f: pins/reach/ident/a/b.shard and pins/reach/ident/a.shard each bring a declaration under this identity, …
+```
+
+One case is no error: a constant of Lean's library that two files each gave a program
+(`realize`). No declaration takes such a name, so the two are realizations, each held to the
+constant by K where the load checks; the linked program keeps the first, and a consumer's
+realization is not broken by one inside an implementation it cannot see
+(`v3/pins/reach/ident/real.shard`). A load that only proves reads no implementation, joins
+nothing, and is not refused. The pins are `v3/pins/reach/ident`: the two files of one
+identity (`main.shard`), a file and a directory of one module path (`fd`), a file of a
+view's directory read as a root (`in`) and by another check (`nest`), a constructor against
+a function (`ct`), two views of one sig identity (`two`). The Rust reader compares nothing: it takes the last declaration
+it reads under a name (`OPEN.md` §1).
+
 ### Linked by reach
 
 Nobody names a directory to run a program. Where a program is about to leave a load — `--run`,
@@ -828,7 +866,9 @@ implementation that consumes a view itself —, until none is left.
   lines, else the lines the check printed, counted as a fork's. A check that does not pass is
   the load's failure: nothing runs, and the load exits 2 with its records.
 - *What is joined.* Programs. The modules such a check and the load both read are compared by
-  their hashes, as a fork's are (`module_differs`). K's join of a consumer's THEOREMS to an
+  their hashes, as a fork's are (`module_differs`), and an identity the check and the load
+  both hold must be one program in both (`duplicate_name`; "One identity, one program",
+  above). K's join of a consumer's THEOREMS to an
   implementation is "The link", which names its directories as roots, and a load that rests
   on a check made on its own is refused there (`link_kept`).
 - *A program over the toolchain's view* asks once, before it runs something

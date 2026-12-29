@@ -48,6 +48,7 @@
 (use kernel.sym)
 (use kernel.decl)
 (use kernel.descent)
+(use meta.EClash)
 (use meta.EEnt)
 (use meta.EHit)
 (use meta.PvFile)
@@ -357,7 +358,7 @@
 ;; taken in — a fork's own, a kept check's the order its record holds — and the table they
 ;; were read in. The linked table is made of the two where a program leaves the load
 ;; (ld_linked)
-(type Impl (Impl (List EDecl) ESt))
+(type Impl (Impl (List EDecl) ESt (List Loaded) Name))
 (record Load (root (List String)) (env CheckedEnv) (memo Memos) (mods (List Loaded)) (init InitSt)
   (tbl (IntMap (List (Prod Name Name))))
   (inits (IntMap (List (Prod Name Int))))  ; declaration → ordinal for every declaration of Lean's library the load knows: imported, or spelled by a file that no line of it opens it for and not fetched (init_spelled)
@@ -402,6 +403,7 @@
   (keep String)  ; the directory the load's kept checks are read from and written to (the view's `session_kept`, the driver's --kept); empty: the load keeps none and uses none
   (src KcSrc)  ; where the load's files are read from (ld_read): the host; the host with each read noted, in a check that may be kept; the files of a record
   (rested (List KcOf))  ; the kept checks the load rests on, newest first (kc_take)
+  (clashed (List Name))  ; the identities two lines of the load bring as two programs, each reported once (forks_agree)
   (pdir String)  ; the directory the records of files' checks are read from and written to (the view's `session_proved`, the driver's --proved); empty: the load takes no file's proofs as checked
   (seen (List PvFile))  ; under --proved: every read the load made of the tree, the last first, each by its path, its size and SHA-256, or as absent (ld_read)
   (ptaken (IntMap (List (Prod Name Int))))  ; the theorems of FILES the load took by their statements under such a record, each with the mask of the three axioms the record gives it (stated_out); a re-rooted load starts with none
@@ -453,6 +455,7 @@
     (keep "")
     (src KcHost)
     (rested nil)
+    (clashed nil)
     (pdir "")
     (seen nil)
     (ptaken IMEmpty)
@@ -4544,14 +4547,33 @@
 ;; load claims of a linked program is K's check in one environment (THE LINK).
 ;; l0 before a root, l1 after it: the forks the root left (the first `fresh` of l1's, newest
 ;; first) against every module of the main line, the forks before it against the modules the
-;; root added
+;; root added.
+;; ONE IDENTITY, ONE PROGRAM. That comparison is of a file both lines read. Two FILES can
+;; bring one identity — `a.shard` declaring `b.f` and `a/b.shard` declaring `f`, a consumer's
+;; `std.shard` declaring a name inside a library module, a template's instance two lines
+;; took at other arguments — and on one line the second is refused (`duplicate_name`,
+;; `instance_clash`). Across lines nothing refused it: the linked table keeps the first
+;; (ld_linked), so a check's functions would run a declaration they were not read against,
+;; and where the load checks not proven of. So with the modules the programs are compared,
+;; as the linked table joins them — the main line's table, then each check's declarations,
+;; oldest first (clashes_in; etable.shard es_clashes) —, and an identity that two of them
+;; hold as two programs is an error of the load, said once (Load.clashed): nothing is linked
+;; of such a load. A function stands under a view's sig only from the check of that view
+;; (Impl's `view`): not from a file whose path spells the view's module, and not from a file
+;; of the view's directory that another line read. Not an error: a constant of LEAN'S LIBRARY that two files each gave a
+;; program (ld_lean_named) — a declaration takes no such name (name_taken), so the two are
+;; realizations, each held to the constant by K where the load checks, and the table's
+;; choice between them changes no function; a consumer's realization is so not broken by
+;; one inside an implementation it cannot see
 (fn forks_agree ((l0 Load) (l1 Load)) Load
-  (differ_recs l1
-    (kc_agree (Load.mods l0) (Load.mods l1) (Load.rested l1)
-      (- (List.length (Load.rested l1)) (List.length (Load.rested l0)))
-      (agree_forks (Load.mods l0) (Load.mods l1) (Load.linked l1)
-        (- (List.length (Load.linked l1)) (List.length (Load.linked l0)))
-        nil))))
+  (clash_recs
+    (differ_recs l1
+      (kc_agree (Load.mods l0) (Load.mods l1) (Load.rested l1)
+        (- (List.length (Load.rested l1)) (List.length (Load.rested l0)))
+        (agree_forks (Load.mods l0) (Load.mods l1) (Load.linked l1)
+          (- (List.length (Load.linked l1)) (List.length (Load.linked l0)))
+          nil)))
+    (clashes_in (Load.etab l1) (rev (Load.impls l1)) (Load.mods l1) nil nil)))
 (fn agree_forks
   ((old (List Loaded)) (now (List Loaded)) (fs (List Load)) (fresh Int) (acc (List Loaded)))
   (List Loaded)
@@ -4581,6 +4603,83 @@
          ((some _) false)
          (none true)))
        false))))
+;; an identity two lines bring as two programs: the file it stands in on either side
+(type Clash (Clash Name String String))
+(fn clashes_in
+  ((e ESt)
+   (is (List Impl))
+   (seen (List Loaded))
+   (impld (List (Prod Name EDecl)))
+   (acc (List Clash)))
+  (List Clash)
+  (measure (struct is))
+  (match is
+    (nil acc)
+    ((cons (Impl ds fe ms view) r)
+     (match (es_clashes e ds (es_tbl fe) view impld nil)
+       ((Prod.mk (Prod.mk e1 impld1) cs)
+        (clashes_in e1 r (append ms seen) impld1 (clash_files cs seen ms acc)))))))
+(fn clash_files ((cs (List EClash)) (seen (List Loaded)) (ms (List Loaded)) (acc (List Clash)))
+  (List Clash)
+  (measure (struct cs))
+  (match cs
+    (nil acc)
+    ((cons (EClash n tm fm) r)
+     (clash_files r seen ms (cons (Clash n (mod_file seen tm) (mod_file ms fm)) acc)))))
+;; where a module stands: its file, and of a directory's module the directory — a
+;; declaration of it may stand in the view or in any file of the implementation
+(fn mod_file ((ms (List Loaded)) (m Name)) String
+  (match (ld_find_mod ms m)
+    ((some x)
+     (match (String.dropSuffix? (Loaded.file x) "/mod.req.shard")
+       ((some d) (String.append "the directory " d))
+       (none (Loaded.file x))))
+    (none (String.append "the module " (show_name m)))))
+(fn clash_recs ((l Load) (cs (List Clash))) Load
+  (measure (struct cs))
+  (match cs
+    (nil l)
+    ((cons (Clash n f0 f1) r)
+     (if (bool_or (mem_name n (Load.clashed l)) (ld_lean_named l n)) (clash_recs l r)
+     (clash_recs
+       (ld_rec (with Load l (clashed (cons n (Load.clashed l))))
+         (RLoadErr (clash_file f1) (sym "duplicate_name")
+           (String.append (show_name n)
+             (String.append ": "
+               (String.append f0
+                 (String.append " and "
+                   (String.append f1
+                     " each bring a declaration under this identity, in two readings this load joins — its own and the check of an implementation, or two such checks —, and the two are not one program")))))))
+       r)))))
+;; the record's file: the place as it is said, less the words before a directory's
+(fn clash_file ((f String)) String
+  (match (String.dropPrefix? f "the directory ")
+    ((some d) d)
+    (none
+      (match (String.dropPrefix? f "the module ")
+        ((some m) m)
+        (none f)))))
+;; a constant of Lean's library, as some line of the load knows it — its own, a fork's, a
+;; check's made on its own
+(fn ld_lean_named ((l Load) (n Name)) Bool
+  (match (ords_find (Load.inits l) n)
+    ((some _) true)
+    (none (bool_or (lean_in_forks (Load.linked l) n) (lean_in_rested (Load.rested l) n)))))
+(fn lean_in_forks ((fs (List Load)) (n Name)) Bool
+  (measure (struct fs))
+  (match fs
+    (nil false)
+    ((cons f r)
+     (match (ords_find (Load.inits f) n)
+       ((some _) true)
+       (none (lean_in_forks r n))))))
+(fn lean_in_rested ((ks (List KcOf)) (n Name)) Bool
+  (measure (struct ks))
+  (match ks
+    (nil false)
+    ((cons k r)
+     (match (KcOf.cited k)
+       ((Cited _ _ ns _) (if (mem_name n ns) true (lean_in_rested r n)))))))
 (fn differ_recs ((l Load) (ms (List Loaded))) Load
   (measure (struct ms))
   (match ms
@@ -6540,7 +6639,7 @@
     ((Prod.mk (Prod.mk l2 none) w2) (Prod.mk l2 w2))
     ((Prod.mk (Prod.mk l2 (some (Prod.mk lf ck))) w2)
      (match (check_follow lf ck (mod_fuel) (read_steps) w2)
-       ((Prod.mk (Prod.mk lf2 _) w3) (Prod.mk (check_close l2 lf2) w3))))))
+       ((Prod.mk (Prod.mk lf2 ck2) w3) (Prod.mk (check_close l2 lf2 (ck_module ck2)) w3))))))
 ;; the fork and the check beside it, as the check begins: the implementation file read, its
 ;; record forms expanded, its sidecar read, its heads registered, its own demand of Init
 ;; fetched. None: there is no check to run — a module that is no view's, or an implementation
@@ -6619,15 +6718,28 @@
                                 w2d))))))))))))))))))))
 ;; the check ended, the fork as it stands: its records enter the main line under IMPL, its
 ;; programs are held beside the main line's table (ld_took), and the fork is kept for the link
-(fn check_close ((l Load) (lf Load)) Load
+(fn check_close ((l Load) (lf Load) (view Name)) Load
   (ld_keep_fork
     (ld_took (merge_impl_recs (ld_src_join l lf) (ld_recs lf)) (es_decls (Load.etab lf))
-      (Load.etab lf))
+      (Load.etab lf)
+      (Load.mods lf)
+      view)
     lf))
+;; the module of the view a check is the check of: its implementation's file context is the
+;; view's (fx_as_impl)
+(fn ck_module ((ck Ck)) Name (Fx.module (Im.fx (Ck.im ck))))
+;; the module of a directory's view, which its check is the check of
+(fn dir_view ((dir (List String))) Name
+  (match (dir_module dir)
+    ((MPOk mp) mp)
+    (_ Anon)))
 ;; the programs of an implementation's check, taken: its declarations `ds`, read in the table
-;; `fe`. Nothing of them enters the table the load reads its files against
-(fn ld_took ((l Load) (ds (List EDecl)) (fe ESt)) Load
-  (with Load l (impls (cons (Impl ds fe) (Load.impls l)))))
+;; `fe`, with the modules the check read (`ms`: where a declaration of it stands, for a
+;; record that names one) and the module of the view it is the check of (`view`: whose sigs
+;; its functions may stand under). Nothing of them enters the table the load reads its files
+;; against
+(fn ld_took ((l Load) (ds (List EDecl)) (fe ESt) (ms (List Loaded)) (view Name)) Load
+  (with Load l (impls (cons (Impl ds fe ms view) (Load.impls l)))))
 ;; THE LINKED TABLE: the load's own declarations, then those of each implementation checked,
 ;; oldest first — each declaration the table lacks, and a fn under the sig fn, a type under
 ;; the sig type it implements (etable.shard es_merge_in). It is what a program is taken from
@@ -6640,7 +6752,7 @@
   (measure (struct is))
   (match is
     (nil e)
-    ((cons (Impl ds fe) r) (linked_in (es_merge_in e ds fe) r))))
+    ((cons (Impl ds fe _ _) r) (linked_in (es_merge_in e ds fe) r))))
 ;; THE FORK READS WHERE THE MAIN LINE READS. A fork point is the load as it stood when the
 ;; view was read, and the check begins later: the fork takes the main line's source as it is
 ;; then (ld_src_of), and when the check ends what the fork noted is the main line's again
@@ -6924,7 +7036,7 @@
   (match lf
     (none l)
     ((some (Prod.mk f ds))
-     (with Load (ld_took l ds (Load.etab f))
+     (with Load (ld_took l ds (Load.etab f) mods (dir_view dir))
        (rested
          (cons (make KcOf (dir (join_path dir)) (mods mods) (cited (cited_of f))) (Load.rested l)))))))
 (fn kc_recs ((l Load) (lines (List (Prod Int String)))) Load
