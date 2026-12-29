@@ -50,7 +50,8 @@
 ;; the World types: the last parameter type of every extern of the table; the carriers: the
 ;; inductives one of whose constructors has a field whose type names a World or a carrier at
 ;; any head — the least such set, a fixpoint over the table (a parametric field says nothing:
-;; its instantiation is judged where the type is used, `(Prod Int World)` naming the World)
+;; its instantiation is judged where the type is used, `(Prod Int World)` naming the World).
+;; A pass that is not the last adds a type, so the table's count bounds the passes
 (type Wk (Wk (List Name) (List Name)))
 (fn wk_worlds ((wk Wk)) (List Name)
   (match wk
@@ -59,7 +60,7 @@
   (match wk
     ((Wk _ cs) cs)))
 (fn th_kinds ((es ESt)) Wk
-  (let ((ws (world_types es))) (Wk ws (carriers_fix (es_decls es) ws nil 64))))
+  (let ((ws (world_types es))) (Wk ws (carriers_fix (es_decls es) ws nil (+ (es_count es) 1)))))
 (fn world_types ((es ESt)) (List Name) (wt_go es (es_decls es) nil))
 ;; a hole's extern (elab.shard elab_hole) is a value still to be found, no effect: its last
 ;; parameter's type is no World
@@ -131,6 +132,16 @@
 (fn is_world ((wk Wk) (t EType)) Bool
   (match t
     ((ETCon n _) (mem_name n (wk_worlds wk)))
+    (_ false)))
+;; an extern of the table that takes a World as its last parameter. The host performs an
+;; extern by its name, whatever its type says: one that takes no World is an effect this
+;; check does not see (a bin refuses it in its roster, loader.shard `bin_no_world`)
+(fn th_extern_threaded ((es ESt) (wk Wk) (x Name)) Bool
+  (match (es_find_decl es x)
+    ((some (EExtern _ _ ps _))
+     (match (last_ty ps)
+       ((some t) (is_world wk t))
+       (none false)))
     (_ false)))
 ;; a type carrying a token: naming a World or a carrier at any head
 (fn carries ((wk Wk) (t EType)) Bool (ty_names t (wk_worlds wk) (wk_carriers wk)))
@@ -643,7 +654,8 @@
 (fn sv_state_name () Name (Str (Str (Str Anon (sym "kernel")) (sym "expr")) (sym "St")))
 (fn sv_resume_name () Name (Str (Str (Str Anon (sym "kernel")) (sym "k")) (sym "run_resume")))
 (fn sv_kinds ((es ESt)) Wk
-  (let ((ws (cons (sv_state_name) nil))) (Wk ws (carriers_fix (es_decls es) ws nil 64))))
+  (let ((ws (cons (sv_state_name) nil)))
+    (Wk ws (carriers_fix (es_decls es) ws nil (+ (es_count es) 1)))))
 ;; a mode: bit k-1 set where parameter k is advanced; above bit 40, the parameter returned (0 none)
 (fn sv_adv ((m Int) (k Int)) Bool (if (< 39 k) true (= 1 (band (bshr m (Int.natAbs (- k 1))) 1))))
 (fn sv_ret ((m Int)) Int (bshr m 40))

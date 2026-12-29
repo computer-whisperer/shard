@@ -5653,16 +5653,21 @@
                 (none
                   (match (bin_externs l sc exts nil nil)
                     ((Prod.mk ids ext_errs)
-                     (match (bin_closure es (list fid) nil 100000)
-                       (fns
-                         (match (bin_requires l sc reqs nil 0 nil)
-                           ((Prod.mk (Prod.mk rnames met) req_errs)
-                            (rb_errs (ld_rec l (RBin n fid ids (List.length trusts) rnames met)) n
-                              (append ext_errs
-                                (append (bin_outside es fns ids)
-                                  (append req_errs
-                                    (append (bin_trusts l sc trusts (append rnames fns))
-                                      (bin_threads es wk fns))))))))))))))))))))))
+                     (match (bin_closure es (list fid) nil (+ (es_count es) 1))
+                       (none
+                         (ld_rec l
+                           (RBinErr n (sym "closure_unwalked")
+                             "the walk of the entry's closure gave out before it was whole: nothing of the bin is checked")))
+                       ((some fns)
+                        (match (bin_requires l sc reqs nil 0 nil)
+                          ((Prod.mk (Prod.mk rnames met) req_errs)
+                           (rb_errs (ld_rec l (RBin n fid ids (List.length trusts) rnames met)) n
+                             (append ext_errs
+                               (append (bin_no_world es wk ids)
+                                 (append (bin_outside es fns ids)
+                                   (append req_errs
+                                     (append (bin_trusts l sc trusts (append rnames fns))
+                                       (bin_threads es wk fns)))))))))))))))))))))))
 (fn rb_errs ((l Load) (n Name) (errs (List (Prod Symbol String)))) Load
   (measure (struct errs))
   (match errs
@@ -5787,19 +5792,28 @@
     (nil none)
     ((cons (EHit id _ (EIExt _)) _) (some id))
     ((cons _ r) (bin_extern_hit r))))
-;; the entry's E closure: the fns reached through calls, the entry first
-(fn bin_closure ((es ESt) (todo (List Name)) (seen (List Name)) (fuel Int)) (List Name)
-  (measure (Int.natAbs fuel))
-  (if (< fuel 1) (rev seen)
+;; the entry's E closure: the fns reached through calls, the entry first. A step takes the
+;; first name of `todo` not seen yet and puts what its body calls before the rest: a step is
+;; a name seen for the first time, so the count of the table's declarations bounds the steps
+;; and the walk is given one more than that. `none` where it gives out all the same — a call
+;; that names what the table does not hold —: a closure not walked whole is checked in no
+;; part, and the bin says so (`closure_unwalked`), never a verdict on the part walked
+(fn bin_unseen ((todo (List Name)) (seen (List Name))) (List Name)
+  (measure (struct todo))
   (match todo
-    (nil (rev seen))
+    (nil nil)
+    ((cons g r) (if (mem_name g seen) (bin_unseen r seen) todo))))
+(fn bin_closure ((es ESt) (todo (List Name)) (seen (List Name)) (fuel Int)) (Option (List Name))
+  (measure (Int.natAbs fuel))
+  (match (bin_unseen todo seen)
+    (nil (some (rev seen)))
     ((cons g r)
-     (if (mem_name g seen) (bin_closure es r seen (- fuel 1))
+     (if (< fuel 1) none
      (match (es_find_decl es g)
        ((some (EFn _ _ _ _ _ body))
         (match (bin_heads body (Prod.mk nil nil))
           ((Prod.mk cs _) (bin_closure es (append (rev cs) r) (cons g seen) (- fuel 1)))))
-       (_ (bin_closure es r (cons g seen) (- fuel 1)))))))))
+       (_ (bin_closure es r (cons g seen) (- fuel 1))))))))
 ;; the heads a body calls: the fns and the externs, each once
 (fn bin_heads ((t ETerm) (acc (Prod (List Name) (List Name)))) (Prod (List Name) (List Name))
   (measure (ETerm.size t))
@@ -5852,9 +5866,23 @@
 (fulfills bin_heads_arms.dec_2
   (by (intro arms acc w b r h) (rw h) (rw List_EArm.size.eq_2) (rw EArm.size.eq_1) (arith)))
 (fulfills bin_closure.dec_1
-  (by (intro p hf g r ht hm w1 w2 w3 w4 w5 body hd cs w6 hb) (apply natAbs_pred (arith))))
-(fulfills bin_closure.dec_2 (by (intro p hf g r ht hm w hd) (apply natAbs_pred (arith))))
-(fulfills bin_closure.dec_3 (by (intro p hf g r ht hm) (apply natAbs_pred (arith))))
+  (by (intro p g r ht hf w1 w2 w3 w4 w5 body hd cs w6 hb) (apply natAbs_pred (arith))))
+(fulfills bin_closure.dec_2 (by (intro p g r ht hf w hd) (apply natAbs_pred (arith))))
+;; a roster extern that takes no World (thread.shard `th_extern_threaded`): the host performs
+;; an extern by its name, so its call is an effect, and one declared with no World is a pure
+;; function to the logic — called twice and proven of once. A bin's contract is of threaded
+;; externs alone
+(fn bin_no_world ((es ESt) (wk Wk) (ids (List Name))) (List (Prod Symbol String))
+  (measure (struct ids))
+  (match ids
+    (nil nil)
+    ((cons x r)
+     (if (th_extern_threaded es wk x) (bin_no_world es wk r)
+     (cons
+       (Prod.mk (sym "extern_no_world")
+         (String.append (show_name x)
+           " takes no World as its last parameter: the host performs it, and an effect is threaded"))
+       (bin_no_world es wk r))))))
 ;; an extern a function of the closure calls outside the roster, named with the function
 (fn bin_outside ((es ESt) (fns (List Name)) (ids (List Name))) (List (Prod Symbol String))
   (measure (struct fns))

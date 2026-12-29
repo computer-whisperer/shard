@@ -8,7 +8,9 @@
 # types the program holds a line in; the program runs through the driver with the bin file as the
 # root file, byte-identical to the model world as calc_main_test.sh ties it; and two
 # negatives — the bin with a requirement left `sorry` fails the load with UNMET, and a
-# program with a write duplicated fails it with UNTHREADED — each a nonzero exit. The
+# program with a write duplicated fails it with UNTHREADED — each a nonzero exit; and a bin
+# whose closure is past a hundred thousand calls is walked whole and refused for an extern
+# its roster omits. The
 # native binary of calc's main (v3/build.sh over an ordinary root) runs over the
 # same inputs and is the driver's byte for byte.
 # Runs on either engine (EVAL); under v3/test.sh the two runs are compared byte for byte.
@@ -139,6 +141,34 @@ EOF
 "$EVAL" direct v3/tools/load.shard --root "$ROOT" $INIT "$ROOT/examples/calc/calc_bin.shard" > "$OUT/dup.txt" 2>&1; rc=$?
 checks=$((checks+1)); [ "$rc" != 0 ] || bad "a bin over a program with a write duplicated loads clean"
 checks=$((checks+1)); grep -qx "UNTHREADED examples.calc.calc_main.perform world_twice: parameter 2 used twice: std.host.write_bytes_line, std.host.write_bytes_line" "$OUT/dup.txt" || { bad "the duplicated write is not UNTHREADED perform world_twice"; grep -E '^(UNTHREADED|BIN|THREAD examples.calc.calc_main.perform|READ-ERROR|LOAD-ERROR)' "$OUT/dup.txt" | head -3 | cut -c1-300; }
+
+# ---- (4) a closure walked whole, whatever its size: 460 functions, each calling every one
+# after it — more than a hundred thousand calls stand before the walk comes to `bad`, which
+# calls `exit`, and the roster omits `exit`. The bin is refused for it (a walk that stopped
+# at a fixed count of calls answered the part it had walked, and the bin loaded clean). The
+# verdict is every load's: the load here reads programs alone
+python3 -I - "$ROOT/fuel.shard" <<'PY'
+import sys
+n = 460
+def bal(xs):
+    if len(xs) == 1: return xs[0]
+    h = len(xs) // 2
+    return '(+ %s %s)' % (bal(xs[:h]), bal(xs[h:]))
+L = ['(use Init Int List Nat)', '(use Init.List cons nil)', '(type World (World Nat))',
+     '(extern write_line ((bytes (List Nat)) (w World)) World)',
+     '(extern exit ((code Int) (w World)) World)',
+     '(fn g%d ((n Nat)) Nat (if (= n 0) 0 n))' % n]
+for i in range(n - 1, 0, -1):
+    L.append('(fn g%d ((n Nat)) Nat (if (= n 0) 0 %s))' % (i, bal(['(g%d n)' % j for j in range(i + 1, n + 1)])))
+L += ['(fn bad ((w World)) World (exit 9 w))',
+      '(fn main ((w World)) World',
+      '  (if (= (g1 0) 0) (bad (write_line (list 115) w)) (write_line (list 101) w)))',
+      '(bin fuel (entry main) (externs write_line) (trusts) (requires))']
+open(sys.argv[1], 'w').write('\n'.join(L) + '\n')
+PY
+"$EVAL" direct v3/tools/load.shard --root "$ROOT" $INIT --unchecked "$ROOT/fuel.shard" > "$OUT/fuel.txt" 2>&1; rc=$?
+checks=$((checks+1)); [ "$rc" != 0 ] || bad "a bin whose closure calls an extern outside its roster past a hundred thousand calls loads clean"
+checks=$((checks+1)); grep -qx "BAD-BIN fuel.fuel extern_outside: fuel.exit is called in fuel.bad and is not in the roster" "$OUT/fuel.txt" || { bad "the large closure's extern outside the roster is not reported"; grep -E '^(BIN|BAD-BIN|READ-ERROR|LOAD-ERROR|LOAD:)' "$OUT/fuel.txt" | head -4 | cut -c1-240; }
 
 echo "bin_test: $checks checks, $fail failed"
 exit $fail
