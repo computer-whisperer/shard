@@ -42,7 +42,7 @@
 (import "../kernel/k")
 (import "../std/uint")
 (import "../std/bytearray")
-(use Init Bool Int List Option Prod decide_eq_true)
+(use Init Bool Int List Option Ordering Prod decide_eq_true)
 (use Init.Bool false true)
 (use Init.List cons nil)
 (use Init.Option none some)
@@ -70,9 +70,10 @@
 (fn init_pin_exporter () String "lean4export")
 (fn init_pin_exporter_version () String "3.1.0")
 (fn init_pin_format () String "3.1.0")
-;; the first record must be the meta line matching the pin: None, or what differs
-(fn od_check_meta ((bs (List Int))) (Option String)
-  (match (json_parse (run_of_ints bs))
+;; the first record must be the meta line matching the pin: None, or what differs. Given the
+;; export's first bytes, a run
+(fn od_check_meta ((head ByteArray)) (Option String)
+  (match (json_parse head)
     (JErr (some "the export's first record is not JSON"))
     ((JRes j _)
      (match (jget j "meta")
@@ -123,7 +124,7 @@
 ;; the search's top levels read (by row), whether the export declares anything under a prefix,
 ;; and whether the replay's record stands for this export and this index (od_licence)
 (type OdIx
-  (OdIx String String IxHdr (IntMap IxRow) (IntMap (List (Prod Name Int))) (IntMap (List Int))
+  (OdIx String String IxHdr (IntMap IxRow) (IntMap (List (Prod Name Int))) (IntMap ByteArray)
     (IntMap (List (Prod Name Bool)))
     Bool))
 (fn odx_export ((x OdIx)) String
@@ -141,7 +142,7 @@
 (fn odx_memo ((x OdIx)) (IntMap (List (Prod Name Int)))
   (match x
     ((OdIx _ _ _ _ a _ _ _) a)))
-(fn odx_nrows ((x OdIx)) (IntMap (List Int))
+(fn odx_nrows ((x OdIx)) (IntMap ByteArray)
   (match x
     ((OdIx _ _ _ _ _ a _ _) a)))
 (fn odx_pmemo ((x OdIx)) (IntMap (List (Prod Name Bool)))
@@ -156,7 +157,7 @@
 (fn odx_set_memo ((x OdIx) (v (IntMap (List (Prod Name Int))))) OdIx
   (match x
     ((OdIx f0 f1 f2 f3 _ f5 f6 f7) (OdIx f0 f1 f2 f3 v f5 f6 f7))))
-(fn odx_set_nrows ((x OdIx) (v (IntMap (List Int)))) OdIx
+(fn odx_set_nrows ((x OdIx) (v (IntMap ByteArray))) OdIx
   (match x
     ((OdIx f0 f1 f2 f3 f4 _ f6 f7) (OdIx f0 f1 f2 f3 f4 v f6 f7))))
 (fn odx_set_pmemo ((x OdIx) (v (IntMap (List (Prod Name Bool))))) OdIx
@@ -218,48 +219,50 @@
 ;; them and sets a record that names other bytes aside. The record is believed as a build's
 ;; outputs are (LAW.md §4)
 (fn od_record_path ((export String)) String (String.append export ".replayed"))
-(fn od_lines ((bs (List Int)) (cur (List Int)) (acc (List (List Int)))) (List (List Int))
+;; the record's lines, each a run, cut from the list of the record's bytes
+(fn od_lines ((bs (List UInt8)) (cur (List UInt8)) (acc (List ByteArray))) (List ByteArray)
   (measure (struct bs))
   (match bs
     (nil
       (rev
         (match cur
           (nil acc)
-          ((cons _ _) (cons (rev cur) acc)))))
-    ((cons c r) (if (= c 10) (od_lines r nil (cons (rev cur) acc)) (od_lines r (cons c cur) acc)))))
-(fn od_has_line ((ls (List (List Int))) (pre (List Int))) Bool
+          ((cons _ _) (cons (ByteArray.ofList (rev cur)) acc)))))
+    ((cons c r)
+     (if (byte_is c 10) (od_lines r nil (cons (ByteArray.ofList (rev cur)) acc))
+     (od_lines r (cons c cur) acc)))))
+(fn od_has_line ((ls (List ByteArray)) (pre ByteArray)) Bool
   (measure (struct ls))
   (match ls
     (nil false)
-    ((cons l r)
-     (match (starts_with_lit pre l)
-       ((some _) true)
-       (none (od_has_line r pre))))))
-(fn od_record_stands ((bs (List Int)) (h IxHdr)) Bool
-  (let ((ls (od_lines bs nil nil)))
+    ((cons l r) (if (ix_begins l pre) true (od_has_line r pre)))))
+(fn od_record_stands ((record ByteArray) (h IxHdr)) Bool
+  (let ((ls (od_lines (ByteArray.toList record) nil nil)))
     (match ls
       (nil false)
       ((cons l0 _)
-       (bool_and (int_list_eq l0 (utf8 "shard init replay 1"))
+       (bool_and (= l0 (String.toUTF8 "shard init replay 1"))
          (bool_and (< 0 (ix_hdr_axioms h))
            (bool_and
              (od_has_line ls
-               (utf8 (String.append "export " (String.append (String.ofInt (ix_hdr_bytes h)) " "))))
+               (String.toUTF8
+                 (String.append "export " (String.append (String.ofInt (ix_hdr_bytes h)) " "))))
              (od_has_line ls
-               (utf8 (String.append "axioms " (String.append (String.ofInt (ix_hdr_axioms h)) " ")))))))))))
+               (String.toUTF8
+                 (String.append "axioms " (String.append (String.ofInt (ix_hdr_axioms h)) " ")))))))))))
 (fn od_licence ((export String) (h IxHdr) (w World)) (Prod Bool World)
-  (match (read_file_ints (od_record_path export) w)
+  (match (read_file_at (od_record_path export) w)
     ((Prod.mk none w1) (Prod.mk false w1))
-    ((Prod.mk (some bs) w1) (Prod.mk (od_record_stands bs h) w1))))
+    ((Prod.mk (some record) w1) (Prod.mk (od_record_stands record h) w1))))
 
 (type OdOpen (OdOpened OdIx) (OdOpenErr Symbol String))
 ;; the export and its index opened: the meta line against the pin, the index's header,
 ;; the export's size the header's; and whether the replay's record stands for them
 (fn od_open ((export String) (index String) (w World)) (Prod OdOpen World)
-  (match (read_range_ints export 0 4096 w)
+  (match (read_range_at export 0 4096 w)
     ((Prod.mk none w1) (Prod.mk (OdOpenErr (sym "missing_file") "the export") w1))
-    ((Prod.mk (some bs) w1)
-     (match (od_check_meta bs)
+    ((Prod.mk (some head) w1)
+     (match (od_check_meta head)
        ((some msg) (Prod.mk (OdOpenErr (sym "export_pin_mismatch") msg) w1))
        (none
          (match (ix_read_header index w1)
@@ -293,11 +296,7 @@
         nm)
       ((some o) (Prod.mk (Prod.mk x (if (< o 0) none (some o))) w))
       (none
-        (match
-          (od_search x (utf8 (ix_pad (show_name nm) (ix_name_w))) 0 (- (ix_hdr_names (odx_hdr x)) 1)
-            0
-            64
-            w)
+        (match (od_search x (ix_key_of nm) 0 (- (ix_hdr_names (odx_hdr x)) 1) 0 64 w)
           ((Prod.mk (Prod.mk x1 r) w1)
            (let
              ((o Int
@@ -319,7 +318,7 @@
   (match b
     (nil none)
     ((cons (Prod.mk n o) r) (if (name_eq n nm) (some o) (od_memo_find r nm)))))
-(fn od_nrow ((x OdIx) (k Int) (cache Bool) (w World)) (Prod (Prod OdIx (Option (List Int))) World)
+(fn od_nrow ((x OdIx) (k Int) (cache Bool) (w World)) (Prod (Prod OdIx (Option ByteArray)) World)
   (match (im_find (odx_nrows x) k)
     ((some row) (Prod.mk (Prod.mk x (some row)) w))
     (none
@@ -329,7 +328,7 @@
          (Prod.mk
            (Prod.mk (if cache (odx_set_nrows x (im_insert (odx_nrows x) k row)) x) (some row))
            w1))))))
-(fn od_search ((x OdIx) (key (List Int)) (lo Int) (hi Int) (depth Int) (fuel Int) (w World))
+(fn od_search ((x OdIx) (key ByteArray) (lo Int) (hi Int) (depth Int) (fuel Int) (w World))
   (Prod (Prod OdIx (Option Int)) World)
   (measure (Int.natAbs fuel))
   (if (bool_or (<= fuel 0) (< hi lo)) (Prod.mk (Prod.mk x none) w)
@@ -337,17 +336,17 @@
     (match (od_nrow x mid (< depth 10) w)
       ((Prod.mk (Prod.mk x1 none) w1) (Prod.mk (Prod.mk x1 none) w1))
       ((Prod.mk (Prod.mk x1 (some row)) w1)
-       (let ((k (List.take (ix_name_w) row)))
-         (if (int_list_eq k key) (Prod.mk (Prod.mk x1 (ix_field row (+ (ix_name_w) 1) 8)) w1)
-         (if (int_list_lt k key) (od_search x1 key (+ mid 1) hi (+ depth 1) (- fuel 1) w1)
-         (od_search x1 key lo (- mid 1) (+ depth 1) (- fuel 1) w1)))))))))
+       (match (ByteArray.compare (ix_row_key row) key)
+         (Ordering.eq (Prod.mk (Prod.mk x1 (ix_field row (+ (ix_name_w) 1) 8)) w1))
+         (Ordering.lt (od_search x1 key (+ mid 1) hi (+ depth 1) (- fuel 1) w1))
+         (Ordering.gt (od_search x1 key lo (- mid 1) (+ depth 1) (- fuel 1) w1))))))))
 (fulfills od_search.dec_1
   (by
-    (intro p h x1 row w1 hm he hl)
+    (intro p h x1 row w1 hm ho)
     (apply natAbs_pred ((intro hc) (apply h ((rw decide_eq_true (arith)) rfl))))))
 (fulfills od_search.dec_2
   (by
-    (intro p h x1 row w1 hm he hl)
+    (intro p h x1 row w1 hm ho)
     (apply natAbs_pred ((intro hc) (apply h ((rw decide_eq_true (arith)) rfl))))))
 ;; does the export declare anything under the prefix (a name rendering as `P.…`)? memoized
 (fn od_has_under ((x OdIx) (p Name) (w World)) (Prod (Prod OdIx Bool) World)
@@ -360,16 +359,15 @@
         p)
       ((some b) (Prod.mk (Prod.mk x b) w))
       (none
-        (let ((prefix (String.append (show_name p) ".")))
-          (match
-            (ix_lower (odx_index x) (odx_hdr x) (utf8 prefix) 0 (ix_hdr_names (odx_hdr x)) 64 w)
+        (let ((prefix (String.toUTF8 (String.append (show_name p) "."))))
+          (match (ix_lower (odx_index x) (odx_hdr x) prefix 0 (ix_hdr_names (odx_hdr x)) 64 w)
             ((Prod.mk i w1)
              (match (ix_read_nrow (odx_index x) (odx_hdr x) i w1)
                ((Prod.mk row w2)
                 (let
                   ((b Bool
                      (match row
-                       ((some r) (ix_starts r (utf8 prefix)))
+                       ((some r) (ix_begins r prefix))
                        (none false))))
                   (Prod.mk
                     (Prod.mk
@@ -386,8 +384,8 @@
   (match b
     (nil none)
     ((cons (Prod.mk n v) r) (if (name_eq n nm) (some v) (od_pmemo_find r nm)))))
-;; every declared name rendering with the prefix, as rendered
-(fn od_names_under ((x OdIx) (prefix (List Int)) (w World)) (Prod (List (List Int)) World)
+;; every declared name rendering with the prefix, as rendered: each a text
+(fn od_names_under ((x OdIx) (prefix String) (w World)) (Prod (List String) World)
   (ix_names_under (odx_index x) (odx_hdr x) prefix w))
 ;; record row k, cached
 (fn od_row ((x OdIx) (k Int) (w World)) (Prod (Prod OdIx (Option IxRow)) World)
@@ -430,10 +428,10 @@
 
 ;; ---- the walk ----------------------------------------------------------------------------------
 ;; a line extracted: its byte offset, the ordinal of the record it is (-1: a node line), its
-;; bytes, and how a record is taken (od_taken): -1 whole; 0 to 7 a theorem by its statement
+;; bytes, a run, and how a record is taken (od_taken): -1 whole; 0 to 7 a theorem by its statement
 ;; under the replay's record, the number its closure's mask; 8 a theorem by its statement
 ;; with no record asked (a load that reads programs alone)
-(type OdLine (OdLine Int Int (List Int) Int))
+(type OdLine (OdLine Int Int ByteArray Int))
 ;; the pending name, level and expression ids and record ordinals (not yet extracted), the
 ;; blocks scheduled (descending, no duplicate), the lines extracted newest first, the last
 ;; offset extracted, whether the offsets came out descending, the first failure
@@ -666,17 +664,18 @@
                         (append (od_sub_int j "letE" "body")
                           (append (od_sub_int j "proj" "struct") (od_sub_int j "mdata" "expr")))))))))))
         c)))))
-;; a node line's kind and id, read without parsing
-(fn od_line_id ((line (List Int))) (Option (Prod Int Int))
-  (match (ix_id_in line "in")
-    ((some i) (some (Prod.mk 0 i)))
-    (none
-      (match (ix_id_in line "il")
-        ((some i) (some (Prod.mk 1 i)))
-        (none
-          (match (ix_id_in line "ie")
-            ((some i) (some (Prod.mk 2 i)))
-            (none none)))))))
+;; a node line's kind and id, read without parsing: scanned as the list of the line's bytes
+(fn od_line_id ((line ByteArray)) (Option (Prod Int Int))
+  (let ((bs (ByteArray.toList line)))
+    (match (ix_id_in bs "in")
+      ((some i) (some (Prod.mk 0 i)))
+      (none
+        (match (ix_id_in bs "il")
+          ((some i) (some (Prod.mk 1 i)))
+          (none
+            (match (ix_id_in bs "ie")
+              ((some i) (some (Prod.mk 2 i)))
+              (none none))))))))
 
 ;; an id pushed: nothing when fed already or pending; in this block (its first id at most
 ;; the id) pending for the scan to reach; in an earlier block, that block scheduled
@@ -737,14 +736,14 @@
            (match (od_push_ids x2 wk2 done row 2 es w2)
              ((Prod.mk (Prod.mk x3 wk3) w3) (od_push_consts x3 wk3 done cs w3))))))))))
 
-;; a block's lines with their offsets, the record line first (the block reversed). The block
-;; is cut as the list of a run's bytes (json.shard `take_line`), and a line is held as the
-;; integers of its bytes
-(fn od_block_lines ((bs (List Int)) (pos Int) (acc (List (Prod Int (List Int)))))
-  (List (Prod Int (List Int)))
-  (od_block_lines_go (ByteArray.toList (run_of_ints bs)) pos acc))
-(fn od_block_lines_go ((bs (List UInt8)) (pos Int) (acc (List (Prod Int (List Int)))))
-  (List (Prod Int (List Int)))
+;; a block's lines with their offsets, the record line first (the block reversed). The block,
+;; a run as it was read, is cut as the list of its bytes (json.shard `take_line`), and a line
+;; is held as a run: what the JSON reader takes
+(fn od_block_lines ((block ByteArray) (pos Int) (acc (List (Prod Int ByteArray))))
+  (List (Prod Int ByteArray))
+  (od_block_lines_go (ByteArray.toList block) pos acc))
+(fn od_block_lines_go ((bs (List UInt8)) (pos Int) (acc (List (Prod Int ByteArray))))
+  (List (Prod Int ByteArray))
   (measure (List.length bs))
   (match bs
     (nil acc)
@@ -752,7 +751,7 @@
      (match (take_line bs nil)
        ((Prod.mk line rest)
         (od_block_lines_go rest (+ pos (+ (List.length line) 1))
-          (cons (Prod.mk pos (ints_of_run (ByteArray.ofList line))) acc)))))))
+          (cons (Prod.mk pos (ByteArray.ofList line)) acc)))))))
 (fulfills od_block_lines_go.dec_1
   (by (intro p w1 w2 hb line rest h) (apply take_line_lt (exact hb) (exact h))))
 ;; the scan of one block from its record line back: a pending line is parsed, its references
@@ -762,7 +761,7 @@
    (wk OdWalk)
    (done OdDone)
    (row IxRow)
-   (lines (List (Prod Int (List Int))))
+   (lines (List (Prod Int ByteArray)))
    (first Bool)
    (mode Int)
    (w World))
@@ -773,7 +772,7 @@
     ((cons (Prod.mk off line) rest)
      (if first
        (if (odw_pending wk 3 (ix_row_ord row))
-         (match (json_parse (run_of_ints line))
+         (match (json_parse line)
            (JErr
              (Prod.mk
                (Prod.mk x
@@ -805,7 +804,7 @@
          (od_scan x wk done row rest false mode w))
        (match (od_line_id line)
          (none
-           (if (= (List.length line) 0) (od_scan x wk done row rest false mode w)
+           (if (= (ByteArray.size line) 0) (od_scan x wk done row rest false mode w)
            (Prod.mk
              (Prod.mk x
                (Prod.mk
@@ -814,7 +813,7 @@
              w)))
          ((some (Prod.mk kind id))
           (if (odw_pending wk kind id)
-            (match (json_parse (run_of_ints line))
+            (match (json_parse line)
               (JErr
                 (Prod.mk
                   (Prod.mk x
@@ -849,15 +848,16 @@
               (Prod.mk (odw_fail wk (String.append "no record row " (String.ofInt b))) done))
             w1))
          ((Prod.mk (Prod.mk x1 (some row)) w1)
-          (match (read_range_ints (odx_export x1) (ix_row_off row) (ix_row_len row) w1)
+          (match (read_range_at (odx_export x1) (ix_row_off row) (ix_row_len row) w1)
             ((Prod.mk none w2)
              (Prod.mk
                (Prod.mk x1
                  (Prod.mk (odw_fail wk (String.append "cannot read " (odx_export x1))) done))
                w2))
-            ((Prod.mk (some bs) w2)
+            ((Prod.mk (some block) w2)
              (match
-               (od_scan x1 (odw_set_sched wk rest) done row (od_block_lines bs (ix_row_off row) nil)
+               (od_scan x1 (odw_set_sched wk rest) done row
+                 (od_block_lines block (ix_row_off row) nil)
                  true
                  mode
                  w2)
@@ -916,7 +916,7 @@
   (match ls
     (nil (OdFed run (rev acc) n sts))
     ((cons (OdLine off o line code) r)
-     (match (json_parse (run_of_ints line))
+     (match (json_parse line)
        (JErr (OdFedErr (String.append "a line is not JSON at byte " (String.ofInt off))))
        ((JRes j0 _)
         (let ((st (bool_and (<= 0 code) (od_is_thm j0))) (j (if st (od_stated j0) j0)))

@@ -32,14 +32,23 @@
 ;;; in the name table and in the declaration table, the name table sorted without a
 ;;; duplicate, the file's size the header's. The driver is initindex.shard; the loader
 ;;; reads the tables through initload.shard.
+;;; A range read of either file is a run of the library's bytes (std/bytearray). A row that
+;;; is kept is a run, and a field of it is cut by its offset (`ByteArray.extract`); a window
+;;; of the export, a line of it and the oracle are scanned as the list of a run's bytes,
+;;; asked for once, a byte tested by its number (util.shard `byte_is` and the like). A key
+;;; that is asked for is the bytes of the name's text (`String.toUTF8`), and two keys are
+;;; ordered as two runs are (`ByteArray.compare`: byte by byte by their numbers, a prefix
+;;; first) — the order the pass sorts the name table by (`String.compare`, which is that
+;;; order of the two texts' bytes).
 
 (import "../kernel/host.shard")
 (import "../kernel/json.shard")
 (import "../kernel/intmap.shard")
 (import "../kernel/name.shard")
 (import "../kernel/util.shard")
+(import "../std/uint")
 (import "../std/bytearray")
-(use Init Bool Int List Nat Option PProd Prod decide_eq_true)
+(use Init Bool Int List Nat Option Ordering PProd Prod decide_eq_true)
 (use Init.Bool false true)
 (use Init.List cons nil)
 (use Init.Option none some)
@@ -55,6 +64,7 @@
 (use kernel.intmap.IntMap)
 (use kernel.name.Name)
 (use std.string)
+(use std.uint)
 (use std.bytearray)
 
 ;; ---- the formats ----------------------------------------------------------------------
@@ -112,19 +122,22 @@
 ;; text space-padded to w - 1 bytes and a newline: a header row
 (fn ix_pad_nl ((s String) (w Int)) String (String.append (ix_pad s (- w 1)) "\n"))
 
-(fn ix_render_row ((o Int) (k Int) (off Int) (n Int) (a Int) (b Int) (c Int) (ax Int)) (List Int)
-  (append (utf8 (ix_num o 8))
-    (cons 32
-      (cons k
-        (cons 32
-          (append (utf8 (ix_num off 12))
-            (cons 32
-              (append (utf8 (ix_num n 10))
-                (cons 32
-                  (append (utf8 (ix_num a 8))
-                    (cons 32
-                      (append (utf8 (ix_num b 8))
-                        (cons 32 (append (utf8 (ix_num c 8)) (list 32 ax 10)))))))))))))))
+;; a record row, a run of the numbers written: the kind and the closure are each one byte,
+;; given by its number
+(fn ix_render_row ((o Int) (k Int) (off Int) (n Int) (a Int) (b Int) (c Int) (ax Int)) ByteArray
+  (ByteArray.ofNats
+    (append (text_nats (ix_num o 8))
+      (cons 32
+        (cons (Int.natAbs k)
+          (cons 32
+            (append (text_nats (ix_num off 12))
+              (cons 32
+                (append (text_nats (ix_num n 10))
+                  (cons 32
+                    (append (text_nats (ix_num a 8))
+                      (cons 32
+                        (append (text_nats (ix_num b 8))
+                          (cons 32 (append (text_nats (ix_num c 8)) (list 32 (Int.natAbs ax) 10))))))))))))))))
 (fn ix_header ((records Int) (bytes Int) (meta Int) (names Int) (decls Int) (axioms Int)) String
   (ix_pad_nl
     (String.append "#INDEX records="
@@ -143,77 +156,89 @@
 (fn ix_render_drow ((o Int)) String (String.append (ix_num o 8) "\n"))
 (fn ix_blank_drow () String (String.append (ix_spaces 8) "\n"))
 
-;; the digits at start, width wide, as a number
-(fn ix_field ((bs (List Int)) (start Nat) (width Nat)) (Option Int)
-  (parse_nat (ByteArray.toList (run_of_ints (List.take width (List.drop start bs)))) 0))
-(fn ix_byte ((bs (List Int)) (at Nat)) Int
-  (match (List.drop at bs)
-    ((cons c _) c)
-    (nil 0)))
-(fn ix_parse_row ((bs (List Int))) (Option IxRow)
-  (if (bool_not (= (ix_row_w) (List.length bs))) none
-  (match (ix_field bs 0 8)
+;; the digits of a row at start, width wide, as a number
+(fn ix_field ((row ByteArray) (start Nat) (width Nat)) (Option Int)
+  (parse_nat (ByteArray.toList (ByteArray.extract row start (+ start width))) 0))
+;; the number of a row's byte at an index, 0 past the row's end
+(fn ix_byte ((row ByteArray) (at Nat)) Int
+  (match (ByteArray.get? row at)
+    ((some c) (Int.ofNat (UInt8.toNat c)))
+    (none 0)))
+(fn ix_parse_row ((row ByteArray)) (Option IxRow)
+  (if (bool_not (= (ix_row_w) (ByteArray.size row))) none
+  (match (ix_field row 0 8)
     (none none)
     ((some o)
-     (match (ix_field bs 11 12)
+     (match (ix_field row 11 12)
        (none none)
        ((some off)
-        (match (ix_field bs 24 10)
+        (match (ix_field row 24 10)
           (none none)
           ((some n)
-           (match (ix_field bs 35 8)
+           (match (ix_field row 35 8)
              (none none)
              ((some a)
-              (match (ix_field bs 44 8)
+              (match (ix_field row 44 8)
                 (none none)
                 ((some b)
-                 (match (ix_field bs 53 8)
+                 (match (ix_field row 53 8)
                    (none none)
-                   ((some c) (some (IxRow o (ix_byte bs 9) off n a b c (ix_byte bs 62)))))))))))))))))
-(fn ix_parse_header ((bs (List Int))) (Option IxHdr)
-  (if (bool_not (int_list_eq (List.take 15 bs) (utf8 "#INDEX records="))) none
-  (match (ix_field bs 15 8)
+                   ((some c) (some (IxRow o (ix_byte row 9) off n a b c (ix_byte row 62)))))))))))))))))
+(fn ix_parse_header ((row ByteArray)) (Option IxHdr)
+  (if (bool_not (= (ByteArray.extract row 0 15) (String.toUTF8 "#INDEX records="))) none
+  (match (ix_field row 15 8)
     (none none)
     ((some r)
-     (match (ix_field bs 30 12)
+     (match (ix_field row 30 12)
        (none none)
        ((some b)
-        (match (ix_field bs 48 8)
+        (match (ix_field row 48 8)
           (none none)
           ((some m)
-           (match (ix_field bs 63 8)
+           (match (ix_field row 63 8)
              (none none)
              ((some nn)
-              (match (ix_field bs 78 8)
+              (match (ix_field row 78 8)
                 (none none)
                 ((some d)
-                 (match (ix_field bs 94 12)
+                 (match (ix_field row 94 12)
                    (none none)
                    ((some ax) (some (IxHdr r b m nn d ax))))))))))))))))
 
 ;; ---- reading the tables (the loader's side) ----------------------------------------------
 
 (fn ix_read_header ((index String) (w World)) (Prod (Option IxHdr) World)
-  (match (read_range_ints index 0 (ix_hdr_w) w)
+  (match (read_range_at index 0 (ix_hdr_w) w)
     ((Prod.mk none w1) (Prod.mk none w1))
-    ((Prod.mk (some bs) w1) (Prod.mk (ix_parse_header bs) w1))))
+    ((Prod.mk (some row) w1) (Prod.mk (ix_parse_header row) w1))))
 ;; record row k
 (fn ix_read_row ((index String) (h IxHdr) (k Int) (w World)) (Prod (Option IxRow) World)
   (if (bool_or (< k 0) (<= (ix_hdr_records h) k)) (Prod.mk none w)
-  (match (read_range_ints index (ix_rec_at h k) (ix_row_w) w)
+  (match (read_range_at index (ix_rec_at h k) (ix_row_w) w)
     ((Prod.mk none w1) (Prod.mk none w1))
-    ((Prod.mk (some bs) w1) (Prod.mk (ix_parse_row bs) w1)))))
+    ((Prod.mk (some row) w1) (Prod.mk (ix_parse_row row) w1)))))
 ;; name row k, raw
-(fn ix_read_nrow ((index String) (h IxHdr) (k Int) (w World)) (Prod (Option (List Int)) World)
+(fn ix_read_nrow ((index String) (h IxHdr) (k Int) (w World)) (Prod (Option ByteArray) World)
   (if (bool_or (< k 0) (<= (ix_hdr_names h) k)) (Prod.mk none w)
-  (match (read_range_ints index (ix_nrow_at h k) (ix_nrow_w) w)
+  (match (read_range_at index (ix_nrow_at h k) (ix_nrow_w) w)
     ((Prod.mk none w1) (Prod.mk none w1))
-    ((Prod.mk (some bs) w1)
-     (if (= (ix_nrow_w) (List.length bs)) (Prod.mk (some bs) w1) (Prod.mk none w1))))))
+    ((Prod.mk (some row) w1)
+     (if (= (ix_nrow_w) (ByteArray.size row)) (Prod.mk (some row) w1) (Prod.mk none w1))))))
+;; a name row's key: the name, padded. The key a name is asked by: its text padded, as bytes.
+;; One key before another: as two runs are ordered, byte by byte by their numbers, a prefix
+;; first. A row under a prefix: its bytes begin with the prefix's
+(fn ix_row_key ((row ByteArray)) ByteArray (ByteArray.extract row 0 (ix_name_w)))
+(fn ix_key_of ((nm Name)) ByteArray (String.toUTF8 (ix_pad (show_name nm) (ix_name_w))))
+(fn ix_key_lt ((a ByteArray) (b ByteArray)) Bool
+  (match (ByteArray.compare a b)
+    (Ordering.lt true)
+    (_ false)))
+(fn ix_begins ((row ByteArray) (prefix ByteArray)) Bool
+  (ix_starts (ByteArray.toList row) (ByteArray.toList prefix)))
 ;; a name's ordinal: the binary search of the name table
 (fn ix_lookup ((index String) (h IxHdr) (nm Name) (w World)) (Prod (Option Int) World)
-  (ix_search index h (utf8 (ix_pad (show_name nm) (ix_name_w))) 0 (- (ix_hdr_names h) 1) 64 w))
-(fn ix_search ((index String) (h IxHdr) (key (List Int)) (lo Int) (hi Int) (fuel Int) (w World))
+  (ix_search index h (ix_key_of nm) 0 (- (ix_hdr_names h) 1) 64 w))
+(fn ix_search ((index String) (h IxHdr) (key ByteArray) (lo Int) (hi Int) (fuel Int) (w World))
   (Prod (Option Int) World)
   (measure (Int.natAbs fuel))
   (if (bool_or (<= fuel 0) (< hi lo)) (Prod.mk none w)
@@ -221,26 +246,27 @@
     (match (ix_read_nrow index h mid w)
       ((Prod.mk none w1) (Prod.mk none w1))
       ((Prod.mk (some row) w1)
-       (let ((k (List.take (ix_name_w) row)))
-         (if (int_list_eq k key) (Prod.mk (ix_field row (+ (ix_name_w) 1) 8) w1)
-         (if (int_list_lt k key) (ix_search index h key (+ mid 1) hi (- fuel 1) w1)
-         (ix_search index h key lo (- mid 1) (- fuel 1) w1)))))))))
+       (match (ByteArray.compare (ix_row_key row) key)
+         (Ordering.eq (Prod.mk (ix_field row (+ (ix_name_w) 1) 8) w1))
+         (Ordering.lt (ix_search index h key (+ mid 1) hi (- fuel 1) w1))
+         (Ordering.gt (ix_search index h key lo (- mid 1) (- fuel 1) w1))))))))
 (fulfills ix_search.dec_1
   (by
-    (intro p h row w1 hm he hl)
+    (intro p h row w1 hm ho)
     (apply natAbs_pred ((intro hc) (apply h ((rw decide_eq_true (arith)) rfl))))))
 (fulfills ix_search.dec_2
   (by
-    (intro p h row w1 hm he hl)
+    (intro p h row w1 hm ho)
     (apply natAbs_pred ((intro hc) (apply h ((rw decide_eq_true (arith)) rfl))))))
 ;; every name rendering with the prefix, as rendered: the first row at or past the prefix,
-;; then forward while the prefix holds
-(fn ix_names_under ((index String) (h IxHdr) (prefix (List Int)) (w World))
-  (Prod (List (List Int)) World)
-  (match (ix_lower index h prefix 0 (ix_hdr_names h) 64 w)
-    ((Prod.mk k w1) (ix_prefix_rows index h prefix k 1000000 nil w1))))
+;; then forward while the prefix holds. A name is a text: a row whose key is no UTF-8 holds
+;; none, and is passed over
+(fn ix_names_under ((index String) (h IxHdr) (prefix String) (w World)) (Prod (List String) World)
+  (let ((key (String.toUTF8 prefix)))
+    (match (ix_lower index h key 0 (ix_hdr_names h) 64 w)
+      ((Prod.mk k w1) (ix_prefix_rows index h key k 1000000 nil w1)))))
 ;; the first row in [lo, hi) whose key is at or past key; hi when none
-(fn ix_lower ((index String) (h IxHdr) (key (List Int)) (lo Int) (hi Int) (fuel Int) (w World))
+(fn ix_lower ((index String) (h IxHdr) (key ByteArray) (lo Int) (hi Int) (fuel Int) (w World))
   (Prod Int World)
   (measure (Int.natAbs fuel))
   (if (bool_or (<= fuel 0) (<= hi lo)) (Prod.mk lo w)
@@ -248,9 +274,8 @@
     (match (ix_read_nrow index h mid w)
       ((Prod.mk none w1) (Prod.mk hi w1))
       ((Prod.mk (some row) w1)
-       (if (int_list_lt (List.take (ix_name_w) row) key)
-         (ix_lower index h key (+ mid 1) hi (- fuel 1) w1)
-         (ix_lower index h key lo mid (- fuel 1) w1)))))))
+       (if (ix_key_lt (ix_row_key row) key) (ix_lower index h key (+ mid 1) hi (- fuel 1) w1)
+       (ix_lower index h key lo mid (- fuel 1) w1)))))))
 (fulfills ix_lower.dec_1
   (by
     (intro p h row w1 hm hl)
@@ -259,32 +284,29 @@
   (by
     (intro p h row w1 hm hl)
     (apply natAbs_pred ((intro hc) (apply h ((rw decide_eq_true (arith)) rfl))))))
+;; a key's name before the names gathered: the key without its padding, where that is a text
+(fn ix_name_onto ((key ByteArray) (acc (List String))) (List String)
+  (match (String.fromUTF8? (ByteArray.ofList (ix_trim (ByteArray.toList key))))
+    ((some s) (cons s acc))
+    (none acc)))
 (fn ix_prefix_rows
-  ((index String)
-   (h IxHdr)
-   (prefix (List Int))
-   (k Int)
-   (fuel Int)
-   (acc (List (List Int)))
-   (w World))
-  (Prod (List (List Int)) World)
+  ((index String) (h IxHdr) (prefix ByteArray) (k Int) (fuel Int) (acc (List String)) (w World))
+  (Prod (List String) World)
   (measure (Int.natAbs fuel))
   (if (bool_or (<= fuel 0) (<= (ix_hdr_names h) k)) (Prod.mk (rev acc) w)
   (match (ix_read_nrow index h k w)
     ((Prod.mk none w1) (Prod.mk (rev acc) w1))
     ((Prod.mk (some row) w1)
-     (if (ix_starts row prefix)
-       (ix_prefix_rows index h prefix (+ k 1) (- fuel 1)
-         (cons (ix_trim (List.take (ix_name_w) row)) acc)
-         w1)
+     (if (ix_begins row prefix)
+       (ix_prefix_rows index h prefix (+ k 1) (- fuel 1) (ix_name_onto (ix_row_key row) acc) w1)
        (Prod.mk (rev acc) w1))))))
 ;; the ordinal of the record declaring the constant with name id i; None for a name that
 ;; is no declaration's, or past the table
 (fn ix_decl_of ((index String) (h IxHdr) (i Int) (w World)) (Prod (Option Int) World)
   (if (bool_or (< i 0) (<= (ix_hdr_decls h) i)) (Prod.mk none w)
-  (match (read_range_ints index (ix_drow_at h i) (ix_drow_w) w)
+  (match (read_range_at index (ix_drow_at h i) (ix_drow_w) w)
     ((Prod.mk none w1) (Prod.mk none w1))
-    ((Prod.mk (some bs) w1) (Prod.mk (ix_field bs 0 8) w1)))))
+    ((Prod.mk (some row) w1) (Prod.mk (ix_field row 0 8) w1)))))
 (fn ix_row_first ((row IxRow) (which Int)) Int
   (match row
     ((IxRow _ _ _ _ a b c _)
@@ -316,7 +338,7 @@
 ;; meta line's length, the export's size, the first failure, the mode (0 build, 1 verify), the
 ;; index verified against and its header, the names checked, the oracle's closures by name
 (type IxSt
-  (IxSt (IntMap Name) Int Int Int Int Int Int Int Int (List (List Int)) (List (Prod String Int))
+  (IxSt (IntMap Name) Int Int Int Int Int Int Int Int (List ByteArray) (List (Prod String Int))
     (List (Prod Int Int))
     Int
     Int
@@ -325,7 +347,7 @@
     String
     IxHdr
     Int
-    (IntMap (List (Prod (List Int) Int)))))
+    (IntMap (List (Prod ByteArray Int)))))
 (fn ixs_names ((st IxSt)) (IntMap Name)
   (match st
     ((IxSt a _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _) a)))
@@ -353,7 +375,7 @@
 (fn ixs_lie ((st IxSt)) Int
   (match st
     ((IxSt _ _ _ _ _ _ _ _ a _ _ _ _ _ _ _ _ _ _ _) a)))
-(fn ixs_rows ((st IxSt)) (List (List Int))
+(fn ixs_rows ((st IxSt)) (List ByteArray)
   (match st
     ((IxSt _ _ _ _ _ _ _ _ _ a _ _ _ _ _ _ _ _ _ _) a)))
 (fn ixs_nrows ((st IxSt)) (List (Prod String Int))
@@ -383,7 +405,7 @@
 (fn ixs_checked ((st IxSt)) Int
   (match st
     ((IxSt _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ a _) a)))
-(fn ixs_oracle ((st IxSt)) (IntMap (List (Prod (List Int) Int)))
+(fn ixs_oracle ((st IxSt)) (IntMap (List (Prod ByteArray Int)))
   (match st
     ((IxSt _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ a) a)))
 (fn ixs_set_names ((st IxSt) (v (IntMap Name))) IxSt
@@ -422,7 +444,7 @@
   (match st
     ((IxSt f0 f1 f2 f3 f4 f5 f6 f7 _ f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19)
      (IxSt f0 f1 f2 f3 f4 f5 f6 f7 v f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19))))
-(fn ixs_set_rows ((st IxSt) (v (List (List Int)))) IxSt
+(fn ixs_set_rows ((st IxSt) (v (List ByteArray))) IxSt
   (match st
     ((IxSt f0 f1 f2 f3 f4 f5 f6 f7 f8 _ f10 f11 f12 f13 f14 f15 f16 f17 f18 f19)
      (IxSt f0 f1 f2 f3 f4 f5 f6 f7 f8 v f10 f11 f12 f13 f14 f15 f16 f17 f18 f19))))
@@ -451,7 +473,7 @@
     ((IxSt f0 f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 _ f19)
      (IxSt f0 f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 v f19))))
 
-(fn ix_st0 ((mode Int) (vindex String) (vhdr IxHdr) (oracle (IntMap (List (Prod (List Int) Int)))))
+(fn ix_st0 ((mode Int) (vindex String) (vhdr IxHdr) (oracle (IntMap (List (Prod ByteArray Int)))))
   IxSt
   (IxSt IMEmpty 0 0 -1 -1 -1 -1 -1 -1 nil nil nil 0 0 "" mode vindex vhdr 0 oracle))
 
@@ -459,18 +481,18 @@
 ;; `AX NAME: AXIOM…` a line (v3/axioms.lean; no name holds a space — the replay's comparison
 ;; splits the same way, v3/t0_axioms_cmp.sh). The table: a name's bytes to its closure byte, a
 ;; digit for a closure within the three standard axioms, `-` for one that names another
-(fn ix_oracle_key ((name (List Int))) Int (band (hash_bytes name 5) 1048575))
-(fn ix_oracle_find ((m (IntMap (List (Prod (List Int) Int)))) (name (List Int))) Int
+(fn ix_oracle_key ((name ByteArray)) Int (band (hash_text (ByteArray.toNats name) 5) 1048575))
+(fn ix_oracle_find ((m (IntMap (List (Prod ByteArray Int)))) (name ByteArray)) Int
   (match (im_find m (ix_oracle_key name))
     (none 45)
     ((some b) (ix_oracle_assoc b name))))
-(fn ix_oracle_assoc ((b (List (Prod (List Int) Int))) (name (List Int))) Int
+(fn ix_oracle_assoc ((b (List (Prod ByteArray Int))) (name ByteArray)) Int
   (measure (struct b))
   (match b
     (nil 45)
-    ((cons (Prod.mk n c) r) (if (int_list_eq n name) c (ix_oracle_assoc r name)))))
-(fn ix_oracle_add ((m (IntMap (List (Prod (List Int) Int)))) (name (List Int)) (c Int))
-  (IntMap (List (Prod (List Int) Int)))
+    ((cons (Prod.mk n c) r) (if (= n name) c (ix_oracle_assoc r name)))))
+(fn ix_oracle_add ((m (IntMap (List (Prod ByteArray Int)))) (name ByteArray) (c Int))
+  (IntMap (List (Prod ByteArray Int)))
   (let ((k (ix_oracle_key name)))
     (im_insert m k
       (cons (Prod.mk name c)
@@ -478,31 +500,31 @@
           ((some b) b)
           (none nil))))))
 ;; the closure byte of a line's axioms: each of the three its bit, any other name none
-(fn ix_oracle_mask ((axs (List (List Int))) (acc Int)) Int
+(fn ix_oracle_mask ((axs (List ByteArray)) (acc Int)) Int
   (measure (struct axs))
   (match axs
     (nil (+ 48 acc))
     ((cons a r)
-     (if (int_list_eq a (utf8 "propext")) (ix_oracle_mask r (bor acc 1))
-     (if (int_list_eq a (utf8 "Quot.sound")) (ix_oracle_mask r (bor acc 2))
-     (if (int_list_eq a (utf8 "Classical.choice")) (ix_oracle_mask r (bor acc 4))
+     (if (= a (String.toUTF8 "propext")) (ix_oracle_mask r (bor acc 1))
+     (if (= a (String.toUTF8 "Quot.sound")) (ix_oracle_mask r (bor acc 2))
+     (if (= a (String.toUTF8 "Classical.choice")) (ix_oracle_mask r (bor acc 4))
      45))))))
-;; a field ended: among the line's fields (newest first) unless empty
-(fn ix_oracle_field ((field (List Int)) (fields (List (List Int)))) (List (List Int))
+;; a field ended: among the line's fields (newest first), a run, unless empty
+(fn ix_oracle_field ((field (List UInt8)) (fields (List ByteArray))) (List ByteArray)
   (match field
     (nil fields)
-    ((cons _ _) (cons (rev field) fields))))
+    ((cons _ _) (cons (ByteArray.ofList (rev field)) fields))))
 ;; a name field without its colon; None where it does not end in one
-(fn ix_oracle_name ((f (List Int))) (Option (List Int))
-  (match (rev f)
-    ((cons c r) (if (= c 58) (some (rev r)) none))
+(fn ix_oracle_name ((f ByteArray)) (Option ByteArray)
+  (match (rev (ByteArray.toList f))
+    ((cons c r) (if (byte_is c 58) (some (ByteArray.ofList (rev r))) none))
     (nil none)))
 ;; a line's fields (newest first) entered: `AX`, the name with its colon, the axioms
-(fn ix_oracle_line ((fields (List (List Int))) (m (IntMap (List (Prod (List Int) Int)))))
-  (IntMap (List (Prod (List Int) Int)))
+(fn ix_oracle_line ((fields (List ByteArray)) (m (IntMap (List (Prod ByteArray Int)))))
+  (IntMap (List (Prod ByteArray Int)))
   (match (rev fields)
     ((cons ax (cons name axs))
-     (if (int_list_eq ax (utf8 "AX"))
+     (if (= ax (String.toUTF8 "AX"))
        (match (ix_oracle_name name)
          ((some n) (ix_oracle_add m n (ix_oracle_mask axs 0)))
          (none m))
@@ -510,27 +532,29 @@
     (_ m)))
 ;; one pass over the oracle's bytes: the field under way (reversed), the line's fields
 (fn ix_oracle_go
-  ((bs (List Int))
-   (field (List Int))
-   (fields (List (List Int)))
-   (m (IntMap (List (Prod (List Int) Int)))))
-  (IntMap (List (Prod (List Int) Int)))
+  ((bs (List UInt8))
+   (field (List UInt8))
+   (fields (List ByteArray))
+   (m (IntMap (List (Prod ByteArray Int)))))
+  (IntMap (List (Prod ByteArray Int)))
   (measure (struct bs))
   (match bs
     (nil (ix_oracle_line (ix_oracle_field field fields) m))
     ((cons c r)
-     (if (= c 10) (ix_oracle_go r nil nil (ix_oracle_line (ix_oracle_field field fields) m))
-     (if (= c 32) (ix_oracle_go r nil (ix_oracle_field field fields) m)
+     (if (byte_is c 10) (ix_oracle_go r nil nil (ix_oracle_line (ix_oracle_field field fields) m))
+     (if (byte_is c 32) (ix_oracle_go r nil (ix_oracle_field field fields) m)
      (ix_oracle_go r (cons c field) fields m))))))
 ;; the oracle at a path: its byte count and its table; an empty path is no oracle (0 bytes,
 ;; no closure); None where the file cannot be read
 (fn ix_oracle_read ((path String) (w World))
-  (Prod (Option (Prod Int (IntMap (List (Prod (List Int) Int))))) World)
+  (Prod (Option (Prod Int (IntMap (List (Prod ByteArray Int))))) World)
   (if (= path "") (Prod.mk (some (Prod.mk 0 IMEmpty)) w)
-  (match (read_file_ints path w)
+  (match (read_file_at path w)
     ((Prod.mk none w1) (Prod.mk none w1))
-    ((Prod.mk (some bs) w1)
-     (Prod.mk (some (Prod.mk (List.length bs) (ix_oracle_go bs nil nil IMEmpty))) w1)))))
+    ((Prod.mk (some b) w1)
+     (Prod.mk
+       (some (Prod.mk (ByteArray.size b) (ix_oracle_go (ByteArray.toList b) nil nil IMEmpty)))
+       w1)))))
 ;; a name line entered: the names, the block's first name id, the last
 (fn ixs_name_in ((st IxSt) (i Int) (nm Name)) IxSt
   (ixs_set_lin
@@ -549,7 +573,7 @@
     (ixs_set_fil (ixs_set_fin (ixs_set_boff (ixs_set_ord st (+ (ixs_ord st) 1)) boff) -1) -1)
     -1))
 (fn ixs_rows_add
-  ((st IxSt) (row (List Int)) (nrs (List (Prod String Int))) (drs (List (Prod Int Int))))
+  ((st IxSt) (row ByteArray) (nrs (List (Prod String Int))) (drs (List (Prod Int Int))))
   IxSt
   (ixs_set_drows
     (ixs_set_nrows (ixs_set_rows st (cons row (ixs_rows st))) (append nrs (ixs_nrows st)))
@@ -557,31 +581,35 @@
 (fn ixs_checked_one ((st IxSt)) IxSt (ixs_set_checked st (+ (ixs_checked st) 1)))
 (fn ix_fail ((st IxSt) (msg String)) IxSt (if (= (ixs_bad st) "") (ixs_set_bad st msg) st))
 
-;; windows of the export from off; carry = the partial last line of the window before
-(fn ix_scan ((path String) (off Int) (carry (List Int)) (st IxSt) (fuel Int) (w World))
+;; windows of the export from off, each scanned as the list of its bytes; carry = the partial
+;; last line of the window before
+(fn ix_scan ((path String) (off Int) (carry (List UInt8)) (st IxSt) (fuel Int) (w World))
   (Prod IxSt World)
   (measure (Int.natAbs fuel))
   (if (<= fuel 0) (Prod.mk (ix_fail st "the window budget") w)
   (if (= (ixs_bad st) "")
-    (match (read_range_ints path off (ix_window) w)
+    (match (read_range_at path off (ix_window) w)
       ((Prod.mk none w1) (Prod.mk (ix_fail st (String.append "cannot read " path)) w1))
-      ((Prod.mk (some nil) w1)
-       (match carry
-         (nil (Prod.mk (ixs_set_size st off) w1))
-         (_
-           (match (ix_line st (- off (List.length carry)) carry w1)  ; a last line without its newline
-             ((Prod.mk st1 w2) (Prod.mk (ixs_set_size st1 off) w2))))))
-      ((Prod.mk (some bs) w1)
-       (match
-         (ix_lines st (append carry bs) (- off (List.length carry))
-           (+ (List.length bs) (+ (List.length carry) 1))
-           w1)
-         ((Prod.mk (Prod.mk st1 rest) w2)
-          (ix_scan path (+ off (List.length bs)) rest st1 (- fuel 1) w2)))))
+      ((Prod.mk (some win) w1)
+       (let ((bs (ByteArray.toList win)))
+         (match bs
+           (nil
+             (match carry
+               (nil (Prod.mk (ixs_set_size st off) w1))
+               (_
+                 (match (ix_line st (- off (List.length carry)) carry w1)  ; a last line without its newline
+                   ((Prod.mk st1 w2) (Prod.mk (ixs_set_size st1 off) w2))))))
+           ((cons _ _)
+            (match
+              (ix_lines st (append carry bs) (- off (List.length carry))
+                (+ (List.length bs) (+ (List.length carry) 1))
+                w1)
+              ((Prod.mk (Prod.mk st1 rest) w2)
+               (ix_scan path (+ off (List.length bs)) rest st1 (- fuel 1) w2))))))))
     (Prod.mk st w))))
 ;; every complete line of buf, the first at byte pos; the remainder returned
-(fn ix_lines ((st IxSt) (buf (List Int)) (pos Int) (fuel Int) (w World))
-  (Prod (Prod IxSt (List Int)) World)
+(fn ix_lines ((st IxSt) (buf (List UInt8)) (pos Int) (fuel Int) (w World))
+  (Prod (Prod IxSt (List UInt8)) World)
   (measure (Int.natAbs fuel))
   (if (<= fuel 0) (Prod.mk (Prod.mk (ix_fail st "the line budget") nil) w)
   (if (= (ixs_bad st) "")
@@ -592,14 +620,14 @@
          ((Prod.mk st1 w1) (ix_lines st1 rest (+ pos (+ (List.length line) 1)) (- fuel 1) w1)))))
     (Prod.mk (Prod.mk st nil) w))))
 ;; the line before the first newline (without it) and the rest; None when no newline
-(fn ix_take_line ((bs (List Int)) (acc (List Int))) (Option (Prod (List Int) (List Int)))
+(fn ix_take_line ((bs (List UInt8)) (acc (List UInt8))) (Option (Prod (List UInt8) (List UInt8)))
   (measure (struct bs))
   (match bs
     (nil none)
-    ((cons c r) (if (= c 10) (some (Prod.mk (rev acc) r)) (ix_take_line r (cons c acc))))))
+    ((cons c r) (if (byte_is c 10) (some (Prod.mk (rev acc) r)) (ix_take_line r (cons c acc))))))
 ;; one line at byte pos, n bytes long: a name, level or expression line by its id key, the
 ;; meta line at the start, else a record
-(fn ix_line ((st IxSt) (pos Int) (line (List Int)) (w World)) (Prod IxSt World)
+(fn ix_line ((st IxSt) (pos Int) (line (List UInt8)) (w World)) (Prod IxSt World)
   (let ((n (List.length line)))
     (match (ix_id_in line "in")
       ((some i) (Prod.mk (ix_name st line i) w))
@@ -611,45 +639,50 @@
               ((some i) (Prod.mk (ixs_expr st i) w))
               (none
                 (if (= pos 0) (Prod.mk (ixs_meta_line st (+ n 1)) w)
-                (match (json_parse (run_of_ints line))
+                (match (json_parse_bytes line)
                   (JErr
                     (Prod.mk
                       (ix_fail st (String.append "a record is not JSON at byte " (String.ofInt pos)))
                       w))
                   ((JRes j _) (ix_record st j pos n w))))))))))))
 ;; the id under KEY — `"in":N` at the line's start or after a comma — read without parsing
-(fn ix_id_in ((line (List Int)) (key String)) (Option Int)
-  (ix_find_key line (utf8 (String.append (String.append "\"" key) "\":")) (List.length line)))
-(fn ix_find_key ((bs (List Int)) (pat (List Int)) (fuel Int)) (Option Int)
+(fn ix_id_in ((line (List UInt8)) (key String)) (Option Int)
+  (ix_find_key line
+    (ByteArray.toList (String.toUTF8 (String.append (String.append "\"" key) "\":")))
+    (List.length line)))
+(fn ix_find_key ((bs (List UInt8)) (pat (List UInt8)) (fuel Int)) (Option Int)
   (measure (Int.natAbs fuel))
   (if (<= fuel 0) none
   (match bs
     (nil none)
     ((cons c r)
-     (if (bool_and (= c 44) (ix_starts r pat)) (ix_digits (List.drop (List.length pat) r) 0 false)
-     (if (bool_and (= c 123) (ix_starts r pat)) (ix_digits (List.drop (List.length pat) r) 0 false)
-     (ix_find_key r pat (- fuel 1))))))))
-(fn ix_starts ((bs (List Int)) (pat (List Int))) Bool
+     (if (bool_and (byte_is c 44) (ix_starts r pat))
+       (ix_digits (List.drop (List.length pat) r) 0 false)
+     (if (bool_and (byte_is c 123) (ix_starts r pat))
+       (ix_digits (List.drop (List.length pat) r) 0 false)
+       (ix_find_key r pat (- fuel 1))))))))
+;; whether a list of bytes begins with another's; two bytes are one where their numbers are
+(fn ix_starts ((bs (List UInt8)) (pat (List UInt8))) Bool
   (measure (struct pat))
   (match pat
     (nil true)
     ((cons p pr)
      (match bs
-       ((cons c cr) (if (= c p) (ix_starts cr pr) false))
+       ((cons c cr) (if (= (UInt8.toNat c) (UInt8.toNat p)) (ix_starts cr pr) false))
        (nil false)))))
-(fn ix_digits ((bs (List Int)) (acc Int) (seen Bool)) (Option Int)
+(fn ix_digits ((bs (List UInt8)) (acc Int) (seen Bool)) (Option Int)
   (measure (struct bs))
   (match bs
     (nil (if seen (some acc) none))
     ((cons c r)
-     (if (is_digit c) (ix_digits r (+ (* acc 10) (- c 48)) true)
+     (if (byte_digit c) (ix_digits r (+ (* acc 10) (- (Int.ofNat (UInt8.toNat c)) 48)) true)
      (if seen (some acc)
      none)))))
 (fulfills ix_find_key.dec_1 (by (intro p h c r hm h1 h2) (apply natAbs_pred (arith))))
 
 ;; a name line: the name entered, the block's first name id
-(fn ix_name ((st IxSt) (line (List Int)) (i Int)) IxSt
-  (match (json_parse (run_of_ints line))
+(fn ix_name ((st IxSt) (line (List UInt8)) (i Int)) IxSt
+  (match (json_parse_bytes line)
     (JErr (ix_fail st (String.append "a name line is not JSON: id " (String.ofInt i))))
     ((JRes j _)
      (match (ix_name_of st j)
@@ -719,7 +752,7 @@
 (fn ix_closure_of ((st IxSt) (kind String) (ns (List (Prod Int Name)))) Int
   (if (= kind "thm")
     (match ns
-      ((cons (Prod.mk _ nm) nil) (ix_oracle_find (ixs_oracle st) (utf8 (show_name nm))))
+      ((cons (Prod.mk _ nm) nil) (ix_oracle_find (ixs_oracle st) (String.toUTF8 (show_name nm))))
       (_ 45))
     45))
 (fn ix_first ((f Int) (l Int)) Int (if (< f 0) (+ l 1) f))
@@ -781,7 +814,8 @@
 ;; a row in a message: the first 63 bytes of its line, as a printer shows bytes
 (fn ix_show_row ((r IxRow)) String
   (match r
-    ((IxRow o k off n a b c ax) (shown_bytes (List.take 63 (ix_render_row o k off n a b c ax))))))
+    ((IxRow o k off n a b c ax)
+     (shown_run (ByteArray.extract (ix_render_row o k off n a b c ax) 0 63)))))
 (fn ix_names_check ((st IxSt) (ns (List (Prod Int Name))) (o Int) (w World)) (Prod IxSt World)
   (measure (struct ns))
   (match ns
@@ -857,7 +891,8 @@
      (match (ix_name_at st i)
        (none none)
        ((some nm) (some (Prod.mk i nm)))))))
-(fulfills ix_scan.dec_1 (by (intro p hf hb bs w1 hr st1 rest w2 hl) (apply natAbs_pred (arith))))
+(fulfills ix_scan.dec_1
+  (by (intro p hf hb win w1 hr c0 r0 hbs st1 rest w2 hl) (apply natAbs_pred (arith))))
 (fulfills ix_lines.dec_1 (by (intro p hf hb line rest ht st1 w1 hl) (apply natAbs_pred (arith))))
 
 ;; ---- the name table sorted, the declaration table laid out -----------------------------------
@@ -966,12 +1001,18 @@
       (apply natAbs_lt (arith) (arith)))
     (rw hm)
     (arith)))
-;; rows newest first, concatenated oldest first
-(fn ix_cat ((rows (List (List Int))) (acc (List Int))) (List Int)
+;; rows newest first, each a run, their bytes oldest first before `acc`; the same of rows
+;; that are texts. A table is laid before the tables after it, so no pass copies a table
+(fn ix_cat ((rows (List ByteArray)) (acc (List UInt8))) (List UInt8)
   (measure (struct rows))
   (match rows
     (nil acc)
-    ((cons r rest) (ix_cat rest (append r acc)))))
+    ((cons r rest) (ix_cat rest (append (ByteArray.toList r) acc)))))
+(fn ix_cat_texts ((rows (List String)) (acc (List UInt8))) (List UInt8)
+  (measure (struct rows))
+  (match rows
+    (nil acc)
+    ((cons r rest) (ix_cat_texts rest (append (ByteArray.toList (String.toUTF8 r)) acc)))))
 (fn ix_cat_names ((rows (List (Prod String Int))) (acc (List String))) (List String)
   (measure (struct rows))
   (match rows
@@ -982,7 +1023,7 @@
 
 ;; the index's bytes with its counts — records, names, declaration rows — or a message. The
 ;; oracle's path may be empty: every closure byte is then `-` and the header says 0
-(type IxOut (IxTables (List Int) Int Int Int) (IxBad String))
+(type IxOut (IxTables ByteArray Int Int Int) (IxBad String))
 (fn ix_build ((export String) (oracle String) (w World)) (Prod IxOut World)
   (match (ix_oracle_read oracle w)
     ((Prod.mk none w0) (Prod.mk (IxBad (String.append "cannot read " oracle)) w0))
@@ -998,15 +1039,17 @@
                 (let ((decls (+ (ixs_lin st) 1)))
                   (Prod.mk
                     (IxTables
-                      (append
-                        (utf8
-                          (ix_header (ixs_ord st) (ixs_size st) (ixs_meta st) (List.length sorted)
-                            decls
-                            axioms))
-                        (append (ix_cat (ixs_rows st) nil)
-                          (append (ix_cat (utf8_all (ix_cat_names sorted nil)) nil)
-                            (ix_cat (utf8_all (ix_decl_rows (ix_dsort (ixs_drows st)) 0 decls nil))
-                              nil))))
+                      (ByteArray.ofList
+                        (append
+                          (ByteArray.toList
+                            (String.toUTF8
+                              (ix_header (ixs_ord st) (ixs_size st) (ixs_meta st)
+                                (List.length sorted)
+                                decls
+                                axioms)))
+                          (ix_cat (ixs_rows st)
+                            (ix_cat_texts (ix_cat_names sorted nil)
+                              (ix_cat_texts (ix_decl_rows (ix_dsort (ixs_drows st)) 0 decls nil) nil)))))
                       (ixs_ord st)
                       (List.length sorted)
                       decls)
@@ -1019,11 +1062,12 @@
   (match cs
     ((cons c r) (if (= (Char.val c) 32) (ix_trim_chars r) cs))
     (nil cs)))
-(fn ix_trim ((s (List Int))) (List Int) (rev (ix_trim_sp (rev s))))
-(fn ix_trim_sp ((s (List Int))) (List Int)
+;; a key's bytes without the spaces that pad it
+(fn ix_trim ((s (List UInt8))) (List UInt8) (rev (ix_trim_sp (rev s))))
+(fn ix_trim_sp ((s (List UInt8))) (List UInt8)
   (measure (struct s))
   (match s
-    ((cons c r) (if (= c 32) (ix_trim_sp r) s))
+    ((cons c r) (if (byte_is c 32) (ix_trim_sp r) s))
     (nil s)))
 (fulfills ix_prefix_rows.dec_1
   (by
@@ -1050,7 +1094,7 @@
             w2)
           (ix_verify_tables export index h om w2)))))))
 (fn ix_verify_tables
-  ((export String) (index String) (h IxHdr) (om (IntMap (List (Prod (List Int) Int)))) (w1 World))
+  ((export String) (index String) (h IxHdr) (om (IntMap (List (Prod ByteArray Int)))) (w1 World))
   (Prod (Option String) World)
   (match (ix_verify_size export (ix_hdr_bytes h) w1)
     ((Prod.mk false w2)
@@ -1094,25 +1138,28 @@
                        (String.append " name ids, the declaration table has "
                          (String.ofInt (ix_hdr_decls h))))))
                  w4)
-               (ix_verify_sorted index h 0 nil w4)))))
+               (ix_verify_sorted index h 0 ByteArray.empty w4)))))
              (Prod.mk (some (ixs_bad st)) w4)))))))))
 ;; the file is exactly `bytes` long: a byte at bytes - 1, none at bytes
 (fn ix_verify_size ((path String) (bytes Int) (w World)) (Prod Bool World)
-  (match (read_range_ints path bytes 1 w)
-    ((Prod.mk (some nil) w1)
-     (match (read_range_ints path (- bytes 1) 1 w1)
-       ((Prod.mk (some (cons _ nil)) w2) (Prod.mk true w2))
-       ((Prod.mk _ w2) (Prod.mk false w2))))
-    ((Prod.mk _ w1) (Prod.mk false w1))))
-(fn ix_verify_sorted ((index String) (h IxHdr) (k Int) (prev (List Int)) (w World))
+  (match (read_range_at path bytes 1 w)
+    ((Prod.mk (some past) w1)
+     (if (= (ByteArray.size past) 0)
+       (match (read_range_at path (- bytes 1) 1 w1)
+         ((Prod.mk (some last) w2)
+          (if (= (ByteArray.size last) 1) (Prod.mk true w2) (Prod.mk false w2)))
+         ((Prod.mk none w2) (Prod.mk false w2)))
+       (Prod.mk false w1)))
+    ((Prod.mk none w1) (Prod.mk false w1))))
+(fn ix_verify_sorted ((index String) (h IxHdr) (k Int) (prev ByteArray) (w World))
   (Prod (Option String) World)
   (measure (Int.natAbs (- (ix_hdr_names h) k)))
   (if (<= (ix_hdr_names h) k) (Prod.mk none w)
   (match (ix_read_nrow index h k w)
     ((Prod.mk none w1) (Prod.mk (some (String.append "no name row " (String.ofInt k))) w1))
     ((Prod.mk (some row) w1)
-     (let ((key (List.take (ix_name_w) row)))
-       (if (bool_and (< 0 k) (bool_not (int_list_lt prev key)))
+     (let ((key (ix_row_key row)))
+       (if (bool_and (< 0 k) (bool_not (ix_key_lt prev key)))
          (Prod.mk (some (String.append "the name table is not sorted at row " (String.ofInt k))) w1)
          (ix_verify_sorted index h (+ k 1) key w1)))))))
 (fulfills ix_verify_sorted.dec_1 (by (intro p h row w1 hm hb) (apply natAbs_lt (arith) (arith))))

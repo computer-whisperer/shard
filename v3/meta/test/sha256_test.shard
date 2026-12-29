@@ -8,49 +8,53 @@
 (import "../../kernel/descent.shard")
 (import "../sha256.shard")
 (import "../../kernel/test/case_kit.shard")
-(use Init Bool Int List PProd)
+(import "../../std/bytearray")
+(use Init Bool Int List Nat PProd)
 (use Init.Bool false true)
 (use Init.List cons nil)
 (use meta)
 (use kernel.descent)
 (use kernel.host)
-(use kernel.util)
 (use kernel.host.World)
 (use kernel.test.case_kit)
 (use kernel.test.case_kit.Case)
 (use std.string)
+(use std.bytearray)
 
-;; the bytes 7, 14, … 7k, each below 256, before acc
-(fn fill ((k Int) (acc (List Int))) (List Int)
+;; the bytes 7, 14, … 7k, each below 256, before acc, as their numbers
+(fn fill ((k Int) (acc (List Nat))) (List Nat)
   (measure (Int.natAbs k))
-  (if (< k 1) acc (fill (- k 1) (cons (mod (* k 7) 256) acc))))
+  (if (< k 1) acc (fill (- k 1) (cons (Int.natAbs (mod (* k 7) 256)) acc))))
 (fulfills fill.dec_1 (by (intro p h) (exact (natAbs_pred (proj PProd 0 p) h))))
-(fn digest_is ((bs (List Int)) (hex String)) Bool (int_list_eq (sha_hex (sha256 bs)) (utf8 hex)))
+;; the run of k such bytes
+(fn filled ((k Int)) ByteArray (ByteArray.ofNats (fill k nil)))
+(fn digest_is ((b ByteArray) (hex String)) Bool (String.beq (sha_hex (sha256 b)) hex))
 (fn cases () (List Case)
   (list
     (Case "no byte"
-      (digest_is nil "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"))
+      (digest_is ByteArray.empty "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"))
     (Case "abc"
-      (digest_is (utf8 "abc") "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"))
+      (digest_is (String.toUTF8 "abc")
+        "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"))
     (Case "the standard's example of two blocks"
-      (digest_is (utf8 "abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq")
+      (digest_is (String.toUTF8 "abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq")
         "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1"))
     (Case "1 bytes"
-      (digest_is (fill 1 nil) "ca358758f6d27e6cf45272937977a748fd88391db679ceda7dc7bf1f005ee879"))
+      (digest_is (filled 1) "ca358758f6d27e6cf45272937977a748fd88391db679ceda7dc7bf1f005ee879"))
     (Case "55 bytes"
-      (digest_is (fill 55 nil) "77cd0e5d1e6b3f7fc3b1d6a1742a721d819017c6b473476f5bd02143f1bff2ed"))
+      (digest_is (filled 55) "77cd0e5d1e6b3f7fc3b1d6a1742a721d819017c6b473476f5bd02143f1bff2ed"))
     (Case "56 bytes"
-      (digest_is (fill 56 nil) "e0e7131f080a0cfa15de0a34e68bc7951c4e326eb49beda70ee67ce5dea4e3de"))
+      (digest_is (filled 56) "e0e7131f080a0cfa15de0a34e68bc7951c4e326eb49beda70ee67ce5dea4e3de"))
     (Case "63 bytes"
-      (digest_is (fill 63 nil) "c0124770e4d7046f2d64b801722e55aaf38518a4a764e5e90be34ee79ceed41a"))
+      (digest_is (filled 63) "c0124770e4d7046f2d64b801722e55aaf38518a4a764e5e90be34ee79ceed41a"))
     (Case "64 bytes"
-      (digest_is (fill 64 nil) "e83c93dde5801bd08659ed1bbfe6fa3886b5e3dc714e1cad1b9dbb3a35f7101f"))
+      (digest_is (filled 64) "e83c93dde5801bd08659ed1bbfe6fa3886b5e3dc714e1cad1b9dbb3a35f7101f"))
     (Case "65 bytes"
-      (digest_is (fill 65 nil) "1201de6979617dd4ae9c713bf2bf63f0ccecf59dee8c196b0485330048ca8375"))
+      (digest_is (filled 65) "1201de6979617dd4ae9c713bf2bf63f0ccecf59dee8c196b0485330048ca8375"))
     (Case "119 bytes"
-      (digest_is (fill 119 nil) "a13b6d2c0e7b25f8b6545f96eb91c1c3984c14ce1e75b570633d5b0ec4652ee2"))
+      (digest_is (filled 119) "a13b6d2c0e7b25f8b6545f96eb91c1c3984c14ce1e75b570633d5b0ec4652ee2"))
     (Case "120 bytes"
-      (digest_is (fill 120 nil) "2dbcd8abb6a5c6dc462a5e373555458bf0fa981a33e43bcb165af420e7daaa6e"))
+      (digest_is (filled 120) "2dbcd8abb6a5c6dc462a5e373555458bf0fa981a33e43bcb165af420e7daaa6e"))
     (Case "1000 bytes"
-      (digest_is (fill 1000 nil) "0acbc8420eff771695d4a31a478b8f1627d54f8718aa6904cd4895d7eb92b7b7"))))
+      (digest_is (filled 1000) "0acbc8420eff771695d4a31a478b8f1627d54f8718aa6904cd4895d7eb92b7b7"))))
 (fn main ((w World)) World (run_cases "sha256_test" (cases) 0 w))

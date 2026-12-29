@@ -5,7 +5,10 @@
 ;;; (`PvRec`), its text (`pv_text`) and the text read back (`pv_parse`).
 ;;;
 ;;; A file is named by its path from the root, its count of bytes and the SHA-256 of them, or
-;;; as absent. No copy of a file is kept: the digest stands for the bytes (sha256.shard).
+;;; as absent. No copy of a file is kept: the digest stands for the bytes (sha256.shard). A
+;;; file's bytes are a run of the library's (std/bytearray); every part of the record is text
+;;; — the digest its sixty-four hexadecimal digits —, so the text written is a `String`, and
+;;; the text read back is the run a file holds, scanned as the list of its bytes.
 ;;;
 ;;; THE TEXT is lines:
 ;;;   shard-proved VERSION
@@ -24,6 +27,8 @@
 ;;;   end LINES                   the count of the lines above: a record cut short does not read
 (import "scope.shard")
 (import "sha256.shard")
+(import "../std/uint")
+(import "../std/bytearray")
 (use Init Bool Int List Option Prod)
 (use Init.Bool false true)
 (use Init.List cons nil)
@@ -32,31 +37,36 @@
 (use kernel.util)
 (use kernel.name.Name)
 (use std.string)
+(use std.uint)
+(use std.bytearray)
 
 (fn pv_version () Int 1)
-(type PvFile (PvFile String (Option (Prod Int (List Int)))))
-(type PvThm (PvThm Name Int Int (List Int) (List Name)))
-(record PvRec (module (List Int)) (export (List Int)) (budget Int) (files (List PvFile))
-  (thms (List PvThm)))
+;; a file a load read, by its path: its count of bytes and the digits of its digest — none:
+;; there was no such file
+(type PvFile (PvFile String (Option (Prod Int String))))
+;; a theorem: its name, K's hash of it, the mask of the axioms it rests on, the key of its
+;; statement as a record shows it, the load's declarations it cites
+(type PvThm (PvThm Name Int Int String (List Name)))
+(record PvRec (module String) (export String) (budget Int) (files (List PvFile)) (thms (List PvThm)))
 
 ;; a record of these parts (a record is made in the file that declares it)
-(fn pv_rec ((m (List Int)) (e (List Int)) (b Int) (fs (List PvFile)) (ts (List PvThm))) PvRec
+(fn pv_rec ((m String) (e String) (b Int) (fs (List PvFile)) (ts (List PvThm))) PvRec
   (make PvRec (module m) (export e) (budget b) (files fs) (thms ts)))
 
 ;; ---- a file's identity -----------------------------------------------------------------------------
-(fn pv_id ((bs (List Int))) (Prod Int (List Int))
-  (Prod.mk (Int.ofNat (List.length bs)) (sha_hex (sha256 bs))))
-(fn pv_seen ((rel String) (r (Option (List Int)))) PvFile
+(fn pv_id ((b ByteArray)) (Prod Int String)
+  (Prod.mk (Int.ofNat (ByteArray.size b)) (sha_hex (sha256 b))))
+(fn pv_seen ((rel String) (r (Option ByteArray))) PvFile
   (match r
     (none (PvFile rel none))
-    ((some bs) (PvFile rel (some (pv_id bs))))))
+    ((some b) (PvFile rel (some (pv_id b))))))
 ;; what a load read at a path, the last reading first; nothing where it read no such path
-(fn pv_find ((fs (List PvFile)) (p String)) (Option (Option (Prod Int (List Int))))
+(fn pv_find ((fs (List PvFile)) (p String)) (Option (Option (Prod Int String)))
   (measure (struct fs))
   (match fs
     (nil none)
     ((cons (PvFile q r) rest) (if (= q p) (some r) (pv_find rest p)))))
-(fn pv_id_eq ((a (Option (Prod Int (List Int)))) (b (Option (Prod Int (List Int))))) Bool
+(fn pv_id_eq ((a (Option (Prod Int String))) (b (Option (Prod Int String)))) Bool
   (match a
     (none
       (match b
@@ -65,7 +75,7 @@
     ((some (Prod.mk n d))
      (match b
        (none false)
-       ((some (Prod.mk m e)) (bool_and (= n m) (int_list_eq d e)))))))
+       ((some (Prod.mk m e)) (bool_and (= n m) (if (= d e) true false)))))))
 ;; every file a record names is, in what a load read, the same: read there, and the same bytes
 (fn pv_same ((rec (List PvFile)) (seen (List PvFile))) Bool
   (measure (struct rec))
@@ -82,76 +92,80 @@
     ((cons (PvThm m h c k u) rest) (if (name_eq m n) (some (PvThm m h c k u)) (pv_thm rest n)))))
 
 ;; ---- the text --------------------------------------------------------------------------------------
-(fn pv_file_line ((f PvFile)) (List Int)
+(fn pv_file_line ((f PvFile)) String
   (match f
-    ((PvFile p none) (utf8 (String.append "absent " p)))
+    ((PvFile p none) (String.append "absent " p))
     ((PvFile p (some (Prod.mk n d)))
-     (append (utf8 "file ")
-       (append (utf8 (String.ofInt n)) (cons 32 (append d (utf8 (String.append " " p)))))))))
-(fn pv_names_onto ((ns (List Name)) (acc (List Int))) (List Int)
+     (String.append "file "
+       (String.append (String.ofInt n) (String.append " " (String.append d (String.append " " p))))))))
+(fn pv_names_onto ((ns (List Name)) (acc String)) String
   (measure (struct ns))
   (match ns
     (nil acc)
-    ((cons n r) (pv_names_onto r (append acc (utf8 (String.append " " (show_name n))))))))
-(fn pv_thm_line ((t PvThm)) (List Int)
+    ((cons n r) (pv_names_onto r (String.append acc (String.append " " (show_name n)))))))
+(fn pv_thm_line ((t PvThm)) String
   (match t
     ((PvThm n h c k _)
-     (append (utf8 "thm ")
-       (append (utf8 (String.ofInt h))
-         (cons 32
-           (append (utf8 (String.ofInt c))
-             (cons 32 (append k (utf8 (String.append " " (show_name n))))))))))))
-(fn pv_files_onto ((fs (List PvFile)) (acc (List (List Int)))) (List (List Int))
+     (String.append "thm "
+       (String.append (String.ofInt h)
+         (String.append " "
+           (String.append (String.ofInt c)
+             (String.append " " (String.append k (String.append " " (show_name n)))))))))))
+(fn pv_files_onto ((fs (List PvFile)) (acc (List String))) (List String)
   (measure (struct fs))
   (match fs
     (nil acc)
     ((cons f r) (pv_files_onto r (cons (pv_file_line f) acc)))))
-(fn pv_thms_onto ((ts (List PvThm)) (acc (List (List Int)))) (List (List Int))
+(fn pv_thms_onto ((ts (List PvThm)) (acc (List String))) (List String)
   (measure (struct ts))
   (match ts
     (nil acc)
     ((cons (PvThm n h c k nil) r) (pv_thms_onto r (cons (pv_thm_line (PvThm n h c k nil)) acc)))
     ((cons (PvThm n h c k us) r)
-     (pv_thms_onto r
-       (cons (pv_names_onto us (utf8 "uses")) (cons (pv_thm_line (PvThm n h c k us)) acc))))))
-(fn pv_lines_onto ((ls (List (List Int))) (acc (List Int))) (List Int)
+     (pv_thms_onto r (cons (pv_names_onto us "uses") (cons (pv_thm_line (PvThm n h c k us)) acc))))))
+;; lines, the last first, as one text: a line break after each
+(fn pv_lines_onto ((ls (List String)) (acc String)) String
   (measure (struct ls))
   (match ls
     (nil acc)
-    ((cons x r) (pv_lines_onto r (append x (cons 10 acc))))))
+    ((cons x r) (pv_lines_onto r (String.append x (String.append "\n" acc))))))
 ;; the record's lines, the last first
-(fn pv_lines ((r PvRec)) (List (List Int))
+(fn pv_lines ((r PvRec)) (List String)
   (pv_thms_onto (PvRec.thms r)
     (pv_files_onto (PvRec.files r)
-      (list (append (utf8 "budget ") (utf8 (String.ofInt (PvRec.budget r))))
-        (append (utf8 "export ") (PvRec.export r))
-        (append (utf8 "module ") (PvRec.module r))
-        (append (utf8 "shard-proved ") (utf8 (String.ofInt (pv_version))))))))
-(fn pv_text ((r PvRec)) (List Int)
+      (list (String.append "budget " (String.ofInt (PvRec.budget r)))
+        (String.append "export " (PvRec.export r))
+        (String.append "module " (PvRec.module r))
+        (String.append "shard-proved " (String.ofInt (pv_version)))))))
+(fn pv_text ((r PvRec)) String
   (let ((ls (pv_lines r)))
-    (pv_lines_onto
-      (cons (append (utf8 "end ") (utf8 (String.ofInt (Int.ofNat (List.length ls))))) ls)
-      nil)))
+    (pv_lines_onto (cons (String.append "end " (String.ofNat (List.length ls))) ls) "")))
 
 ;; ---- the text read back -----------------------------------------------------------------------------
+;; The text is a run of bytes, whose list is asked once (pv_parse) and cut into lines and
+;; words as lists; a piece that is text — a path, a name, a key — is decided by the library
+;; (`String.fromUTF8?`), and a line that holds one that is none does not read.
 ;; the bytes before the first space, and those after it; a line with no space is its own word
-(fn pv_word ((bs (List Int)) (cur (List Int))) (Prod (List Int) (List Int))
+(fn pv_word ((bs (List UInt8)) (cur (List UInt8))) (Prod (List UInt8) (List UInt8))
   (measure (struct bs))
   (match bs
     (nil (Prod.mk (rev cur) nil))
-    ((cons b r) (if (= b 32) (Prod.mk (rev cur) r) (pv_word r (cons b cur))))))
+    ((cons b r) (if (byte_is b 32) (Prod.mk (rev cur) r) (pv_word r (cons b cur))))))
+;; a word is this text's bytes
+(fn pv_is ((w (List UInt8)) (s String)) Bool
+  (if (= (ByteArray.ofList w) (String.toUTF8 s)) true false))
 ;; a decimal number, a `-` before it or none
-(fn pv_digits ((bs (List Int)) (acc Int)) (Option Int)
+(fn pv_digits ((bs (List UInt8)) (acc Int)) (Option Int)
   (measure (struct bs))
   (match bs
     (nil (some acc))
     ((cons b r)
-     (if (bool_and (bool_not (< b 48)) (< b 58)) (pv_digits r (+ (* acc 10) (- b 48))) none))))
-(fn pv_number ((bs (List Int))) (Option Int)
+     (if (byte_digit b) (pv_digits r (+ (* acc 10) (- (Int.ofNat (UInt8.toNat b)) 48))) none))))
+(fn pv_number ((bs (List UInt8))) (Option Int)
   (match bs
     (nil none)
     ((cons b r)
-     (if (= b 45)
+     (if (byte_is b 45)
        (match r
          (nil none)
          ((cons _ _)
@@ -159,43 +173,53 @@
             ((some n) (some (- 0 n)))
             (none none))))
        (pv_digits bs 0)))))
-(fn pv_split ((bs (List Int)) (cur (List Int)) (acc (List (List Int)))) (List (List Int))
+(fn pv_split ((bs (List UInt8)) (cur (List UInt8)) (acc (List (List UInt8)))) (List (List UInt8))
   (measure (struct bs))
   (match bs
     (nil
       (match cur
         (nil (rev acc))
         ((cons _ _) (rev (cons (rev cur) acc)))))
-    ((cons b r) (if (= b 10) (pv_split r nil (cons (rev cur) acc)) (pv_split r (cons b cur) acc)))))
+    ((cons b r)
+     (if (byte_is b 10) (pv_split r nil (cons (rev cur) acc)) (pv_split r (cons b cur) acc)))))
 ;; a line of the body taken into the record; nothing where it does not read
-(fn pv_step ((r PvRec) (line (List Int))) (Option PvRec)
+(fn pv_step ((r PvRec) (line (List UInt8))) (Option PvRec)
   (match (pv_word line nil)
     ((Prod.mk w rest)
-     (if (int_list_eq w (utf8 "module")) (some (with PvRec r (module rest)))
-     (if (int_list_eq w (utf8 "export")) (some (with PvRec r (export rest)))
-     (if (int_list_eq w (utf8 "budget"))
+     (if (pv_is w "module")
+       (match (String.fromUTF8? (ByteArray.ofList rest))
+         ((some m) (some (with PvRec r (module m))))
+         (none none))
+     (if (pv_is w "export")
+       (match (String.fromUTF8? (ByteArray.ofList rest))
+         ((some e) (some (with PvRec r (export e))))
+         (none none))
+     (if (pv_is w "budget")
        (match (pv_number rest)
          ((some n) (some (with PvRec r (budget n))))
          (none none))
-     (if (int_list_eq w (utf8 "absent"))
-       (match (text_of_utf8? rest)
+     (if (pv_is w "absent")
+       (match (String.fromUTF8? (ByteArray.ofList rest))
          ((some p) (some (with PvRec r (files (cons (PvFile p none) (PvRec.files r))))))
          (none none))
-     (if (int_list_eq w (utf8 "file"))
+     (if (pv_is w "file")
        (match (pv_word rest nil)
          ((Prod.mk size r1)
           (match (pv_word r1 nil)
             ((Prod.mk digest pbs)
              (match (pv_number size)
                ((some n)
-                (match (text_of_utf8? pbs)
-                  ((some path)
-                   (some
-                     (with PvRec r
-                       (files (cons (PvFile path (some (Prod.mk n digest))) (PvRec.files r))))))
+                (match (String.fromUTF8? (ByteArray.ofList digest))
+                  ((some d)
+                   (match (String.fromUTF8? (ByteArray.ofList pbs))
+                     ((some path)
+                      (some
+                        (with PvRec r
+                          (files (cons (PvFile path (some (Prod.mk n d))) (PvRec.files r))))))
+                     (none none)))
                   (none none)))
                (none none))))))
-     (if (int_list_eq w (utf8 "thm"))
+     (if (pv_is w "thm")
        (match (pv_word rest nil)
          ((Prod.mk hash r1)
           (match (pv_word r1 nil)
@@ -206,15 +230,18 @@
                   ((some h)
                    (match (pv_number mask)
                      ((some c)
-                      (match (name_of_bytes name)
+                      (match (name_of_bytes (ByteArray.ofList name))
                         ((some n)
-                         (if (bool_and (bool_not (< c 0)) (< c 8))
-                           (some (with PvRec r (thms (cons (PvThm n h c key nil) (PvRec.thms r)))))
-                           none))
+                         (match (String.fromUTF8? (ByteArray.ofList key))
+                           ((some k)
+                            (if (bool_and (bool_not (< c 0)) (< c 8))
+                              (some (with PvRec r (thms (cons (PvThm n h c k nil) (PvRec.thms r)))))
+                              none))
+                           (none none)))
                         (none none)))
                      (none none)))
                   (none none))))))))
-     (if (int_list_eq w (utf8 "uses"))
+     (if (pv_is w "uses")
        (match (PvRec.thms r)
          (nil none)
          ((cons (PvThm n h c k _) ts)
@@ -223,27 +250,27 @@
             (none none))))
        none))))))))))
 ;; names with a space between them
-(fn pv_names ((bs (List Int)) (cur (List Int)) (acc (List Name))) (Option (List Name))
+(fn pv_names ((bs (List UInt8)) (cur (List UInt8)) (acc (List Name))) (Option (List Name))
   (measure (struct bs))
   (match bs
     (nil
-      (match (name_of_bytes (rev cur))
+      (match (name_of_bytes (ByteArray.ofList (rev cur)))
         ((some n) (some (rev (cons n acc))))
         (none none)))
     ((cons b r)
-     (if (= b 32)
-       (match (name_of_bytes (rev cur))
+     (if (byte_is b 32)
+       (match (name_of_bytes (ByteArray.ofList (rev cur)))
          ((some n) (pv_names r nil (cons n acc)))
          (none none))
        (pv_names r (cons b cur) acc)))))
-(fn pv_body ((ls (List (List Int))) (r PvRec) (n Int)) (Option PvRec)
+(fn pv_body ((ls (List (List UInt8))) (r PvRec) (n Int)) (Option PvRec)
   (measure (struct ls))
   (match ls
     (nil none)
     ((cons line rest)
      (match (pv_word line nil)
        ((Prod.mk w tail)
-        (if (int_list_eq w (utf8 "end"))
+        (if (pv_is w "end")
           (match rest
             (nil
               (match (pv_number tail)
@@ -253,10 +280,10 @@
           (match (pv_step r line)
             ((some r1) (pv_body rest r1 (+ n 1)))
             (none none))))))))
-(fn pv_parse ((bs (List Int))) (Option PvRec)
-  (match (pv_split bs nil nil)
+(fn pv_parse ((b ByteArray)) (Option PvRec)
+  (match (pv_split (ByteArray.toList b) nil nil)
     (nil none)
     ((cons head rest)
-     (if (int_list_eq head (utf8 (String.append "shard-proved " (String.ofInt (pv_version)))))
-       (pv_body rest (make PvRec (module nil) (export nil) (budget 0) (files nil) (thms nil)) 1)
+     (if (pv_is head (String.append "shard-proved " (String.ofInt (pv_version))))
+       (pv_body rest (make PvRec (module "") (export "") (budget 0) (files nil) (thms nil)) 1)
        none))))

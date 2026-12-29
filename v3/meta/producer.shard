@@ -9,6 +9,7 @@
 (import "reader.shard")
 (import "ev.shard")
 (import "etable.shard")
+(import "../std/bytearray")
 (use Init Int List Option)
 (use Init.Bool false true)
 (use Init.List cons nil)
@@ -26,6 +27,7 @@
 (use meta.ESt)
 (use meta.Goal)
 (use std.string)
+(use std.bytearray)
 
 ;; ---- a delegation --------------------------------------------------------------------------------
 ;; the producer a delegation names: `(tactic M.FN)` among the hints, once;
@@ -69,31 +71,32 @@
          (TacNo
            (String.append (show_name tfn)
              " is not (fn NAME ((goal TEXT) (hints TEXT)) TEXT), TEXT a byte type of the entry codec ((List Nat) or (List Int), ByteArray)"))
-         (match (val_of_text gt (utf8 (goal_sx e1 g)))
+         (match (val_of_text gt (String.toUTF8 (goal_sx e1 g)))
            (none (TacNo "the goal's text has no value of the parameter's type"))
            ((some gv)
             (match
-              (val_of_text ht (utf8 (String.append "(" (String.append (show_sexprs hints) ")"))))
+              (val_of_text ht
+                (String.toUTF8 (String.append "(" (String.append (show_sexprs hints) ")"))))
               (none (TacNo "the hints' text has no value of the parameter's type"))
               ((some hv)
                (match (ev prog tfn (list gv hv) fuel)
                  ((EvOk v)
                   (match (text_of_val v)
                     (none (TacNo "the answer is not text"))
-                    ((some nil) (TacNo "no answer"))
                     ((some bs)
-                     (match (read_all (run_of_ints bs))
+                     (if (= (ByteArray.size bs) 0) (TacNo "no answer")
+                     (match (read_all bs)
                        ((RAErr r off)
                         (TacNo
                           (String.append "the answer does not read: "
                             (String.append (sym_str r)
                               (String.append " at byte "
                                 (String.append (String.ofInt off)
-                                  (String.append " of " (shown_bytes bs))))))))
+                                  (String.append " of " (shown_run bs))))))))
                        ((RAOk (cons (SList steps) nil)) (TacSteps steps))
                        ((RAOk _)
                         (TacNo
-                          (String.append "the answer is not one block (STEP…): " (shown_bytes bs))))))))
+                          (String.append "the answer is not one block (STEP…): " (shown_run bs)))))))))
                  ((EvStuck r f)
                   (TacNo
                     (String.append "ev: stuck "

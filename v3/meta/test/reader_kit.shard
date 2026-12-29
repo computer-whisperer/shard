@@ -5,7 +5,8 @@
 (import "../../kernel/host.shard")
 (import "../reader.shard")
 (import "../../std/bytearray")
-(use Init Bool Int List Option Prod)
+(import "../../std/uint")
+(use Init Bool List Option Prod)
 (use Init.Bool false true)
 (use Init.List cons nil)
 (use Init.Option none some)
@@ -29,6 +30,7 @@
 (use ast.sexpr.SRes)
 (use std.string)
 (use std.bytearray)
+(use std.uint)
 
 (type Step
   (SAcc CheckedEnv)  ; every declaration the form made was admitted
@@ -73,8 +75,8 @@
     ((RDLater k) (SLater k))))
 
 ;; one form from S text
-(fn step ((sc Scope) (env CheckedEnv) (src (List Int))) Step
-  (match (read_expr (ByteArray.toList (run_of_ints src)) (read_budget))
+(fn step ((sc Scope) (env CheckedEnv) (src String)) Step
+  (match (read_expr (ByteArray.toList (String.toUTF8 src)) (read_budget))
     ((SOk s _) (step_form sc env s))
     ((SErr e _) (SRead e ""))
     (SEnd (SRead (sym "empty") ""))))
@@ -115,59 +117,58 @@
     ((SLater k) (String.append "later " (sym_str k)))))
 
 ;; ---- the `;; expect:` header of a pins file -------------------------------------------------------------------
+;; A pins file is a run of bytes, scanned as the list of them; a header's words are texts.
 ;; the words after the first `;; expect:` line's marker
-(fn expect_words ((src (List Int))) (List (List Int)) (header_words (utf8 ";; expect:") src))
+(fn expect_words ((src ByteArray)) (List String) (header_texts ";; expect:" src))
+;; the words after the first line starting with `marker`, each a text; Nil when there is no
+;; such line, and where one of the words is no UTF-8
+(fn header_texts ((marker String) (src ByteArray)) (List String)
+  (match
+    (texts_of_runs? (header_words (ByteArray.toList (String.toUTF8 marker)) (ByteArray.toList src)))
+    ((some ts) ts)
+    (none nil)))
 ;; the words after the first line starting with `marker`; Nil when none
-(fn header_words ((marker (List Int)) (src (List Int))) (List (List Int))
+(fn header_words ((marker (List UInt8)) (src (List UInt8))) (List ByteArray)
   (measure (List.length src))
   (match (first_line src nil)
     ((Prod.mk line rest)
-     (match (starts_with_lit marker line)
+     (match (starts_with_run marker line)
        ((some tail) (words tail nil nil))
        (none
          (match rest
            (nil nil)
            (_ (header_words marker rest))))))))
-;; the same words as texts, for a header that names files: Nil where one of them is no UTF-8
-(fn header_texts ((marker (List Int)) (src (List Int))) (List String)
-  (match (texts_of_utf8? (header_words marker src))
-    ((some ts) ts)
-    (none nil)))
 ;; the first line and the rest (json.shard's take_line has the same shape; this kit is in
 ;; closures without json.shard, and parity's dump keys on last components: one name,
 ;; one declaration per closure)
-(fn first_line ((bs (List Int)) (acc (List Int))) (Prod (List Int) (List Int))
+(fn first_line ((bs (List UInt8)) (acc (List UInt8))) (Prod (List UInt8) (List UInt8))
   (measure (struct bs))
   (match bs
     (nil (Prod.mk (rev acc) nil))
-    ((cons c r) (if (= c 10) (Prod.mk (rev acc) r) (first_line r (cons c acc))))))
-(fn words ((bs (List Int)) (cur (List Int)) (acc (List (List Int)))) (List (List Int))
+    ((cons c r) (if (byte_is c 10) (Prod.mk (rev acc) r) (first_line r (cons c acc))))))
+(fn words ((bs (List UInt8)) (cur (List UInt8)) (acc (List ByteArray))) (List ByteArray)
   (measure (struct bs))
   (match bs
     (nil
       (rev
         (match cur
           (nil acc)
-          (_ (cons (rev cur) acc)))))
+          (_ (cons (ByteArray.ofList (rev cur)) acc)))))
     ((cons c r)
-     (if (is_ws c)
+     (if (byte_ws c)
        (words r nil
          (match cur
            (nil acc)
-           (_ (cons (rev cur) acc))))
+           (_ (cons (ByteArray.ofList (rev cur)) acc))))
        (words r (cons c cur) acc)))))
-(fn show_words ((ws (List (List Int)))) (List Int)
+;; the words, a space after each
+(fn show_words ((ws (List String))) String
   (measure (struct ws))
   (match ws
-    (nil nil)
-    ((cons w r) (append w (cons 32 (show_words r))))))
+    (nil "")
+    ((cons w r) (String.append w (String.append " " (show_words r))))))
 ;; the words separated by single spaces, no trailing space
-(fn join_words ((ws (List (List Int)))) (List Int)
-  (measure (struct ws))
-  (match ws
-    (nil nil)
-    ((cons w nil) w)
-    ((cons w r) (append w (cons 32 (join_words r))))))
+(fn join_words ((ws (List String))) String (String.intercalate " " ws))
 
 ;; two declarations the same? kind, name, level parameters, type, value (expr_eq: binder names ignored)
 (fn decl_eq ((a Declaration) (b Declaration)) Bool
@@ -199,8 +200,8 @@
        ((cons (Constructor nb t2) r2)
         (bool_and (name_eq na nb) (bool_and (expr_eq t1 t2) (ctors_eq r1 r2))))
        (_ false)))))
-(fn read_one ((sc Scope) (env CheckedEnv) (src (List Int))) (Option Declaration)
-  (match (read_expr (ByteArray.toList (run_of_ints src)) (read_budget))
+(fn read_one ((sc Scope) (env CheckedEnv) (src String)) (Option Declaration)
+  (match (read_expr (ByteArray.toList (String.toUTF8 src)) (read_budget))
     ((SOk s _)
      (match (read_decl sc env s)
        ((RDOk (cons d _)) (some d))

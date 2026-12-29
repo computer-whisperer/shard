@@ -1,15 +1,22 @@
-;;; v3/meta/sha256.shard — the SHA-256 of a list of bytes (FIPS 180-4), by which a record of a
-;;; file's check names the bytes that were checked (proved.shard). A word is a number below
-;;; 2^32; the digest is its eight words, most significant byte first, as thirty-two bytes.
+;;; v3/meta/sha256.shard — the SHA-256 of a run of bytes (FIPS 180-4), by which a record of a
+;;; file's check names the bytes that were checked (proved.shard). The message is a run of the
+;;; library's bytes (std/bytearray), whose list is asked once; a word is a number below 2^32,
+;;; an integer; the digest is its eight words, most significant byte first, as thirty-two
+;;; numbers, and `sha_hex` the text of their sixty-four hexadecimal digits.
 ;;; Held to `sha256sum` by v3/meta/test/sha256_test.shard, on fixed inputs, and by
 ;;; v3/kernel/test/proved_test.sh, on the files a load reads.
 (import "../kernel/util.shard")
 (import "../kernel/descent.shard")
+(import "../std/uint")
+(import "../std/bytearray")
 (use Init Int List Nat PProd)
 (use Init.Bool false true)
 (use Init.List cons nil)
 (use kernel.descent)
 (use kernel.util)
+(use std.string)
+(use std.uint)
+(use std.bytearray)
 
 ;; ---- words ---------------------------------------------------------------------------------------
 (fn sha_w ((x Int)) Int (mod x 4294967296))
@@ -83,12 +90,15 @@
           (sha_w (+ h h2))))))))
 
 ;; ---- a message -----------------------------------------------------------------------------------
+;; a byte's number
+(fn sha_n ((b UInt8)) Int (Int.ofNat (UInt8.toNat b)))
 ;; bytes as words, four bytes a word, the most significant first
-(fn sha_words ((bs (List Int))) (List Int)
+(fn sha_words ((bs (List UInt8))) (List Int)
   (measure (struct bs))
   (match bs
     ((cons a (cons b (cons c (cons d r))))
-     (cons (+ (* a 16777216) (+ (* b 65536) (+ (* c 256) d))) (sha_words r)))
+     (cons (+ (* (sha_n a) 16777216) (+ (* (sha_n b) 65536) (+ (* (sha_n c) 256) (sha_n d))))
+       (sha_words r)))
     (_ nil)))
 ;; the words taken sixteen at a time: `cur` the block so far, newest first, `n` its count
 (fn sha_go ((ws (List Int)) (cur (List Int)) (n Int) (st Sha8)) Sha8
@@ -111,20 +121,28 @@
     (mod n 256)))
 (fn sha_be4 ((w Int) (acc (List Int))) (List Int)
   (cons (bshr w 24) (cons (mod (bshr w 16) 256) (cons (mod (bshr w 8) 256) (cons (mod w 256) acc)))))
+;; the padding's numbers, each below 256, as bytes
+(fn sha_bytes ((ns (List Int))) (List UInt8)
+  (measure (struct ns))
+  (match ns
+    (nil nil)
+    ((cons n r) (cons (UInt8.ofNat (Int.natAbs n)) (sha_bytes r)))))
 ;; the message padded: a byte 128, zeros to eight bytes short of a block, the count of bits
-(fn sha_padded ((bs (List Int))) (List Int)
+(fn sha_padded ((bs (List UInt8))) (List UInt8)
   (let ((n (List.length bs)))
-    (append bs (cons 128 (sha_zeros (mod (- 55 (Int.ofNat n)) 64) (sha_be8 (* 8 (Int.ofNat n))))))))
-;; the digest's thirty-two bytes
-(fn sha256 ((bs (List Int))) (List Int)
-  (match (sha_go (sha_words (sha_padded bs)) nil 0 (sha_start))
+    (append bs
+      (sha_bytes (cons 128 (sha_zeros (mod (- 55 (Int.ofNat n)) 64) (sha_be8 (* 8 (Int.ofNat n)))))))))
+;; the digest's thirty-two bytes, each as its number
+(fn sha256 ((msg ByteArray)) (List Int)
+  (match (sha_go (sha_words (sha_padded (ByteArray.toList msg))) nil 0 (sha_start))
     ((Sha8 a b c d e f g h)
      (sha_be4 a
        (sha_be4 b (sha_be4 c (sha_be4 d (sha_be4 e (sha_be4 f (sha_be4 g (sha_be4 h nil)))))))))))
-;; a list of bytes as lowercase hexadecimal
-(fn sha_hex_digit ((d Int)) Int (if (< d 10) (+ 48 d) (+ 87 d)))
-(fn sha_hex ((bs (List Int))) (List Int)
+;; a list of bytes' numbers as the text of their lowercase hexadecimal digits
+(fn sha_hex ((bs (List Int))) String
   (measure (struct bs))
   (match bs
-    (nil nil)
-    ((cons b r) (cons (sha_hex_digit (bshr b 4)) (cons (sha_hex_digit (mod b 16)) (sha_hex r))))))
+    (nil "")
+    ((cons b r)
+     (String.append (hex_digit_text (bshr b 4))
+       (String.append (hex_digit_text (mod b 16)) (sha_hex r))))))

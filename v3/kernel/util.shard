@@ -146,28 +146,9 @@
     (arith)))
 
 ;; ---- text---------------------------------------------------------------
-;; Text here is a list of bytes, and a literal is the library's `String` (std/string), whose
-;; bytes are a run of the library's (std/bytearray): `(text_nats s)` is the numbers of a
-;; text's bytes, and `(utf8 "…")` the literal's bytes, each an integer — a copy of the
-;; text's own
+;; A text is the library's `String` (std/string), whose bytes are a run of the library's
+;; (std/bytearray): `(text_nats s)` is the numbers of a text's bytes
 (fn text_nats ((s String)) (List Nat) (ByteArray.toNats (String.toUTF8 s)))
-(fn utf8 ((s String)) (List Int) (byte_ints (text_nats s)))
-(fn byte_ints ((bs (List Nat))) (List Int)
-  (measure (struct bs))
-  (match bs
-    (nil nil)
-    ((cons b r) (cons (Int.ofNat b) (byte_ints r)))))
-;; a literal's bytes, for a proof that needs them: `(utf8 "…")` is the integers of the bytes
-;; written, by what the text module's view states of a text made of bytes — a proof cites
-;; this and K computes the rest; no step computes through the module (LAW 18)
-(theorem utf8_lit ((bs (List Nat)) (h (Utf8 bs)))
-  (= (utf8 (String.fromUTF8Nats bs h)) (byte_ints bs))
-  (by (unfold utf8) (unfold text_nats) (rw (String.toUTF8_fromUTF8Nats bs h)) rfl))
-(fn utf8_all ((ss (List String))) (List (List Int))
-  (measure (struct ss))
-  (match ss
-    (nil nil)
-    ((cons s r) (cons (utf8 s) (utf8_all r)))))
 
 (fn int_list_eq ((a (List Int)) (b (List Int))) Bool
   (measure (struct a))
@@ -181,21 +162,6 @@
        (nil false)
        ((cons y br) (if (= x y) (int_list_eq ar br) false))))))
 
-;; lexicographic order on byte lists
-(fn int_list_lt ((a (List Int)) (b (List Int))) Bool
-  (measure (struct a))
-  (match a
-    (nil
-      (match b
-        (nil false)
-        (_ true)))
-    ((cons x ar)
-     (match b
-       (nil false)
-       ((cons y br)
-        (if (< x y) true
-        (if (< y x) false
-        (int_list_lt ar br))))))))
 
 (fn mem_int ((x Int) (xs (List Int))) Bool
   (measure (struct xs))
@@ -223,38 +189,11 @@
 (fn bool_or ((a Bool) (b Bool)) Bool (if a true b))
 (fn bool_not ((a Bool)) Bool (if a false true))
 
-;; integers as bytes, where each is one: `byte_ints` the other way
-(fn byte_nats? ((bs (List Int))) (Option (List Nat))
-  (measure (struct bs))
-  (match bs
-    (nil (some nil))
-    ((cons b r)
-     (if (bool_and (<= 0 b) (<= b 255))
-       (match (byte_nats? r)
-         ((some t) (some (cons (Int.natAbs b) t)))
-         (none none))
-       none))))
-;; a text of bytes from outside — an argument of the command line, a piece a reader cut from a
-;; file —: none where they are no UTF-8. The one way from bytes to text, and it refuses: no
-;; function of the toolchain makes a text of bytes that are none (docs/LAW.md §6, 43)
-(fn text_of_utf8? ((bs (List Int))) (Option String)
-  (match (byte_nats? bs)
-    ((some t) (String.fromUTF8? (ByteArray.ofNats t)))
-    (none none)))
 ;; one text before another: byte by byte, a prefix first — the library's order of two texts
 (fn text_lt ((a String) (b String)) Bool
   (match (String.compare a b)
     (Ordering.lt true)
     (_ false)))
-;; bytes shown in a printer's text, which cannot refuse — a string literal of a term, a string
-;; token of a tree, a row of the Init index, an argument a run did not read —: the text they
-;; spell where they are UTF-8; where they are not, each byte as `\xHH`, and a number that is
-;; no byte as `\x{N}`. No boundary: bytes that are to BE a text pass `text_of_utf8?` and are
-;; refused
-(fn shown_bytes ((bs (List Int))) String
-  (match (text_of_utf8? bs)
-    ((some s) s)
-    (none (hex_bytes bs))))
 ;; a hex digit of a number 0 to 15
 (fn hex_digit_text ((d Int)) String
   (if (< d 10) (String.ofInt d)
@@ -264,84 +203,13 @@
   (if (= d 13) "d"
   (if (= d 14) "e"
   "f")))))))
-(fn hex_bytes ((bs (List Int))) String
-  (measure (struct bs))
-  (match bs
-    (nil "")
-    ((cons b r)
-     (String.append
-       (if (bool_and (<= 0 b) (<= b 255))
-         (String.append "\\x" (String.append (hex_digit_text (/ b 16)) (hex_digit_text (mod b 16))))
-         (String.append "\\x{" (String.append (String.ofInt b) "}")))
-       (hex_bytes r)))))
-;; every one of a list as a text, or none where one of them is none
-(fn texts_of_utf8? ((bss (List (List Int)))) (Option (List String))
-  (measure (struct bss))
-  (match bss
-    (nil (some nil))
-    ((cons bs r)
-     (match (text_of_utf8? bs)
-       ((some s)
-        (match (texts_of_utf8? r)
-          ((some t) (some (cons s t)))
-          (none none)))
-       (none none)))))
 
 ;; ---- bytes ------------------------------------------------------------
 
-(fn is_ws ((c Int)) Bool (bool_or (= c 32) (bool_or (= c 10) (bool_or (= c 13) (= c 9)))))
-(fn is_digit ((c Int)) Bool (bool_and (<= 48 c) (<= c 57)))
-
-;; the rest after a literal prefix, or None
-(fn starts_with_lit ((lit (List Int)) (bs (List Int))) (Option (List Int))
-  (measure (struct lit))
-  (match lit
-    (nil (some bs))
-    ((cons c lr)
-     (match bs
-       ((cons b br) (if (= c b) (starts_with_lit lr br) none))
-       (nil none)))))
-;; what `starts_with_lit` leaves is no longer than what it was given, and shorter where the
-;; literal has a byte: a reader that goes on from it descends by that. `lit_room` is the length
-;; of what was left and one more, 0 where the literal did not stand
-(def lit_room ((o (Option (List Int)))) Nat
-  (match o
-    (none 0)
-    ((some r) (+ (List.length r) 1))))
-(theorem lit_room_some ((r (List Int))) (= (lit_room (some r)) (+ (List.length r) 1)) (by rfl))
-(theorem starts_with_lit_room ((lit (List Int)))
-  (forall ((bs (List Int))) (<= (lit_room (starts_with_lit lit bs)) (+ (List.length bs) 1)))
-  (by
-    (induction lit
-      ((nil () (intro bs) (rw starts_with_lit.eq_1) (rw lit_room_some) (arith))
-       (cons (c lr ih) (intro bs)
-         (cases bs
-           ((nil () (unfold starts_with_lit) (reduce) (arith))
-            (cons (b br) (unfold starts_with_lit)
-              (cases (Int.decEq c b)
-                ((isFalse (hn) (reduce) (arith))
-                 (isTrue (hc) (reduce) (rw List.length_cons) (arith (ih br)))))))))))))
-(theorem starts_with_lit_lt
-  ((a Int)
-   (t (List Int))
-   (bs (List Int))
-   (r (List Int))
-   (h (= (starts_with_lit (cons a t) bs) (some r))))
-  (< (List.length r) (List.length bs))
-  (by
-    (have g (<= (lit_room (starts_with_lit (cons a t) bs)) (List.length bs))
-      (cases bs
-        ((nil () (unfold starts_with_lit) (reduce) (arith))
-         (cons (b br) (unfold starts_with_lit)
-           (cases (Int.decEq a b)
-             ((isFalse (hn) (reduce) (arith))
-              (isTrue (hc) (reduce) (rw List.length_cons) (arith (starts_with_lit_room t br)))))))))
-    (have g2 (<= (lit_room (some r)) (List.length bs)) (rw (<- h)) (exact g))
-    (have g3 (<= (+ (List.length r) 1) (List.length bs)) (exact g2))
-    (arith)))
-
-;; the same over the library's bytes (std/uint): the rest after a prefix, or None; two bytes are
-;; one where their numbers are. `run_room` is `lit_room` for its result
+;; the rest after a prefix of bytes (std/uint), or None; two bytes are one where their numbers
+;; are. What it leaves is no longer than what it was given, and shorter where the prefix has
+;; a byte: a reader that goes on from it descends by that. `run_room` is the length of what
+;; was left and one more, 0 where the prefix did not stand
 (fn starts_with_run ((lit (List UInt8)) (bs (List UInt8))) (Option (List UInt8))
   (measure (struct lit))
   (match lit
@@ -399,12 +267,6 @@
 (fn max_int ((a Int) (b Int)) Int (if (< a b) b a))
 (fn max_nat ((a Nat) (b Nat)) Nat (if (< a b) b a))
 
-;; UTF-8 validity of a byte list: `ev`'s guard on a value handed to it as a `String` of
-;; Lean's — the text module's decision, asked through `text_of_utf8?`
-(fn utf8_valid ((bs (List Int))) Bool
-  (match (text_of_utf8? bs)
-    ((some _) true)
-    (none false)))
 
 ;; ---- the library's bytes ----------------------------------------------------------------
 ;; A byte is the library's `UInt8` (std/uint) and a run of bytes its `ByteArray`
@@ -464,3 +326,16 @@
     (nil acc)
     ((cons b r) (ints_of_run_go r (cons (Int.ofNat (UInt8.toNat b)) acc)))))
 (fn ints_of_run ((b ByteArray)) (List Int) (rev (ints_of_run_go (ByteArray.toList b) nil)))
+;; every run of a list as a text, or none where one of them is no UTF-8: bytes from outside
+;; that are to BE texts — a command's arguments, the words of a line
+(fn texts_of_runs? ((bs (List ByteArray))) (Option (List String))
+  (measure (struct bs))
+  (match bs
+    (nil (some nil))
+    ((cons b r)
+     (match (String.fromUTF8? b)
+       ((some s)
+        (match (texts_of_runs? r)
+          ((some t) (some (cons s t)))
+          (none none)))
+       (none none)))))

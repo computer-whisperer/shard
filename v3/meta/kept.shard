@@ -19,11 +19,18 @@
 ;;;   absent PATH                 a file the check looked for and did not find
 ;;;   rec C LINE                  a record of the check as the line it printed, and the count it
 ;;;                               adds to (the position in the counts line, 8: none)
-;;;   end N SUM                   how many lines stand above, and their sum (hash_bytes)
+;;;   end N SUM                   how many lines stand above, and their sum (kc_sum)
 ;;; A text that is cut short, or altered so that the sum no longer holds, does not read: the
 ;;; load checks again. The sum is against accident, not against a forger: who can write the
 ;;; record can write the binary a build leaves beside it.
+;;; A file's bytes are a run of the library's (std/bytearray), and so is the text: it holds
+;;; files' bytes between its lines. It is written as lists of bytes joined once, and read as
+;;; the list of the run's bytes, asked once; a piece that is text — a path, a name, a record's
+;;; line — is decided by the library (`String.fromUTF8?`), and a text that holds one that is
+;;; none does not read.
 (import "scope.shard")
+(import "../std/uint")
+(import "../std/bytearray")
 (use Init Bool Int List Option Prod)
 (use Init.Bool false true)
 (use Init.List cons nil)
@@ -32,11 +39,13 @@
 (use kernel.sym)
 (use kernel.util)
 (use std.string)
+(use std.uint)
+(use std.bytearray)
 
 (fn kc_version () Int 1)
 ;; a file a reading asked the host for: its path from the root, and its bytes — none: there
 ;; was no such file
-(type KcFile (KcFile String (Option (List Int))))
+(type KcFile (KcFile String (Option ByteArray)))
 ;; a module a check read: its name, its file, its hash
 (type KcMod (KcMod Name String Int))
 ;; the record: the directory, the export's records and bytes, the instance budget, the modules,
@@ -65,12 +74,12 @@
 ;; not hold
 (type KcSrc (KcHost) (KcLog (List KcFile)) (KcHeld (List KcFile) (List String)))
 
-(fn kc_find ((fs (List KcFile)) (p String)) (Option (Option (List Int)))
+(fn kc_find ((fs (List KcFile)) (p String)) (Option (Option ByteArray))
   (measure (struct fs))
   (match fs
     (nil none)
     ((cons (KcFile q b) r) (if (= p q) (some b) (kc_find r p)))))
-(fn kc_bytes_eq ((a (Option (List Int))) (b (Option (List Int)))) Bool
+(fn kc_bytes_eq ((a (Option ByteArray)) (b (Option ByteArray))) Bool
   (match a
     (none
       (match b
@@ -79,7 +88,7 @@
     ((some x)
      (match b
        (none false)
-       ((some y) (int_list_eq x y))))))
+       ((some y) (if (= x y) true false))))))
 ;; a check's reads, oldest first, each path once; or the path that was read twice with two
 ;; answers: a file that changed while it was checked
 (type KcOnce (KcOnce (List KcFile)) (KcTwice String))
@@ -93,32 +102,41 @@
        ((some b0) (if (kc_bytes_eq b0 b) (kc_once r acc) (KcTwice p)))))))
 
 ;; ---- the text written ---------------------------------------------------------------------
-(fn kc_text ((k KcRec)) (List Int)
+;; a line of text as the list of its bytes
+(fn kc_bytes ((s String)) (List UInt8) (ByteArray.toList (String.toUTF8 s)))
+(fn kc_text ((k KcRec)) ByteArray
   (let ((body (kc_lines k)))
-    (rev
-      (kc_bytes_onto
-        (utf8_all
+    (ByteArray.ofList
+      (rev
+        (kc_bytes_onto
           (list
-            (String.append "end "
-              (String.append (String.ofNat (List.length body))
-                (String.append " " (String.ofInt (kc_sum body 0)))))))
-        (kc_bytes_onto body nil)))))
+            (kc_bytes
+              (String.append "end "
+                (String.append (String.ofNat (List.length body))
+                  (String.append " " (String.ofInt (kc_sum body 0)))))))
+          (kc_bytes_onto body nil))))))
 ;; each line and a line break after it, onto `acc`, newest byte first
-(fn kc_bytes_onto ((ls (List (List Int))) (acc (List Int))) (List Int)
+(fn kc_bytes_onto ((ls (List (List UInt8))) (acc (List UInt8))) (List UInt8)
   (measure (struct ls))
   (match ls
     (nil acc)
-    ((cons x r) (kc_bytes_onto r (cons 10 (rev_onto x acc))))))
-(fn kc_sum ((ls (List (List Int))) (acc Int)) Int
+    ((cons x r) (kc_bytes_onto r (cons (UInt8.ofNat 10) (rev_onto x acc))))))
+;; a line's bytes folded into the sum, each by its number (name.shard `mix`)
+(fn kc_hash ((bs (List UInt8)) (acc Int)) Int
+  (measure (struct bs))
+  (match bs
+    (nil acc)
+    ((cons b r) (kc_hash r (mix acc (Int.ofNat (UInt8.toNat b)))))))
+(fn kc_sum ((ls (List (List UInt8))) (acc Int)) Int
   (measure (struct ls))
   (match ls
     (nil acc)
-    ((cons x r) (kc_sum r (mix (hash_bytes x acc) 10)))))
-(fn kc_lines ((k KcRec)) (List (List Int))
+    ((cons x r) (kc_sum r (mix (kc_hash x acc) 10)))))
+(fn kc_lines ((k KcRec)) (List (List UInt8))
   (rev
     (kc_recs_onto (KcRec.recs k)
       (kc_files_onto (KcRec.files k)
-        (utf8_all
+        (kc_texts
           (cons (String.append "order" (kc_numbers (KcRec.order k)))
             (kc_mods_onto (KcRec.mods k)
               (list (String.append "budget " (String.ofInt (KcRec.budget k)))
@@ -127,6 +145,12 @@
                     (String.append " " (String.ofInt (KcRec.bytes k)))))
                 (String.append "dir " (KcRec.dir k))
                 (String.append "shard-kept " (String.ofInt (kc_version)))))))))))
+;; lines of text, each as its bytes
+(fn kc_texts ((ss (List String))) (List (List UInt8))
+  (measure (struct ss))
+  (match ss
+    (nil nil)
+    ((cons x r) (cons (kc_bytes x) (kc_texts r)))))
 ;; numbers, a space before each
 (fn kc_numbers ((ns (List Int))) String
   (measure (struct ns))
@@ -144,32 +168,35 @@
            (String.append (String.ofInt h)
              (String.append " " (String.append (show_name n) (String.append " " file)))))
          acc)))))
-(fn kc_files_onto ((fs (List KcFile)) (acc (List (List Int)))) (List (List Int))
+(fn kc_files_onto ((fs (List KcFile)) (acc (List (List UInt8)))) (List (List UInt8))
   (measure (struct fs))
   (match fs
     (nil acc)
-    ((cons (KcFile p none) r) (kc_files_onto r (cons (append (utf8 "absent ") (utf8 p)) acc)))
-    ((cons (KcFile p (some bs)) r)
-     (kc_files_onto r (kc_file_onto bs nil (cons (append (utf8 "file ") (utf8 p)) acc))))))
+    ((cons (KcFile p none) r) (kc_files_onto r (cons (kc_bytes (String.append "absent " p)) acc)))
+    ((cons (KcFile p (some b)) r)
+     (kc_files_onto r
+       (kc_file_onto (ByteArray.toList b) nil (cons (kc_bytes (String.append "file " p)) acc))))))
 ;; a file's bytes as lines onto `acc`: `|` before each line that ends in a line break, `\`
 ;; before what follows the last one
-(fn kc_file_onto ((bs (List Int)) (cur (List Int)) (acc (List (List Int)))) (List (List Int))
+(fn kc_file_onto ((bs (List UInt8)) (cur (List UInt8)) (acc (List (List UInt8))))
+  (List (List UInt8))
   (measure (struct bs))
   (match bs
     (nil
       (match cur
         (nil acc)
-        (_ (cons (cons 92 (rev cur)) acc))))
+        (_ (cons (cons (UInt8.ofNat 92) (rev cur)) acc))))
     ((cons c r)
-     (if (= c 10) (kc_file_onto r nil (cons (cons 124 (rev cur)) acc))
+     (if (byte_is c 10) (kc_file_onto r nil (cons (cons (UInt8.ofNat 124) (rev cur)) acc))
      (kc_file_onto r (cons c cur) acc)))))
-(fn kc_recs_onto ((rs (List (Prod Int String))) (acc (List (List Int)))) (List (List Int))
+(fn kc_recs_onto ((rs (List (Prod Int String))) (acc (List (List UInt8)))) (List (List UInt8))
   (measure (struct rs))
   (match rs
     (nil acc)
     ((cons (Prod.mk c line) r)
      (kc_recs_onto r
-       (cons (utf8 (String.append "rec " (String.append (String.ofInt c) (String.append " " line))))
+       (cons
+         (kc_bytes (String.append "rec " (String.append (String.ofInt c) (String.append " " line))))
          acc)))))
 ;; can the record be written: a path or a record's line that holds a line break has no line
 ;; of the text
@@ -189,11 +216,11 @@
 ;; being read — its path, and its bytes so far, newest first —; how many lines were read and
 ;; their sum; and where the reading stands — `head`: the first line is to come; `body`;
 ;; `done`: the end line held; `bad`: the text is no record
-(record KcSt (k KcRec) (path (Option String)) (text (List Int)) (n Int) (sum Int) (at Symbol))
-(fn kc_parse ((bs (List Int))) (Option KcRec)
+(record KcSt (k KcRec) (path (Option String)) (text (List UInt8)) (n Int) (sum Int) (at Symbol))
+(fn kc_parse ((b ByteArray)) (Option KcRec)
   (let
     ((st
-       (kc_all (kc_split bs nil nil)
+       (kc_all (kc_split (ByteArray.toList b) nil nil)
          (make KcSt
            (k
              (make KcRec (dir "") (records 0) (bytes 0) (budget 0) (mods nil) (order nil)
@@ -212,7 +239,7 @@
       none)))
 ;; a text's lines: what stands before each line break, and what follows the last one where
 ;; that is not empty
-(fn kc_split ((bs (List Int)) (cur (List Int)) (acc (List (List Int)))) (List (List Int))
+(fn kc_split ((bs (List UInt8)) (cur (List UInt8)) (acc (List (List UInt8)))) (List (List UInt8))
   (measure (struct bs))
   (match bs
     (nil
@@ -220,8 +247,9 @@
         (match cur
           (nil acc)
           (_ (cons (rev cur) acc)))))
-    ((cons c r) (if (= c 10) (kc_split r nil (cons (rev cur) acc)) (kc_split r (cons c cur) acc)))))
-(fn kc_all ((ls (List (List Int))) (st KcSt)) KcSt
+    ((cons c r)
+     (if (byte_is c 10) (kc_split r nil (cons (rev cur) acc)) (kc_split r (cons c cur) acc)))))
+(fn kc_all ((ls (List (List UInt8))) (st KcSt)) KcSt
   (measure (struct ls))
   (match ls
     (nil st)
@@ -229,9 +257,9 @@
 (fn kc_bad ((st KcSt)) KcSt (with KcSt st (at (sym "bad"))))
 ;; one line: nothing after the end; the end line closes the file being read and must hold the
 ;; count and the sum of the lines above it; any other line is counted and read
-(fn kc_step ((st KcSt) (line (List Int))) KcSt
+(fn kc_step ((st KcSt) (line (List UInt8))) KcSt
   (if (bool_or (sym_eq (KcSt.at st) (sym "bad")) (sym_eq (KcSt.at st) (sym "done"))) (kc_bad st)
-  (match (starts_with_lit (utf8 "end ") line)
+  (match (starts_with_run (kc_bytes "end ") line)
     ((some rest)
      (match (kc_two rest)
        ((some (Prod.mk n s))
@@ -242,8 +270,7 @@
           (kc_bad st)))
        (none (kc_bad st))))
     (none
-      (kc_line (with KcSt st (n (+ (KcSt.n st) 1)) (sum (mix (hash_bytes line (KcSt.sum st)) 10)))
-        line)))))
+      (kc_line (with KcSt st (n (+ (KcSt.n st) 1)) (sum (mix (kc_hash line (KcSt.sum st)) 10))) line)))))
 ;; the file being read is whole: it joins the record's files
 (fn kc_close ((st KcSt)) KcSt
   (match (KcSt.path st)
@@ -251,37 +278,39 @@
     ((some p)
      (let ((k (KcSt.k st)))
        (with KcSt st
-         (k (with KcRec k (files (cons (KcFile p (some (rev (KcSt.text st)))) (KcRec.files k)))))
+         (k
+           (with KcRec k
+             (files (cons (KcFile p (some (ByteArray.ofList (rev (KcSt.text st))))) (KcRec.files k)))))
          (path none)
          (text nil))))))
-(fn kc_line ((st KcSt) (line (List Int))) KcSt
+(fn kc_line ((st KcSt) (line (List UInt8))) KcSt
   (match line
     (nil (kc_bad st))
     ((cons c rest)
-     (if (= c 124) (kc_more st (cons 10 (rev_onto rest (KcSt.text st))))
-     (if (= c 92) (kc_more st (rev_onto rest (KcSt.text st)))
+     (if (byte_is c 124) (kc_more st (cons (UInt8.ofNat 10) (rev_onto rest (KcSt.text st))))
+     (if (byte_is c 92) (kc_more st (rev_onto rest (KcSt.text st)))
      (kc_head (kc_close st) line))))))
 ;; bytes of the file being read; outside a file they are no record's
-(fn kc_more ((st KcSt) (text (List Int))) KcSt
+(fn kc_more ((st KcSt) (text (List UInt8))) KcSt
   (match (KcSt.path st)
     (none (kc_bad st))
     ((some _) (with KcSt st (text text)))))
 ;; a line that is not a file's bytes: the first names the version; then, in the body, one of
 ;; the kinds above
-(fn kc_head ((st KcSt) (line (List Int))) KcSt
+(fn kc_head ((st KcSt) (line (List UInt8))) KcSt
   (if (sym_eq (KcSt.at st) (sym "head"))
-    (match (starts_with_lit (utf8 "shard-kept ") line)
+    (match (starts_with_run (kc_bytes "shard-kept ") line)
       ((some v)
        (if (bool_and (kc_number v) (= (kc_digits_val v 0) (kc_version)))
          (with KcSt st (at (sym "body")))
          (kc_bad st)))
       (none (kc_bad st)))
     (let ((k (KcSt.k st)))
-      (match (starts_with_lit (utf8 "rec ") line)
+      (match (starts_with_run (kc_bytes "rec ") line)
         ((some rest)
          (match (kc_word rest nil)
            ((some (Prod.mk c text))
-            (match (text_of_utf8? text)
+            (match (String.fromUTF8? (ByteArray.ofList text))
               ((some shown)
                (if (kc_number c)
                  (with KcSt st
@@ -291,56 +320,57 @@
               (none (kc_bad st))))
            (none (kc_bad st))))
         (none
-          (match (starts_with_lit (utf8 "file ") line)
+          (match (starts_with_run (kc_bytes "file ") line)
             ((some bs)
-             (match (text_of_utf8? bs)
+             (match (String.fromUTF8? (ByteArray.ofList bs))
                ((some p) (with KcSt st (path (some p)) (text nil)))
                (none (kc_bad st))))
             (none
-              (match (starts_with_lit (utf8 "absent ") line)
+              (match (starts_with_run (kc_bytes "absent ") line)
                 ((some bs)
-                 (match (text_of_utf8? bs)
+                 (match (String.fromUTF8? (ByteArray.ofList bs))
                    ((some p)
                     (with KcSt st (k (with KcRec k (files (cons (KcFile p none) (KcRec.files k)))))))
                    (none (kc_bad st))))
                 (none
-                  (match (starts_with_lit (utf8 "module ") line)
+                  (match (starts_with_run (kc_bytes "module ") line)
                     ((some rest) (kc_module st rest))
                     (none
-                      (match (starts_with_lit (utf8 "order") line)
+                      (match (starts_with_run (kc_bytes "order") line)
                         ((some rest)
                          (match (kc_spaced rest nil false nil)
                            ((some ns) (with KcSt st (k (with KcRec k (order ns)))))
                            (none (kc_bad st))))
                         (none
-                          (match (starts_with_lit (utf8 "dir ") line)
+                          (match (starts_with_run (kc_bytes "dir ") line)
                             ((some bs)
-                             (match (text_of_utf8? bs)
+                             (match (String.fromUTF8? (ByteArray.ofList bs))
                                ((some d) (with KcSt st (k (with KcRec k (dir d)))))
                                (none (kc_bad st))))
                             (none
-                              (match (starts_with_lit (utf8 "export ") line)
+                              (match (starts_with_run (kc_bytes "export ") line)
                                 ((some rest)
                                  (match (kc_two rest)
                                    ((some (Prod.mk a b))
                                     (with KcSt st (k (with KcRec k (records a) (bytes b)))))
                                    (none (kc_bad st))))
                                 (none
-                                  (match (starts_with_lit (utf8 "budget ") line)
+                                  (match (starts_with_run (kc_bytes "budget ") line)
                                     ((some v)
                                      (if (kc_number v)
                                        (with KcSt st (k (with KcRec k (budget (kc_digits_val v 0)))))
                                        (kc_bad st)))
                                     (none (kc_bad st))))))))))))))))))))
 ;; numbers with a space before each, as kc_numbers writes them; none where the text is other
-(fn kc_spaced ((bs (List Int)) (cur (List Int)) (open Bool) (acc (List Int))) (Option (List Int))
+(fn kc_spaced ((bs (List UInt8)) (cur (List UInt8)) (open Bool) (acc (List Int)))
+  (Option (List Int))
   (measure (struct bs))
   (match bs
     (nil
       (if open (if (kc_number (rev cur)) (some (rev (cons (kc_digits_val (rev cur) 0) acc))) none)
       (some (rev acc))))
     ((cons c r)
-     (if (= c 32)
+     (if (byte_is c 32)
        (if open
          (if (kc_number (rev cur)) (kc_spaced r nil true (cons (kc_digits_val (rev cur) 0) acc))
          none)
@@ -348,14 +378,14 @@
      (if open (kc_spaced r (cons c cur) true acc)
      none)))))
 ;; `HASH NAME FILE`
-(fn kc_module ((st KcSt) (rest (List Int))) KcSt
+(fn kc_module ((st KcSt) (rest (List UInt8))) KcSt
   (match (kc_word rest nil)
     ((some (Prod.mk h r1))
      (match (kc_word r1 nil)
        ((some (Prod.mk nm fbs))
-        (match (name_of_bytes nm)
+        (match (name_of_bytes (ByteArray.ofList nm))
           ((some n)
-           (match (text_of_utf8? fbs)
+           (match (String.fromUTF8? (ByteArray.ofList fbs))
              ((some file)
               (if (kc_number h)
                 (let ((k (KcSt.k st)))
@@ -368,28 +398,28 @@
        (none (kc_bad st))))
     (none (kc_bad st))))
 ;; what stands before the first space, and what stands after it; none where there is no space
-(fn kc_word ((bs (List Int)) (cur (List Int))) (Option (Prod (List Int) (List Int)))
+(fn kc_word ((bs (List UInt8)) (cur (List UInt8))) (Option (Prod (List UInt8) (List UInt8)))
   (measure (struct bs))
   (match bs
     (nil none)
-    ((cons c r) (if (= c 32) (some (Prod.mk (rev cur) r)) (kc_word r (cons c cur))))))
+    ((cons c r) (if (byte_is c 32) (some (Prod.mk (rev cur) r)) (kc_word r (cons c cur))))))
 ;; digits, and at least one; the number they spell
-(fn kc_digits ((bs (List Int))) Bool
+(fn kc_digits ((bs (List UInt8))) Bool
   (measure (struct bs))
   (match bs
     (nil true)
-    ((cons c r) (if (is_digit c) (kc_digits r) false))))
-(fn kc_number ((bs (List Int))) Bool
+    ((cons c r) (if (byte_digit c) (kc_digits r) false))))
+(fn kc_number ((bs (List UInt8))) Bool
   (match bs
     (nil false)
     (_ (kc_digits bs))))
-(fn kc_digits_val ((bs (List Int)) (acc Int)) Int
+(fn kc_digits_val ((bs (List UInt8)) (acc Int)) Int
   (measure (struct bs))
   (match bs
     (nil acc)
-    ((cons c r) (kc_digits_val r (+ (* acc 10) (- c 48))))))
+    ((cons c r) (kc_digits_val r (+ (* acc 10) (- (Int.ofNat (UInt8.toNat c)) 48))))))
 ;; `N M`: two numbers
-(fn kc_two ((bs (List Int))) (Option (Prod Int Int))
+(fn kc_two ((bs (List UInt8))) (Option (Prod Int Int))
   (match (kc_word bs nil)
     ((some (Prod.mk a b))
      (if (bool_and (kc_number a) (kc_number b))

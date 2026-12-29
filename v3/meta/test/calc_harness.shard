@@ -15,6 +15,8 @@
 (import "loader_kit.shard")
 (import "../loader.shard")
 (import "../ev.shard")
+(import "../../std/uint")
+(import "../../std/bytearray")
 (use Init Bool Int List Option Prod)
 (use Init.Bool false true)
 (use Init.List cons nil)
@@ -35,6 +37,8 @@
 (use ast.prog.Prog)
 (use ast.prog.Val)
 (use std.string)
+(use std.uint)
+(use std.bytearray)
 
 (fn fuel () Int 100000000)
 (fn nm ((s Symbol)) Name
@@ -275,22 +279,21 @@
   (measure (struct cs))
   (match cs
     (nil w)
-    ((cons c r) (trace_lines r (write_line (append (utf8 "* trace: ") (trace_line c)) w)))))
-(fn trace_line ((c Val)) (List Int)
+    ((cons c r) (trace_lines r (print_line (String.append "* trace: " (trace_line c)) w)))))
+(fn trace_line ((c Val)) String
   (match c
     ((VCtor n (cons a nil))
      (if (name_eq n (nm (sym "examples.calc.calc_app_world.Call.CArgs")))
-       (append (utf8 "get_args") (tr_args (val_lists a)))
+       (String.append "get_args" (tr_args (val_lists a)))
      (if (name_eq n (nm (sym "examples.calc.calc_app_world.Call.CWrite")))
-       (append (utf8 "write_line ") (tr_quote (val_bytes a)))
+       (String.append "write_line " (tr_quote (val_bytes a)))
      (if (name_eq n (nm (sym "examples.calc.calc_app_world.Call.CExit")))
-       (utf8
-         (String.append "exit "
-           (match a
-             ((VInt k) (String.ofInt k))
-             (_ "?"))))
-       (utf8 "?")))))
-    (_ (utf8 "?"))))
+       (String.append "exit "
+         (match a
+           ((VInt k) (String.ofInt k))
+           (_ "?")))
+       "?"))))
+    (_ "?")))
 ;; Init's List cells as a list of values, a byte list, a list of byte lists
 (fn val_list ((v Val)) (List Val)
   (measure (struct v))
@@ -312,7 +315,8 @@
     (nil nil)
     ((cons x r) (cons (val_bytes x) (val_lists_go r)))))
 
-(fn split_lines ((bs (List Int)) (cur (List Int)) (acc (List (List Int)))) (List (List Int))
+;; the inputs' lines, each the numbers of its bytes: what a value of the program is built of
+(fn split_lines ((bs (List UInt8)) (cur (List Int)) (acc (List (List Int)))) (List (List Int))
   (measure (struct bs))
   (match bs
     (nil
@@ -321,7 +325,8 @@
           (nil acc)
           ((cons _ _) (cons (rev cur) acc)))))
     ((cons b r)
-     (if (= b 10) (split_lines r nil (cons (rev cur) acc)) (split_lines r (cons b cur) acc)))))
+     (if (byte_is b 10) (split_lines r nil (cons (rev cur) acc))
+     (split_lines r (cons (Int.ofNat (UInt8.toNat b)) cur) acc)))))
 
 (fn roots () (List String)
   (list "v3/examples/calc/calc_app_world.shard" "v3/examples/calc/calc_show_run.shard"
@@ -374,10 +379,12 @@
                    (String.append "calc_harness: the port did not load: "
                      (show_counts_load (rec_counts (ld_recs l) (zero_counts))))
                    (print_failures (ld_recs l) w2)))
-               (match (read_file_ints inputs w2)
+               (match (read_file_at inputs w2)
                  ((Prod.mk none w3) (exit 2 (print_line "calc_harness: cannot read the inputs" w3)))
                  ((Prod.mk (some bs) w3)
-                  (let ((p (es_prog (ld_linked l))) (lines (split_lines bs nil nil)))
+                  (let
+                    ((p (es_prog (ld_linked l)))
+                     (lines (split_lines (ByteArray.toList bs) nil nil)))
                     (folds p lines
                       (match rest
                         ((cons t nil) (String.beq t "trace"))

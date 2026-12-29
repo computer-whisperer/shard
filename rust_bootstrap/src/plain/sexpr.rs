@@ -143,7 +143,7 @@ fn fail<T>(reason: &'static str, at: usize) -> Result<T, ReadError> {
     Err(ReadError(reason, at))
 }
 
-/// The language's whitespace (kernel/util.shard `is_ws`): space, line feed, carriage
+/// The language's whitespace (kernel/util.shard `byte_ws`): space, line feed, carriage
 /// return, tab — and no other. A form feed or a no-break space is a character of a symbol.
 fn is_ws(c: u8) -> bool {
     matches!(c, b' ' | b'\n' | b'\r' | b'\t')

@@ -19,6 +19,7 @@
 ;;; of the comparison with the first run: the mode changes nothing else.
 
 (import "loader_kit.shard")
+(import "../../std/bytearray")
 (use Init Bool Int List Option Prod)
 (use Init.Bool false true)
 (use Init.List cons nil)
@@ -36,6 +37,7 @@
 (use ast.records.Fill)
 (use ast.records.SrcTally)
 (use std.string)
+(use std.bytearray)
 
 (fn cases () (List String)
   (list "basic" "no_open" "ambiguous" "selective" "cycle" "missing" "directory" "outside" "init"
@@ -599,10 +601,10 @@
     ((RImplRec y) (accepted_one y))
     (_ 0)))
 
-(fn matches ((ws (List (List Int))) (rs (List Rec))) Bool
+(fn matches ((ws (List String)) (rs (List Rec))) Bool
   (match ws
     ((cons w nil)
-     (if (int_list_eq w (utf8 "ok"))
+     (if (String.beq w "ok")
        (bool_and
          (match (first_bad rs)
            (none true)
@@ -610,187 +612,173 @@
          (< 0 (accepts rs)))
        false))
     ((cons w1 (cons w2 nil))
-     (if (int_list_eq w2 (utf8 "threaded"))  ; NAME threaded: every record accepted, and the fn NAME's threading verdict is ok
+     (if (String.beq w2 "threaded")  ; NAME threaded: every record accepted, and the fn NAME's threading verdict is ok
        (bool_and
          (match (first_bad rs)
            (none true)
            (_ false))
-         (has_thread rs w1 (utf8 "ok")))
-     (if (int_list_eq w1 (utf8 "read-error"))
+         (has_thread rs w1 "ok"))
+     (if (String.beq w1 "read-error")
        (match (first_bad rs)
-         ((some (RReadErr _ e _)) (int_list_eq (utf8 (sym_str e)) w2))
+         ((some (RReadErr _ e _)) (String.beq (sym_str e) w2))
          (_ false))
-     (if (int_list_eq w1 (utf8 "load-error"))
+     (if (String.beq w1 "load-error")
        (match (first_bad rs)
-         ((some (RLoadErr _ e _)) (int_list_eq (utf8 (sym_str e)) w2))
+         ((some (RLoadErr _ e _)) (String.beq (sym_str e) w2))
          (_ false))
-     (if (int_list_eq w1 (utf8 "load-error-after")) (has_load_error rs w2)  ; some record is the load error CODE — not the first bad one (a refusal stands before it)
+     (if (String.beq w1 "load-error-after") (has_load_error rs w2)  ; some record is the load error CODE — not the first bad one (a refusal stands before it)
      false)))))
     ((cons name (cons kind rest))
-     (if (int_list_eq kind (utf8 "refused"))
+     (if (String.beq kind "refused")
        (match (first_bad rs)
          ((some (RRefuse n r))
-          (bool_and (int_list_eq (utf8 (show_name n)) name)
-            (int_list_eq (utf8 (sym_str r)) (join_words rest))))
+          (bool_and (String.beq (show_name n) name) (String.beq (sym_str r) (join_words rest))))
          ((some (RClassify n r _))
-          (bool_and (int_list_eq (utf8 (show_name n)) name)
-            (int_list_eq (utf8 (sym_str r)) (join_words rest))))
+          (bool_and (String.beq (show_name n) name) (String.beq (sym_str r) (join_words rest))))
          (_ false))
-     (if (int_list_eq kind (utf8 "pending"))
+     (if (String.beq kind "pending")
        (match (first_bad rs)
          ((some (RPending n r))
-          (bool_and (int_list_eq (utf8 (show_name n)) name)
-            (int_list_eq (utf8 (sym_str r)) (join_words rest))))
+          (bool_and (String.beq (show_name n) name) (String.beq (sym_str r) (join_words rest))))
          (_ false))
-     (if (int_list_eq kind (utf8 "hole"))  ; the first record that is no acceptance is the hole NAME, shown with the names it is handed and its type
+     (if (String.beq kind "hole")  ; the first record that is no acceptance is the hole NAME, shown with the names it is handed and its type
        (match (first_bad rs)
          ((some (RHole n g))
-          (bool_and (int_list_eq (utf8 (show_name n)) name)
-            (int_list_eq (utf8 (String.append "[" (String.append g "]"))) (join_words rest))))
+          (bool_and (String.beq (show_name n) name)
+            (String.beq (String.append "[" (String.append g "]")) (join_words rest))))
          (_ false))
-     (if (int_list_eq kind (utf8 "policy"))
+     (if (String.beq kind "policy")
        (match (first_bad rs)
          ((some (RPolicy n out))
-          (bool_and (int_list_eq (utf8 (show_name n)) name)
-            (int_list_eq (utf8 (show_names_c out)) (join_words rest))))
+          (bool_and (String.beq (show_name n) name)
+            (String.beq (show_names_c out) (join_words rest))))
          (_ false))
-     (if (int_list_eq kind (utf8 "impl-error"))
+     (if (String.beq kind "impl-error")
        (match (first_bad rs)
          ((some (RImplErr n e _))
-          (bool_and (int_list_eq (utf8 (show_name n)) name)
-            (int_list_eq (utf8 (sym_str e)) (join_words rest))))
+          (bool_and (String.beq (show_name n) name) (String.beq (sym_str e) (join_words rest))))
          (_ false))
-     (if (int_list_eq kind (utf8 "runnable"))  ; every record accepted, and NAME is RUNNABLE with the obstacle named
+     (if (String.beq kind "runnable")  ; every record accepted, and NAME is RUNNABLE with the obstacle named
        (bool_and
          (match (first_bad rs)
            (none true)
            (_ false))
          (has_runnable rs name (join_words rest)))
-     (if (int_list_eq kind (utf8 "filled"))  ; every record accepted, and NAME was read with its sidecar's code for the holes named
+     (if (String.beq kind "filled")  ; every record accepted, and NAME was read with its sidecar's code for the holes named
        (bool_and
          (match (first_bad rs)
            (none true)
            (_ false))
          (has_filled rs name (join_words rest)))
-     (if (int_list_eq kind (utf8 "refuses"))  ; some record refuses NAME for REASON — not the first bad one (a PENDING measure stands before a refused discharge)
+     (if (String.beq kind "refuses")  ; some record refuses NAME for REASON — not the first bad one (a PENDING measure stands before a refused discharge)
        (has_refusal rs name (join_words rest))
-     (if (int_list_eq kind (utf8 "unthreaded"))  ; every record accepted, and NAME's verdict is REASON (world_twice, world_unsupported, world_forged)
+     (if (String.beq kind "unthreaded")  ; every record accepted, and NAME's verdict is REASON (world_twice, world_unsupported, world_forged)
        (bool_and
          (match (first_bad rs)
            (none true)
            (_ false))
          (has_thread rs name (join_words rest)))
-     (if (int_list_eq kind (utf8 "param"))  ; every record accepted, and NAME is a declared parameter of KIND (a trusted axiom is PARAM NAME axiom)
+     (if (String.beq kind "param")  ; every record accepted, and NAME is a declared parameter of KIND (a trusted axiom is PARAM NAME axiom)
        (bool_and
          (match (first_bad rs)
            (none true)
            (_ false))
          (has_param rs name (join_words rest)))
-     (if (int_list_eq kind (utf8 "bin"))  ; every record accepted, and the bin NAME's record has every requirement met (NAME bin ok)
+     (if (String.beq kind "bin")  ; every record accepted, and the bin NAME's record has every requirement met (NAME bin ok)
        (bool_and
          (match (first_bad rs)
            (none true)
            (_ false))
-         (bool_and (int_list_eq (join_words rest) (utf8 "ok")) (has_bin rs name)))
-     (if (int_list_eq kind (utf8 "bad-bin"))  ; some record is the bin NAME's failure REASON — not necessarily the first bad one (a PENDING requirement stands before its UNMET): unmet, unthreaded, bad_entry, extern_undeclared, extern_outside, unknown_requirement, unknown_trust, untrusted
+         (bool_and (String.beq (join_words rest) "ok") (has_bin rs name)))
+     (if (String.beq kind "bad-bin")  ; some record is the bin NAME's failure REASON — not necessarily the first bad one (a PENDING requirement stands before its UNMET): unmet, unthreaded, bad_entry, extern_undeclared, extern_outside, unknown_requirement, unknown_trust, untrusted
        (has_bin_err rs name (join_words rest))
-     (if (int_list_eq kind (utf8 "linked"))  ; every record accepted, and NAME's record of the link rests on the parameters named (`closed`: on none)
+     (if (String.beq kind "linked")  ; every record accepted, and NAME's record of the link rests on the parameters named (`closed`: on none)
        (bool_and
          (match (first_bad rs)
            (none true)
            (_ false))
          (has_link rs name (join_words rest)))
-     (if (int_list_eq kind (utf8 "link-error"))
+     (if (String.beq kind "link-error")
        (match (first_bad rs)
          ((some (RLinkErr n e _))
-          (bool_and (int_list_eq (utf8 (show_name n)) name)
-            (int_list_eq (utf8 (sym_str e)) (join_words rest))))
+          (bool_and (String.beq (show_name n) name) (String.beq (sym_str e) (join_words rest))))
          (_ false))
        false)))))))))))))))
     (_ false)))
-(fn has_link ((rs (List Rec)) (name (List Int)) (on (List Int))) Bool
+(fn has_link ((rs (List Rec)) (name String) (on String)) Bool
   (measure (struct rs))
   (match rs
     (nil false)
     ((cons (RLink n _ ps) r)
      (if
-       (bool_and (int_list_eq (utf8 (show_name n)) name)
-         (if (int_list_eq on (utf8 "closed")) (= (List.length ps) 0)
-         (int_list_eq (utf8 (show_names_c ps)) on)))
+       (bool_and (String.beq (show_name n) name)
+         (if (String.beq on "closed") (= (List.length ps) 0) (String.beq (show_names_c ps) on)))
        true
        (has_link r name on)))
     ((cons _ r) (has_link r name on))))
-(fn has_load_error ((rs (List Rec)) (code (List Int))) Bool
+(fn has_load_error ((rs (List Rec)) (code String)) Bool
   (measure (struct rs))
   (match rs
     (nil false)
-    ((cons (RLoadErr _ e _) r)
-     (if (int_list_eq (utf8 (sym_str e)) code) true (has_load_error r code)))
+    ((cons (RLoadErr _ e _) r) (if (String.beq (sym_str e) code) true (has_load_error r code)))
     ((cons _ r) (has_load_error r code))))
-(fn has_refusal ((rs (List Rec)) (name (List Int)) (why (List Int))) Bool
+(fn has_refusal ((rs (List Rec)) (name String) (why String)) Bool
   (measure (struct rs))
   (match rs
     (nil false)
     ((cons (RClassify n r _) rest)
-     (if (bool_and (int_list_eq (utf8 (show_name n)) name) (int_list_eq (utf8 (sym_str r)) why))
-       true
-       (has_refusal rest name why)))
+     (if (bool_and (String.beq (show_name n) name) (String.beq (sym_str r) why)) true
+     (has_refusal rest name why)))
     ((cons _ rest) (has_refusal rest name why))))
-(fn has_param ((rs (List Rec)) (name (List Int)) (kind (List Int))) Bool
+(fn has_param ((rs (List Rec)) (name String) (kind String)) Bool
   (measure (struct rs))
   (match rs
     (nil false)
     ((cons (RParam n k _) r)
-     (if (bool_and (int_list_eq (utf8 (show_name n)) name) (int_list_eq (utf8 (sym_str k)) kind))
-       true
-       (has_param r name kind)))
+     (if (bool_and (String.beq (show_name n) name) (String.beq (sym_str k) kind)) true
+     (has_param r name kind)))
     ((cons (RImplRec y) r) (bool_or (has_param (list y) name kind) (has_param r name kind)))
     ((cons _ r) (has_param r name kind))))
-(fn has_thread ((rs (List Rec)) (name (List Int)) (kind (List Int))) Bool
+(fn has_thread ((rs (List Rec)) (name String) (kind String)) Bool
   (measure (struct rs))
   (match rs
     (nil false)
     ((cons (RThread n k _) r)
-     (if (bool_and (int_list_eq (utf8 (show_name n)) name) (int_list_eq (utf8 (sym_str k)) kind))
-       true
-       (has_thread r name kind)))
+     (if (bool_and (String.beq (show_name n) name) (String.beq (sym_str k) kind)) true
+     (has_thread r name kind)))
     ((cons (RImplRec y) r) (bool_or (has_thread (list y) name kind) (has_thread r name kind)))
     ((cons _ r) (has_thread r name kind))))
-(fn has_bin ((rs (List Rec)) (name (List Int))) Bool
+(fn has_bin ((rs (List Rec)) (name String)) Bool
   (measure (struct rs))
   (match rs
     (nil false)
     ((cons (RBin n _ _ _ reqs met) r)
-     (if (bool_and (int_list_eq (utf8 (show_name n)) name) (= met (List.length reqs))) true
+     (if (bool_and (String.beq (show_name n) name) (= met (List.length reqs))) true
      (has_bin r name)))
     ((cons _ r) (has_bin r name))))
-(fn has_bin_err ((rs (List Rec)) (name (List Int)) (kind (List Int))) Bool
+(fn has_bin_err ((rs (List Rec)) (name String) (kind String)) Bool
   (measure (struct rs))
   (match rs
     (nil false)
     ((cons (RBinErr n k _) r)
-     (if (bool_and (int_list_eq (utf8 (show_name n)) name) (int_list_eq (utf8 (sym_str k)) kind))
-       true
-       (has_bin_err r name kind)))
+     (if (bool_and (String.beq (show_name n) name) (String.beq (sym_str k) kind)) true
+     (has_bin_err r name kind)))
     ((cons _ r) (has_bin_err r name kind))))
-(fn has_runnable ((rs (List Rec)) (name (List Int)) (why (List Int))) Bool
+(fn has_runnable ((rs (List Rec)) (name String) (why String)) Bool
   (measure (struct rs))
   (match rs
     (nil false)
     ((cons (RRun _ n w _ _) r)
-     (if (bool_and (int_list_eq (utf8 (show_name n)) name) (int_list_eq (utf8 (sym_str w)) why))
-       true
-       (has_runnable r name why)))
+     (if (bool_and (String.beq (show_name n) name) (String.beq (sym_str w) why)) true
+     (has_runnable r name why)))
     ((cons (RImplRec y) r) (bool_or (has_runnable (list y) name why) (has_runnable r name why)))
     ((cons _ r) (has_runnable r name why))))
-(fn has_filled ((rs (List Rec)) (name (List Int)) (holes (List Int))) Bool
+(fn has_filled ((rs (List Rec)) (name String) (holes String)) Bool
   (measure (struct rs))
   (match rs
     (nil false)
     ((cons (RFilled n (Fill _ _ hs _)) r)
-     (if
-       (bool_and (int_list_eq (utf8 (show_name n)) name)
-         (int_list_eq (utf8 (show_syms_c (fill_names hs))) holes))
+     (if (bool_and (String.beq (show_name n) name) (String.beq (show_syms_c (fill_names hs)) holes))
        true
        (has_filled r name holes)))
     ((cons _ r) (has_filled r name holes))))
@@ -802,12 +790,12 @@
 ;; the files the loader is given, in order: the `;; roots:` header, else main.shard
 ;; the root the loader is given: the case's directory, or the `;; root:` header's path — a
 ;; case whose files must sit under the package root, as a client of kernel/k must
-(fn root_of ((c String) (src (List Int))) String
-  (match (header_texts (utf8 ";; root:") src)
+(fn root_of ((c String) (src ByteArray)) String
+  (match (header_texts ";; root:" src)
     ((cons r _) r)
     (nil (case_root c))))
-(fn root_files ((c String) (src (List Int))) (List String)
-  (match (header_texts (utf8 ";; roots:") src)
+(fn root_files ((c String) (src ByteArray)) (List String)
+  (match (header_texts ";; roots:" src)
     (nil (list (String.append (case_root c) "/main.shard")))
     (ws (prefix_all (String.append (root_of c src) "/") ws))))
 (fn prefix_all ((p String) (ws (List String))) (List String)
@@ -822,10 +810,10 @@
 ;; re-roots from it: Init's load carried, the case's own declarations not), whether the
 ;; outcome is the header's with the line that says so, the records as text. `mode` is the
 ;; proofs' mode of the case's load (a load re-rooted starts in the build's)
-(type Ran (Ran Load Bool (List Int) String) (RanNot String))
+(type Ran (Ran Load Bool String String) (RanNot String))
 (fn run_case ((c String) (l0 Load) (mode Symbol) (w World)) (Prod Ran World)
   (let ((main (String.append (case_root c) "/main.shard")))
-    (match (read_file_ints main w)
+    (match (read_file_at main w)
       ((Prod.mk none w1) (Prod.mk (RanNot (String.append "FAIL cannot read " main)) w1))
       ((Prod.mk (some src) w1)
        (let ((ws (expect_words src)))
@@ -839,25 +827,24 @@
               ((Prod.mk lr w2)
                (let
                  ((l Load
-                    (match (header_words (utf8 ";; link:") src)
+                    (match (header_texts ";; link:" src)
                       (nil lr)
                       (_ (link_load lr)))))
                  (Prod.mk
                    (if (matches ws (ld_recs l))
                      (Ran l true
-                       (append (utf8 "PASS ")
-                         (append (utf8 c) (append (utf8 " — ") (show_words ws))))
+                       (String.append "PASS "
+                         (String.append c (String.append " — " (show_words ws))))
                        (recs_text (ld_recs l)))
                      (Ran l false
-                       (append (utf8 "FAIL ")
-                         (append (utf8 c)
-                           (append (utf8 " expected ")
-                             (append (show_words ws)
-                               (utf8
-                                 (String.append " got "
-                                   (match (first_bad (ld_recs l))
-                                     ((some x) (show_rec x))
-                                     (none "all accepted"))))))))
+                       (String.append "FAIL "
+                         (String.append c
+                           (String.append " expected "
+                             (String.append (show_words ws)
+                               (String.append " got "
+                                 (match (first_bad (ld_recs l))
+                                   ((some x) (show_rec x))
+                                   (none "all accepted")))))))
                        (recs_text (ld_recs l))))
                    w2)))))))))))
 ;; the records as text, the mode `goals`'s own set aside
@@ -911,7 +898,7 @@
         (run_first r l0 (+ fails 1) (cons "" texts) beyond (print_line line w1)))
        ((Prod.mk (Ran l ok line text) w1)
         (run_first r l (if ok fails (+ fails 1)) (cons text texts) (append (Load.beyond l) beyond)
-          (write_line line w1)))))))
+          (print_line line w1)))))))
 ;; ---- the order of the cases is no part of a case's records ------------------------------------
 ;; The standing test that what a file is given of Init is its own: after the cases have run in
 ;; the list's order, the base holds what each fetched before its first declaration; what they
@@ -922,7 +909,7 @@
 ;; cited it — differs here
 (fn run_again
   ((cs (List String))
-   (texts (List (List Int)))
+   (texts (List String))
    (l0 Load)
    (n Int)
    (differ Int)
@@ -942,35 +929,37 @@
            (let
              ((w1 World (written_fails c (ld_recs l) wr))
               (tally1 SrcTally (written_sum (ld_recs l) tally)))
-             (if (int_list_eq text (utf8 text2)) (run_again r tr l (+ n 1) differ tally1 w1)
+             (if (String.beq text text2) (run_again r tr l (+ n 1) differ tally1 w1)
              (run_again r tr l (+ n 1) (+ differ 1) tally1
-               (write_line
-                 (append (utf8 "FAIL ")
-                   (append (utf8 c)
-                     (append
-                       (utf8
-                         " — its records on the base every case left are not its records in the list's order: ")
-                       (first_difference (text_lines text nil nil) (text_lines (utf8 text2) nil nil)))))
+               (print_line
+                 (String.append "FAIL "
+                   (String.append c
+                     (String.append
+                       " — its records on the base every case left are not its records in the list's order: "
+                       (first_difference (text_lines text) (text_lines text2)))))
                  w1)))))))))))
-(fn text_lines ((bs (List Int)) (cur (List Int)) (acc (List (List Int)))) (List (List Int))
-  (measure (struct bs))
-  (match bs
-    (nil (rev acc))
-    ((cons b r)
-     (if (= b 10) (text_lines r nil (cons (rev cur) acc)) (text_lines r (cons b cur) acc)))))
-(fn first_difference ((a (List (List Int))) (b (List (List Int)))) (List Int)
+;; a text's lines: what stands before each line break — the pieces between the breaks but
+;; the last, which is what follows the last break
+(fn text_lines ((s String)) (List String) (but_last (String.splitOn s "\n")))
+(fn but_last ((xs (List String))) (List String)
+  (measure (struct xs))
+  (match xs
+    (nil nil)
+    ((cons _ nil) nil)
+    ((cons x r) (cons x (but_last r)))))
+(fn first_difference ((a (List String)) (b (List String))) String
   (measure (struct a))
   (match a
     (nil
       (match b
-        (nil (utf8 "no line differs"))
-        ((cons y _) (append (utf8 "in the list's order no record, here ") y))))
+        (nil "no line differs")
+        ((cons y _) (String.append "in the list's order no record, here " y))))
     ((cons x ar)
      (match b
-       (nil (append (utf8 "in the list's order ") (append x (utf8 ", here no record"))))
+       (nil (String.append "in the list's order " (String.append x ", here no record")))
        ((cons y br)
-        (if (int_list_eq x y) (first_difference ar br)
-        (append (utf8 "in the list's order ") (append x (append (utf8 ", here ") y)))))))))
+        (if (String.beq x y) (first_difference ar br)
+        (String.append "in the list's order " (String.append x (String.append ", here " y)))))))))
 ;; the goals the second run must meet at the least, and 1 where it met fewer
 (fn goals_floor () Int 4500)
 (fn goals_short ((t SrcTally)) Int
@@ -983,7 +972,7 @@
     ((Prod.mk (First l fails texts beyond) w1)
      (match (init_load (ld_reroot l (list "v3" "pins")) beyond (ld_init_mode l) w1)
        ((Prod.mk (Prod.mk lb _) w2)
-        (match (run_again (rev (cases)) (utf8_all texts) lb 0 0 (src_tally_none) w2)
+        (match (run_again (rev (cases)) texts lb 0 0 (src_tally_none) w2)
           ((Prod.mk (Prod.mk (Prod.mk n differ) tally) w3)
            (exit (+ (+ (+ fails differ) (src_tally_refused tally)) (goals_short tally))
              (print_line

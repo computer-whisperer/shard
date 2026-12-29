@@ -51,8 +51,8 @@
     w))
 (fn facts () Name (Str (Str (Str Anon (sym "examples")) (sym "prover")) (sym "facts")))
 ;; a statement written as source: the one text a program states, read by the parser
-(fn tree ((text (List Int))) SExpr
-  (match (read_all (run_of_ints text))
+(fn tree ((text String)) SExpr
+  (match (read_all (String.toUTF8 text))
     ((RAOk (cons s _)) s)
     (_ (SList nil))))
 ;; the statement read as a term, and a goal for it under no hypothesis. Each prover below takes
@@ -60,7 +60,7 @@
 ;; call of the view the parser's answer on a literal has an equation K cannot check once the
 ;; call is a definition, in the link (docs/OPEN.md §1)
 (type Stated (Stated Proof Goal Expr) (NotStated))
-(fn stated ((st Proof) (text (List Int))) Stated
+(fn stated ((st Proof) (text String)) Stated
   (match (read_term st (tree text) none)
     ((Done (Prod.mk st1 (Prod.mk stmt _)))
      (match (goal_new st1 nil stmt)
@@ -99,7 +99,7 @@
           ((some st2) (split_all st2 g2 r))
           (none none)))
        (_ none)))))
-(fn bools_case ((st0 Proof) (text (List Int))) Bool
+(fn bools_case ((st0 Proof) (text String)) Bool
   (match (stated st0 text)
     ((Stated st g stmt)
      (match (intro_names st g (list (n1 (sym "a")) (n1 (sym "b"))))
@@ -124,7 +124,7 @@
           ((Refused _ _) none)))
        (_ none)))
     (_ none)))
-(fn same_case ((st0 Proof) (text (List Int))) Bool
+(fn same_case ((st0 Proof) (text String)) Bool
   (match (stated st0 text)
     ((Stated st g stmt)
      (match (intro_names st g (list (n1 (sym "n"))))
@@ -136,7 +136,7 @@
     ((NotStated) false)))
 
 ;; ---- a hypothesis as a checked term: rewrite by it, then `rfl` ----------------------------------
-(fn rewrite_case ((st0 Proof) (text (List Int))) Bool
+(fn rewrite_case ((st0 Proof) (text String)) Bool
   (match (stated st0 text)
     ((Stated st g stmt)
      (match (intro_names st g (list (n1 (sym "n")) (n1 (sym "m")) (n1 (sym "h"))))
@@ -154,7 +154,7 @@
     ((NotStated) false)))
 
 ;; ---- a lemma applied, its premises left as goals, each closed by a hypothesis ---------------
-(fn chain_case ((st0 Proof) (text (List Int))) Bool
+(fn chain_case ((st0 Proof) (text String)) Bool
   (match (stated st0 text)
     ((Stated st g stmt)
      (match
@@ -190,7 +190,7 @@
        (none none)))))
 
 ;; ---- a statement proved first and then at hand: its goal, then the goal that continues ------
-(fn have_case ((st0 Proof) (text (List Int)) (inner (List Int))) Bool
+(fn have_case ((st0 Proof) (text String) (inner String)) Bool
   (match (stated st0 text)
     ((Stated st g stmt)
      (match (intro_names st g (list (n1 (sym "n"))))
@@ -213,7 +213,7 @@
     ((NotStated) false)))
 
 ;; ---- a whole script on a goal -------------------------------------------------------------------
-(fn script_case ((st0 Proof) (text (List Int))) Bool
+(fn script_case ((st0 Proof) (text String)) Bool
   (match (stated st0 text)
     ((Stated st g stmt)
      (match (run_script st g (list (NIntro (list (n1 (sym "n")))) (NRfl)))
@@ -224,7 +224,7 @@
 ;; ---- refusals: a reason, and the state kept goes on -----------------------------------------
 ;; `rfl` does not close `twice n ≤ twice n`: refused. The state from before the step is the
 ;; caller's still, and the right prover closes the goal from it
-(fn refused_then ((st0 Proof) (text (List Int))) Bool
+(fn refused_then ((st0 Proof) (text String)) Bool
   (match (stated st0 text)
     ((Stated st g stmt)
      (match (intro_names st g (list (n1 (sym "n"))))
@@ -238,7 +238,7 @@
        (_ false)))
     ((NotStated) false)))
 ;; a checked term of another type is refused by its reason
-(fn wrong_term ((st0 Proof) (text (List Int))) Bool
+(fn wrong_term ((st0 Proof) (text String)) Bool
   (match (stated st0 text)
     ((Stated st g _)
      (match (intro_names st g (list (n1 (sym "n")) (n1 (sym "m")) (n1 (sym "h"))))
@@ -258,7 +258,7 @@
   (match r
     ((Refused x m) (some (Prod.mk x (String.utf8ByteSize m))))
     ((Done _) none)))
-(fn quiet_case ((st0 Proof) (text (List Int))) Bool
+(fn quiet_case ((st0 Proof) (text String)) Bool
   (match (stated st0 text)
     ((Stated st g _)
      (match
@@ -298,7 +298,7 @@
        ((Refused _ _) false)))
     (_ false)))
 ;; a goal not closed has no term
-(fn open_goal ((st0 Proof) (text (List Int))) Bool
+(fn open_goal ((st0 Proof) (text String)) Bool
   (match (stated st0 text)
     ((Stated st g _)
      (match (goal_term st g)
@@ -328,10 +328,10 @@
     ((Refused k _) (String.append "<" (String.append (sym_str k) ">")))))
 ;; a statement read, written as `want`, and `want` read again at the statement's type: the
 ;; same term
-(fn spelled_case ((st0 Proof) (text (List Int)) (want (List Int))) Bool
+(fn spelled_case ((st0 Proof) (text String) (want String)) Bool
   (match (read_term st0 (tree text) none)
     ((Done (Prod.mk st (Prod.mk t ty)))
-     (if (int_list_eq (utf8 (written st t)) want)
+     (if (String.beq (written st t) want)
        (match (read_term st (tree want) (some ty))
          ((Done (Prod.mk st1 (Prod.mk t1 _)))
           (match (unify_terms st1 t t1)
@@ -342,7 +342,7 @@
     ((Refused _ _) false)))
 ;; a goal opened after `(intro a h)`: its target, the hypothesis and the hypothesis's statement
 ;; are written by the names the goal gives them
-(fn named_case ((st0 Proof) (text (List Int)) (target String) (hyp String)) Bool
+(fn named_case ((st0 Proof) (text String) (target String) (hyp String)) Bool
   (match (stated st0 text)
     ((Stated st g _)
      (match (intro_names st g (list (n1 (sym "a")) (n1 (sym "h"))))
@@ -360,7 +360,7 @@
     ((NotStated) false)))
 ;; two hypotheses introduced under one name: the later is written, the earlier has no name
 ;; that reaches it
-(fn hidden_case ((st0 Proof) (text (List Int))) Bool
+(fn hidden_case ((st0 Proof) (text String)) Bool
   (match (stated st0 text)
     ((Stated st g _)
      (match (intro_names st g (list (n1 (sym "h")) (n1 (sym "h"))))
@@ -389,7 +389,7 @@
     ((cons (Gap k _) r) (if (sym_eq k kind) (gaps_are r kind (- count 1)) false))))
 ;; a goal after `(intro NAME…)`: its hypotheses under those names, and its target
 (fn shown_goal
-  ((st0 Proof) (text (List Int)) (names (List Name)) (want String) (kind Symbol) (count Int))
+  ((st0 Proof) (text String) (names (List Name)) (want String) (kind Symbol) (count Int))
   Bool
   (match (stated st0 text)
     ((Stated st g _)
@@ -400,7 +400,7 @@
 ;; `Nat.le_trans` applied to `a ≤ c`: the middle term is left open, and the first premise is
 ;; shown with it — one unknown, over the goal's hypotheses —, which `term_source` refuses. The
 ;; premise closed by `h1`, the unknown is `b`, and the second premise is shown with that
-(fn shown_premise ((st0 Proof) (text (List Int))) Bool
+(fn shown_premise ((st0 Proof) (text String)) Bool
   (match (stated st0 text)
     ((Stated st g _)
      (match
@@ -455,7 +455,7 @@
     ((Refused _ _) false)))
 (fn le_line ((a String) (b String)) String
   (String.append "(LE.le " (String.append a (String.append " " (String.append b ")")))))
-(fn shown_as_written ((st0 Proof) (text (List Int))) Bool
+(fn shown_as_written ((st0 Proof) (text String)) Bool
   (match (read_term st0 (tree text) none)
     ((Done (Prod.mk st (Prod.mk t _))) (shows (term_show st t) (written st t) (sym "none") 0))
     ((Refused _ _) false)))
@@ -466,82 +466,72 @@
   (let ((st0 Proof (proof_start s (list (facts) Anon))))
     (list (Case "the project's file loads" (= (failures s) 0))
       (Case "script steps one at a time: every Bool split, then decide"
-        (bools_case st0 (utf8 "(forall ((a Bool) (b Bool)) (= (both a b) (both b a)))")))
+        (bools_case st0 "(forall ((a Bool) (b Bool)) (= (both a b) (both b a)))"))
       (Case "exact, given a term built from a part of the goal"
-        (same_case st0 (utf8 "(forall ((n Nat)) (<= (twice n) (twice n)))")))
+        (same_case st0 "(forall ((n Nat)) (<= (twice n) (twice n)))"))
       (Case "rw, given a hypothesis as the proof of the equation"
-        (rewrite_case st0 (utf8 "(forall ((n Nat) (m Nat) (h (= n m))) (= (twice n) (twice m)))")))
+        (rewrite_case st0 "(forall ((n Nat) (m Nat) (h (= n m))) (= (twice n) (twice m)))"))
       (Case "apply, given a term: its premises are goals, each closed by a hypothesis"
-        (chain_case st0
-          (utf8 "(forall ((a Nat) (b Nat) (c Nat) (h1 (<= a b)) (h2 (<= b c))) (<= a c))")))
+        (chain_case st0 "(forall ((a Nat) (b Nat) (c Nat) (h1 (<= a b)) (h2 (<= b c))) (<= a c))"))
       (Case "have, given a statement: its goal, then the goal that continues"
-        (have_case st0 (utf8 "(forall ((n Nat)) (= (twice n) (twice n)))") (utf8 "(= n n)")))
-      (Case "a whole script on a goal" (script_case st0 (utf8 "(forall ((n Nat)) (= n n))")))
+        (have_case st0 "(forall ((n Nat)) (= (twice n) (twice n)))" "(= n n)"))
+      (Case "a whole script on a goal" (script_case st0 "(forall ((n Nat)) (= n n))"))
       (Case "a step refused, and the state kept goes on"
-        (refused_then st0 (utf8 "(forall ((n Nat)) (<= (twice n) (twice n)))")))
+        (refused_then st0 "(forall ((n Nat)) (<= (twice n) (twice n)))"))
       (Case "a term of another type is refused: exact_mismatch"
-        (wrong_term st0 (utf8 "(forall ((n Nat) (m Nat) (h (= n m))) (<= n n))")))
+        (wrong_term st0 "(forall ((n Nat) (m Nat) (h (= n m))) (<= n n))"))
       (Case "under the mark a refused step says its symbol and no text; off, its text again"
-        (quiet_case st0 (utf8 "(forall ((n Nat) (m Nat) (h (= n m))) (<= n n))")))
-      (Case "a goal not closed has no term" (open_goal st0 (utf8 "(forall ((n Nat)) (= n n))")))
+        (quiet_case st0 "(forall ((n Nat) (m Nat) (h (= n m))) (<= n n))"))
+      (Case "a goal not closed has no term" (open_goal st0 "(forall ((n Nat)) (= n n))"))
       (Case "a constant's statement by name: the project's, the library's, none" (statements st0))
       (Case "a term written as source: as its author wrote it"
-        (spelled_case st0
-          (utf8 "(forall ((a Nat) (b Nat)) (-> (<= a b) (<= (twice a) (+ (twice b) 1))))")
-          (utf8 "(forall ((a Nat) (b Nat)) (-> (<= a b) (<= (twice a) (+ (twice b) 1))))")))
+        (spelled_case st0 "(forall ((a Nat) (b Nat)) (-> (<= a b) (<= (twice a) (+ (twice b) 1))))"
+          "(forall ((a Nat) (b Nat)) (-> (<= a b) (<= (twice a) (+ (twice b) 1))))"))
       (Case "written: implicit arguments left out, operators, the shortest name that reaches"
         (spelled_case st0
-          (utf8
-            "(forall ((xs (List Nat))) (= (examples.prover.facts.twice (@List.length Nat (@List.cons Nat 1 xs))) (Nat.add (@List.length Nat xs) 1)))")
-          (utf8
-            "(forall ((xs (List Nat))) (= (twice (List.length (List.cons 1 xs))) (+ (List.length xs) 1)))")))
+          "(forall ((xs (List Nat))) (= (examples.prover.facts.twice (@List.length Nat (@List.cons Nat 1 xs))) (Nat.add (@List.length Nat xs) 1)))"
+          "(forall ((xs (List Nat))) (= (twice (List.length (List.cons 1 xs))) (+ (List.length xs) 1)))"))
       (Case "written: two numerals compared at Int keep the constructor that says so"
-        (spelled_case st0 (utf8 "(< (Int.ofNat 1) 2)") (utf8 "(< (Init.Int.ofNat 1) 2)")))
+        (spelled_case st0 "(< (Int.ofNat 1) 2)" "(< (Init.Int.ofNat 1) 2)"))
       (Case "written: a decision where a Bool is expected is its proposition, and dif"
         (spelled_case st0
-          (utf8
-            "(forall ((n Nat) (i Nat)) (= (both (< i n) (Bool.and (<= i 3) (<= 1 i))) (dif h (< i n) Bool.true Bool.false)))")
-          (utf8
-            "(forall ((n Nat) (i Nat)) (= (both (< i n) (Bool.and (<= i 3) (<= 1 i))) (dif h (< i n) Bool.true Bool.false)))")))
+          "(forall ((n Nat) (i Nat)) (= (both (< i n) (Bool.and (<= i 3) (<= 1 i))) (dif h (< i n) Bool.true Bool.false)))"
+          "(forall ((n Nat) (i Nat)) (= (both (< i n) (Bool.and (<= i 3) (<= 1 i))) (dif h (< i n) Bool.true Bool.false)))"))
       (Case "written: a bare constructor nothing else settles, with its type"
-        (spelled_case st0 (utf8 "(= (List.length (@List.nil Nat)) 0)")
-          (utf8 "(= (List.length (@Init.List.nil.{0} Init.Nat)) 0)")))
+        (spelled_case st0 "(= (List.length (@List.nil Nat)) 0)"
+          "(= (List.length (@Init.List.nil.{0} Init.Nat)) 0)"))
       (Case "written: a decision a proof put in place, with every argument"
         (spelled_case st0
-          (utf8 "(forall ((n Nat) (h (< n 3))) (= (@ite Nat (< n 3) (Decidable.isTrue h) 1 2) 1))")
-          (utf8 "(forall ((n Nat) (h (< n 3))) (= (@ite Nat (< n 3) (Decidable.isTrue h) 1 2) 1))")))
+          "(forall ((n Nat) (h (< n 3))) (= (@ite Nat (< n 3) (Decidable.isTrue h) 1 2) 1))"
+          "(forall ((n Nat) (h (< n 3))) (= (@ite Nat (< n 3) (Decidable.isTrue h) 1 2) 1))"))
       (Case "written: the explicit spelling where the short one would not read back"
         (spelled_case st0
-          (utf8
-            "(= (@Prod.mk (List Nat) (Option Nat) List.nil Option.none) (@Prod.mk (List Nat) (Option Nat) List.nil Option.none))")
-          (utf8
-            "(@Init.Eq.{(max 1 1)} (Init.Prod.{0 0} (Init.List.{0} Init.Nat) (Init.Option.{0} Init.Nat)) (@Init.Prod.mk.{0 0} (Init.List.{0} Init.Nat) (Init.Option.{0} Init.Nat) (@Init.List.nil.{0} Init.Nat) (@Init.Option.none.{0} Init.Nat)) (@Init.Prod.mk.{0 0} (Init.List.{0} Init.Nat) (Init.Option.{0} Init.Nat) (@Init.List.nil.{0} Init.Nat) (@Init.Option.none.{0} Init.Nat)))")))
+          "(= (@Prod.mk (List Nat) (Option Nat) List.nil Option.none) (@Prod.mk (List Nat) (Option Nat) List.nil Option.none))"
+          "(@Init.Eq.{(max 1 1)} (Init.Prod.{0 0} (Init.List.{0} Init.Nat) (Init.Option.{0} Init.Nat)) (@Init.Prod.mk.{0 0} (Init.List.{0} Init.Nat) (Init.Option.{0} Init.Nat) (@Init.List.nil.{0} Init.Nat) (@Init.Option.none.{0} Init.Nat)) (@Init.Prod.mk.{0 0} (Init.List.{0} Init.Nat) (Init.Option.{0} Init.Nat) (@Init.List.nil.{0} Init.Nat) (@Init.Option.none.{0} Init.Nat)))"))
       (Case "written: a goal's target and hypotheses by the names the goal gives"
-        (named_case st0 (utf8 "(forall ((n Nat) (p (<= n 3))) (<= (twice n) 6))") "(<= (twice a) 6)"
+        (named_case st0 "(forall ((n Nat) (p (<= n 3))) (<= (twice n) 6))" "(<= (twice a) 6)"
           "(<= a 3)"))
       (Case "not written: a hypothesis a later one of its name hides"
-        (hidden_case st0 (utf8 "(forall ((n Nat) (m Nat)) (= n m))")))
+        (hidden_case st0 "(forall ((n Nat) (m Nat)) (= n m))"))
       (Case "not written: a term that holds an unknown" (unknown_case st0))
       (Case "shown: a goal's hypotheses under their names, and its target"
-        (shown_goal st0 (utf8 "(forall ((n Nat) (p (<= n 3))) (<= (twice n) 6))")
+        (shown_goal st0 "(forall ((n Nat) (p (<= n 3))) (<= (twice n) 6))"
           (list (n1 (sym "a")) (n1 (sym "h")))
           "(goal ((a Nat) (h (<= a 3))) (<= (twice a) 6))"
           (sym "none")
           0))
       (Case "shown: a hypothesis a later one of its name hides, marked where it stands"
-        (shown_goal st0 (utf8 "(forall ((n Nat) (m Nat) (k Nat)) (= n (+ m k)))")
+        (shown_goal st0 "(forall ((n Nat) (m Nat) (k Nat)) (= n (+ m k)))"
           (list (n1 (sym "h")) (n1 (sym "h")) (n1 (sym "h")))
           "(goal ((h✝✝ Nat) (h✝ Nat) (h Nat)) (= h✝✝ (+ h✝ h)))"
           (sym "hidden_local")
           2))
       (Case "shown: a premise that holds an unknown, and the same one solved"
-        (shown_premise st0
-          (utf8 "(forall ((a Nat) (b Nat) (c Nat) (h1 (<= a b)) (h2 (<= b c))) (<= a c))")))
+        (shown_premise st0 "(forall ((a Nat) (b Nat) (c Nat) (h1 (<= a b)) (h2 (<= b c))) (<= a c))"))
       (Case "shown: a statement that holds unknowns, each once beside the tree" (shown_term st0))
       (Case "shown: a term that has its source, as that"
         (shown_as_written st0
-          (utf8
-            "(forall ((xs (List Nat))) (= (twice (List.length (List.cons 1 xs))) (+ (List.length xs) 1)))"))))))
+          "(forall ((xs (List Nat))) (= (twice (List.length (List.cons 1 xs))) (+ (List.length xs) 1)))")))))
 (fn main ((w World)) World
   (match (started w)
     ((Prod.mk s w1) (run_cases "prover_test" (cases s) 0 w1))))

@@ -5,6 +5,7 @@
 ;;; header's parsing is reader_kit's, shared with loader_pins_test).
 
 (import "reader_kit.shard")
+(import "../../std/bytearray")
 (use Init Bool Int List Prod)
 (use Init.Bool false true)
 (use Init.List cons nil)
@@ -23,6 +24,7 @@
 (use ast.sexpr.RAll)
 (use meta.test.reader_kit.Step)
 (use std.string)
+(use std.bytearray)
 
 (fn pin_files () (List String)
   (list "v3/pins/reader/world.shard" "v3/pins/reader/refuse_universe_collapse.shard"
@@ -51,60 +53,58 @@
        ((SAcc e2) (replay r e2 (+ n 1)))
        (s (Prod.mk s n))))))
 
-(fn outcome ((src (List Int))) (Prod Step Int)
-  (match (read_all (run_of_ints src))
+(fn outcome ((src ByteArray)) (Prod Step Int)
+  (match (read_all src)
     ((RAErr e off) (Prod.mk (SRead e (String.append "at byte " (String.ofInt off))) 0))
     ((RAOk forms) (replay forms (e0) 0))))
 
 ;; the outcome against the header's words
-(fn matches ((ws (List (List Int))) (s Step) (n Int)) Bool
+(fn matches ((ws (List String)) (s Step) (n Int)) Bool
   (match ws
-    ((cons w nil) (if (int_list_eq w (utf8 "ok")) (bool_and (acc s) (< 0 n)) false))
+    ((cons w nil) (if (= w "ok") (bool_and (acc s) (< 0 n)) false))
     ((cons w1 (cons w2 nil))
-     (if (int_list_eq w1 (utf8 "read-error"))
+     (if (= w1 "read-error")
        (match s
-         ((SRead e _) (int_list_eq (utf8 (sym_str e)) w2))
+         ((SRead e _) (if (= (sym_str e) w2) true false))
          (_ false))
        false))
     ((cons name (cons kind (cons reason nil)))
-     (if (int_list_eq kind (utf8 "refused"))
+     (if (= kind "refused")
        (match s
          ((SRej subj r)
-          (bool_and (int_list_eq (utf8 (show_name subj)) name)
-            (int_list_eq (utf8 (sym_str r)) reason)))
+          (bool_and (if (= (show_name subj) name) true false) (if (= (sym_str r) reason) true false)))
          (_ false))
-     (if (int_list_eq kind (utf8 "pending"))
+     (if (= kind "pending")
        (match s
          ((SPend subj r)
-          (bool_and (int_list_eq (utf8 (show_name subj)) name)
-            (int_list_eq (utf8 (sym_str r)) reason)))
+          (bool_and (if (= (show_name subj) name) true false) (if (= (sym_str r) reason) true false)))
          (_ false))
        false)))
     (_ false)))
 
-(fn run ((files (List (List Int))) (fails Int) (w World)) World
+(fn run ((files (List String)) (fails Int) (w World)) World
   (measure (struct files))
   (match files
     (nil
       (exit fails
         (print_line (String.append "reader_pins_test: failures = " (String.ofInt fails)) w)))
     ((cons f r)
-     (match (read_file f w)
-       ((Prod.mk none w1) (run r (+ fails 1) (write_line (append (utf8 "FAIL cannot read ") f) w1)))
+     (match (read_file_at f w)
+       ((Prod.mk none w1) (run r (+ fails 1) (print_line (String.append "FAIL cannot read " f) w1)))
        ((Prod.mk (some src) w1)
         (let ((ws (expect_words src)))
           (match (outcome src)
             ((Prod.mk s n)
              (if (matches ws s n)
                (run r fails
-                 (write_line
-                   (append (utf8 "PASS ") (append f (append (utf8 " — ") (show_words ws))))
+                 (print_line
+                   (String.append "PASS " (String.append f (String.append " — " (show_words ws))))
                    w1))
                (run r (+ fails 1)
-                 (write_line
-                   (append (utf8 "FAIL ")
-                     (append f
-                       (append (utf8 " expected ")
-                         (append (show_words ws) (utf8 (String.append " got " (show_step s)))))))
+                 (print_line
+                   (String.append "FAIL "
+                     (String.append f
+                       (String.append " expected "
+                         (String.append (show_words ws) (String.append " got " (show_step s))))))
                    w1)))))))))))
-(fn main ((w World)) World (run (utf8_all (pin_files)) 0 w))
+(fn main ((w World)) World (run (pin_files) 0 w))

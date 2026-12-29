@@ -44,6 +44,7 @@
 (import "../ast/prog.shard")
 (import "../kernel/intmap.shard")
 (import "../std/bytearray")
+(import "../std/uint")
 (use Init Bool Int List Nat Not Option PProd Prod)
 (use Init.Bool false true)
 (use Init.List cons nil)
@@ -72,6 +73,7 @@
 (use ast.prog.Val)
 (use std.string)
 (use std.bytearray)
+(use std.uint)
 
 ;; ---- the linked representation ---------------------------------------------------------
 (type IVal (IVCtor Int (List IVal)) (IVInt Int))
@@ -1248,8 +1250,9 @@
       ((ArgsOk ivs) (InvRan (halt_res (Handle.lk h) (enter h ivs)))))))
 ;; the same for an entry prepared with effects: the World's token after the client's arguments,
 ;; every extern performed by the host's — `host_calls_max` of them at most —, argv what
-;; `get_args` answers, the trace written to the policy's path
-(fn invoke_run ((h Handle) (args (List Val)) (argv (List (List Int))) (w World)) (Prod RunRes World)
+;; `get_args` answers, the trace written to the policy's path. The arguments come as runs of
+;; bytes, and the run's loop holds them as the wire does (`argv_wire`)
+(fn invoke_run ((h Handle) (args (List Val)) (argv (List ByteArray)) (w World)) (Prod RunRes World)
   (if (bool_not (Policy.effects (Handle.policy h)))
     (Prod.mk
       (RunLink (sym "policy")
@@ -1257,7 +1260,17 @@
       w)
     (match (args_at h args)
       ((ArgsBad i r m) (Prod.mk (RunArg i r m) w))
-      ((ArgsOk ivs) (run_loop h (enter h ivs) argv nil (host_calls_max) w)))))
+      ((ArgsOk ivs) (run_loop h (enter h ivs) (argv_wire argv) nil (host_calls_max) w)))))
+;; THE WIRE'S EDGE. The driver is handed a run's arguments as runs of the library's bytes;
+;; the wire below builds the subject program's cells from plain lists of integers, as the
+;; host's externs hand and take them (kernel/host.shard). The list of each argument's run is
+;; made here, once a run — and the one other crossing is the checked door's (`string_at`),
+;; which asks the text module's decision of the bytes it read out of the subject's cells
+(fn argv_wire ((argv (List ByteArray))) (List (List Int))
+  (measure (struct argv))
+  (match argv
+    (nil nil)
+    ((cons a r) (cons (ints_of_run a) (argv_wire r)))))
 ;; the machine entered at the handle's function: its arguments last first (the body's frame)
 (fn enter ((h Handle) (ivs (List IVal))) Halt
   (ev_call (Handle.lk h) (Handle.id h)
@@ -1399,7 +1412,10 @@
        (none (ChkNo (sym "bad_value") (at_type v t)))
        ((some (Prod.mk tnl tcs))
         (match (cells_out tnl tcs iv nil (wire_budget))
-          ((some bs) (if (utf8_valid bs) (ChkOk iv) (ChkNo (sym "not_utf8") (at_type v t))))
+          ((some bs)
+           (match (String.fromUTF8? (run_of_ints bs))
+             ((some _) (ChkOk iv))
+             (none (ChkNo (sym "not_utf8") (at_type v t)))))
           (none (ChkNo (sym "not_of_type") (at_type v t)))))))))
 ;; a refusal's text: the value's head and the type it was read at
 (fn at_type ((v Val) (t EType)) String
@@ -1419,7 +1435,7 @@
 ;; every host call the run performs, in order, as one line — the extern's name, its arguments
 ;; and the host's answer by the wire (perform_at) — written when the path is not empty: at the
 ;; run's end, and before an `exit` is performed, since the host's exit never returns
-(fn run_prog ((p Prog) (f Name) (argv (List (List Int))) (fuel Int) (w World)) (Prod RunRes World)
+(fn run_prog ((p Prog) (f Name) (argv (List ByteArray)) (fuel Int) (w World)) (Prod RunRes World)
   (match (prepare p f (policy_of Checked true "" fuel))
     ((PrepNo e m) (Prod.mk (RunLink e m) w))
     ((PrepOk h)
@@ -1432,10 +1448,10 @@
 ;; the raw list through get_args
 (type TextArgs (TextOk (List Val)) (TextNo RunRes))
 (type TextArg (TArgOk Val) (TArgBad Symbol) (TArgType String))
-(fn text_args ((h Handle) (argv (List (List Int)))) TextArgs
+(fn text_args ((h Handle) (argv (List ByteArray))) TextArgs
   (if (= (List.length (Handle.params h)) 0) (TextOk nil)
   (text_args_go (Handle.entry h) (Handle.params h) argv 1 nil)))
-(fn text_args_go ((f Name) (params (List EType)) (argv (List (List Int))) (i Int) (acc (List Val)))
+(fn text_args_go ((f Name) (params (List EType)) (argv (List ByteArray)) (i Int) (acc (List Val)))
   TextArgs
   (measure (struct params))
   (match params
@@ -1453,15 +1469,15 @@
        ((cons a ar)
         (match (text_arg t a)
           ((TArgOk v) (text_args_go f r ar (+ i 1) (cons v acc)))
-          ((TArgBad reason) (TextNo (RunArg i reason (shown_bytes a))))
+          ((TArgBad reason) (TextNo (RunArg i reason (shown_run a))))
           ((TArgType msg)
            (TextNo
              (RunLink (sym "bad_entry")
                (String.append (show_name f)
                  (String.append ": parameter "
                    (String.append (String.ofInt i) (String.append " " msg)))))))))))))
-;; one argument's text at one parameter type: Int, Nat, or a byte-list codec taking the bytes
-(fn text_arg ((t EType) (a (List Int))) TextArg
+;; one argument's bytes at one parameter type: Int, Nat, or a byte-list codec taking the bytes
+(fn text_arg ((t EType) (a ByteArray)) TextArg
   (match t
     ((ETCon n _)
      (if (name_eq n (n1 (sym "Int")))
@@ -1483,27 +1499,34 @@
   (match (list_ctors t)
     ((some _) true)
     (none false)))
-(fn val_of_text ((t EType) (bs (List Int))) (Option Val)
+(fn val_of_text ((t EType) (b ByteArray)) (Option Val)
   (match (list_ctors t)
     (none none)
-    ((some (Prod.mk nl cs)) (some (text_cells nl cs bs)))))
-(fn text_cells ((nl Name) (cs Name) (bs (List Int))) Val
+    ((some (Prod.mk nl cs)) (some (text_cells nl cs (ByteArray.toList b))))))
+(fn text_cells ((nl Name) (cs Name) (bs (List UInt8))) Val
   (measure (struct bs))
   (match bs
     (nil (VCtor nl nil))
-    ((cons b r) (VCtor cs (list (VInt b) (text_cells nl cs r))))))
-(fn text_of_val ((v Val)) (Option (List Int))
+    ((cons b r) (VCtor cs (list (VInt (Int.ofNat (UInt8.toNat b))) (text_cells nl cs r))))))
+;; a value's text back, a run of bytes: none where a cell holds a number that is no byte
+(fn text_of_val ((v Val)) (Option ByteArray)
+  (match (val_text_bytes v)
+    ((some bs) (some (ByteArray.ofList bs)))
+    (none none)))
+(fn val_text_bytes ((v Val)) (Option (List UInt8))
   (measure (Val.size v))
   (match v
     ((VCtor _ nil) (some nil))
     ((VCtor _ (cons (VInt b) (cons r nil)))
-     (match (text_of_val r)
-       ((some bs) (some (cons b bs)))
-       (none none)))
+     (if (bool_and (<= 0 b) (< b 256))
+       (match (val_text_bytes r)
+         ((some bs) (some (cons (UInt8.ofNat (Int.natAbs b)) bs)))
+         (none none))
+       none))
     (_ none)))
-(fulfills text_of_val.dec_1
+(fulfills val_text_bytes.dec_1
   (by
-    (intro v w b r h)
+    (intro v w b r h hb)
     (rw h)
     (rw Val.size.eq_1)
     (rw List_Val.size.eq_2)
@@ -1534,29 +1557,19 @@
   (match bs
     (nil (IVCtor nl nil))
     ((cons b r) (IVCtor cs (list (IVInt b) (cells_in nl cs r))))))
-(fn arg_nat ((a (List Int))) (Option Int)
-  (match a
-    (nil none)
-    (_ (if (arg_all_digits a) (some (arg_digits a 0)) none))))
-(fn arg_int ((a (List Int))) (Option Int)
-  (match a
-    ((cons b r)
-     (if (= b 45)
-       (match (arg_nat r)
-         ((some k) (some (- 0 k)))
-         (none none))
-       (arg_nat a)))
-    (nil none)))
-(fn arg_all_digits ((bs (List Int))) Bool
-  (measure (struct bs))
-  (match bs
-    (nil true)
-    ((cons b r) (if (bool_and (<= 48 b) (<= b 57)) (arg_all_digits r) false))))
-(fn arg_digits ((bs (List Int)) (acc Int)) Int
-  (measure (struct bs))
-  (match bs
-    (nil acc)
-    ((cons b r) (arg_digits r (+ (* acc 10) (- b 48))))))
+;; an argument's bytes as a number: the digits of a text, for an integer a `-` before them
+;; — the text module's reading (`String.toNat?`, `String.toInt?`); none of anything else
+(fn arg_nat ((a ByteArray)) (Option Int)
+  (match (String.fromUTF8? a)
+    ((some s)
+     (match (String.toNat? s)
+       ((some k) (some (Int.ofNat k)))
+       (none none)))
+    (none none)))
+(fn arg_int ((a ByteArray)) (Option Int)
+  (match (String.fromUTF8? a)
+    ((some s) (String.toInt? s))
+    (none none)))
 ;; the run of a handle's entry from a halt of the machine on: at an extern the host's is
 ;; performed and the machine resumed with its answer, and any other halt is the run's end.
 ;; `tr` is the trace's lines so far, last first, and `left` the host calls the run may still
@@ -1564,7 +1577,7 @@
 ;; exhausted (`host_calls`) with the call not made. Six parameters, as the machine's
 ;; functions (above): the loop is a jump from one host call to the next
 (fn run_loop
-  ((h Handle) (hlt Halt) (argv (List (List Int))) (tr (List (List Int))) (left Int) (w World))
+  ((h Handle) (hlt Halt) (argv (List (List Int))) (tr (List String)) (left Int) (w World))
   (Prod RunRes World)
   (measure (Int.natAbs left))
   (match hlt
@@ -1580,7 +1593,7 @@
           (match
             (perform (Handle.lk h) short ps rt args argv
               (if (sym_eq short (sym "exit"))
-                (tr_flush (utf8 (Policy.trace (Handle.policy h))) (cons (tr_exit_line args) tr) w)
+                (tr_flush (Policy.trace (Handle.policy h)) (cons (tr_exit_line args) tr) w)
                 w))
             ((Prod.mk (Prod.mk (some v) line) w1)
              (run_loop h (ev_ret (Handle.lk h) v k cur fuel) argv (cons line tr) (- left 1) w1))
@@ -1588,58 +1601,69 @@
              (run_ends h (RunStuck (sym "extern") (fn_name (Handle.lk h) id)) tr w1)))))
        (_ (run_ends h (RunStuck (sym "extern") (fn_name (Handle.lk h) cur)) tr w))))))
 ;; a run's end: its trace written to the policy's path
-(fn run_ends ((h Handle) (r RunRes) (tr (List (List Int))) (w World)) (Prod RunRes World)
-  (Prod.mk r (tr_flush (utf8 (Policy.trace (Handle.policy h))) tr w)))
+(fn run_ends ((h Handle) (r RunRes) (tr (List String)) (w World)) (Prod RunRes World)
+  (Prod.mk r (tr_flush (Policy.trace (Handle.policy h)) tr w)))
 ;; the host calls one run may make: at a microsecond each, thirty thousand years of them
 (fn host_calls_max () Int 1000000000000000000)
 ;; ---- the effect trace -------------------------------------------------------------------------
 ;; one line per host call: the extern's short name, its arguments as the host saw them and the
 ;; host's answer where it carries data — `get_args "a" "b"`, `read_file "p" -> none` or
 ;; `-> (some "…")`, `write "…"`, `write_line "…"`, `write_file "p" "…" -> true`, `exit 3`; bytes
-;; quoted with `\"`, `\\`, `\n`, `\t`, `\r` and `\xHH` for any other byte outside 32–126. The
-;; model's trace (examples/calc/calc_app_world.shard) is rendered by the same functions
+;; quoted with `\"`, `\\`, `\n`, `\t`, `\r` and `\xHH` for any other byte outside 32–126. A
+;; line is a text, and the trace the text of its lines, a line break after each, written to
+;; the policy's path as that text's bytes. The model's trace
+;; (examples/calc/calc_app_world.shard) is rendered by the same functions
 ;; (meta/test/calc_harness.shard), so the tie is the call lists', not a renderer's
-(fn tr_flush ((path (List Int)) (tr (List (List Int))) (w World)) World
-  (match path
-    (nil w)
-    (_
-      (match (write_file path (tr_join (rev tr)) w)
-        ((Prod.mk _ w1) w1)))))
-(fn tr_join ((ls (List (List Int)))) (List Int)
-  (measure (struct ls))
-  (match ls
-    (nil nil)
-    ((cons x r) (append x (cons 10 (tr_join r))))))
-(fn tr_exit_line ((args (List IVal))) (List Int)
+(fn tr_flush ((path String) (tr (List String)) (w World)) World
+  (if (= path "") w
+  (match (write_file_at path (String.toUTF8 (tr_text tr "")) w)
+    ((Prod.mk _ w1) w1))))
+;; the lines, held last first, as one text before `acc`: a line break after each
+(fn tr_text ((tr (List String)) (acc String)) String
+  (measure (struct tr))
+  (match tr
+    (nil acc)
+    ((cons x r) (tr_text r (String.append x (String.append "\n" acc))))))
+(fn tr_exit_line ((args (List IVal))) String
   (match args
-    ((cons (IVInt code) _) (utf8 (String.append "exit " (String.ofInt code))))
-    (_ (utf8 "exit ?"))))
-(fn tr_quote ((bs (List Int))) (List Int) (cons 34 (tr_quote_go bs)))
-(fn tr_quote_go ((bs (List Int))) (List Int)
+    ((cons (IVInt code) _) (String.append "exit " (String.ofInt code)))
+    (_ "exit ?")))
+;; a byte string of the subject between quotes, as the wire read it — a plain list of
+;; integers. The quote's bytes are made, every one of them ASCII, and shown as the text they
+;; spell (util.shard `shown_run`)
+(fn tr_quote ((bs (List Int))) String
+  (shown_run (ByteArray.ofList (rev (tr_quote_go bs (tr_lit "\"" nil))))))
+;; a literal's bytes onto `acc`, newest byte first
+(fn tr_lit ((s String) (acc (List UInt8))) (List UInt8)
+  (rev_onto (ByteArray.toList (String.toUTF8 s)) acc))
+(fn tr_quote_go ((bs (List Int)) (acc (List UInt8))) (List UInt8)
   (measure (struct bs))
   (match bs
-    (nil (list 34))
+    (nil (tr_lit "\"" acc))
     ((cons b r)
-     (append
-       (if (= b 34) (utf8 "\\\"")
-       (if (= b 92) (utf8 "\\\\")
-       (if (= b 10) (utf8 "\\n")
-       (if (= b 9) (utf8 "\\t")
-       (if (= b 13) (utf8 "\\r")
-       (if (bool_and (<= 32 b) (<= b 126)) (list b)
-       (append (utf8 "\\x") (tr_hex2 b))))))))
-       (tr_quote_go r)))))
-(fn tr_hex2 ((b Int)) (List Int) (list (tr_hex_digit (/ (mod b 256) 16)) (tr_hex_digit (mod b 16))))
+     (tr_quote_go r
+       (if (= b 34) (tr_lit "\\\"" acc)
+       (if (= b 92) (tr_lit "\\\\" acc)
+       (if (= b 10) (tr_lit "\\n" acc)
+       (if (= b 9) (tr_lit "\\t" acc)
+       (if (= b 13) (tr_lit "\\r" acc)
+       (if (bool_and (<= 32 b) (<= b 126)) (cons (tr_byte b) acc)
+       (tr_hex2 b (tr_lit "\\x" acc))))))))))))
+;; a character's code as a byte
+(fn tr_byte ((c Int)) UInt8 (UInt8.ofNat (Int.natAbs c)))
+;; the two hex digits of a number modulo 256, onto `acc`
+(fn tr_hex2 ((b Int) (acc (List UInt8))) (List UInt8)
+  (cons (tr_byte (tr_hex_digit (mod b 16))) (cons (tr_byte (tr_hex_digit (/ (mod b 256) 16))) acc)))
 (fn tr_hex_digit ((d Int)) Int (if (< d 10) (+ 48 d) (+ 87 d)))
-(fn tr_args ((as (List (List Int)))) (List Int)
+(fn tr_args ((as (List (List Int)))) String
   (measure (struct as))
   (match as
-    (nil nil)
-    ((cons a r) (append (utf8 " ") (append (tr_quote a) (tr_args r))))))
-(fn tr_opt ((o (Option (List Int)))) (List Int)
+    (nil "")
+    ((cons a r) (String.append " " (String.append (tr_quote a) (tr_args r))))))
+(fn tr_opt ((o (Option (List Int)))) String
   (match o
-    (none (utf8 "none"))
-    ((some bs) (append (utf8 "(some ") (append (tr_quote bs) (utf8 ")"))))))
+    (none "none")
+    ((some bs) (String.append "(some " (String.append (tr_quote bs) ")")))))
 ;; ---- the wire by declared type ---------------------------------------------------------------
 ;; each value of an extern is built and read by the E type the program declared — a codec by
 ;; identity, as the entry's is: Init's List, Option, Prod and Bool. A declared type the host's value does not fit
@@ -1797,11 +1821,11 @@
    (args (List IVal))
    (argv (List (List Int)))
    (w World))
-  (Prod (Prod (Option IVal) (List Int)) World)
+  (Prod (Prod (Option IVal) String) World)
   (match (ext_world ps)
-    (none (Prod.mk (Prod.mk none nil) w))
+    (none (Prod.mk (Prod.mk none "") w))
     ((some wt) (perform_at lk short ps wt rt args argv w))))
-;; the value, with the trace line of the call (empty where the extern is stuck)
+;; the value, with the trace line of the call (the empty text where the extern is stuck)
 (fn perform_at
   ((lk Linked)
    (short Symbol)
@@ -1811,7 +1835,7 @@
    (args (List IVal))
    (argv (List (List Int)))
    (w World))
-  (Prod (Prod (Option IVal) (List Int)) World)
+  (Prod (Prod (Option IVal) String) World)
   (if (sym_eq short (sym "get_args"))
     (match args
       ((cons tok nil)
@@ -1822,43 +1846,43 @@
                ((some at) (w_argv lk at argv))
                (none none))
              tok)
-           (append (utf8 "get_args") (tr_args argv)))
+           (String.append "get_args" (tr_args argv)))
          w))
-      (_ (Prod.mk (Prod.mk none nil) w)))
+      (_ (Prod.mk (Prod.mk none "") w)))
   (if (sym_eq short (sym "read_file"))
     (match args
       ((cons path (cons tok nil))
        (match (Prod.mk (r_bytes_at lk ps 0 path) (w_first_type lk rt wt))
          ((Prod.mk (some bs) (some ot))
           (match (w_opt_bytes lk ot none)
-            (none (Prod.mk (Prod.mk none nil) w))
+            (none (Prod.mk (Prod.mk none "") w))
             ((some _)
              (match (read_file bs w)
                ((Prod.mk content w1)
                 (Prod.mk
                   (Prod.mk (w_paired lk rt wt (w_opt_bytes lk ot content) tok)
-                    (append (utf8 "read_file ")
-                      (append (tr_quote bs) (append (utf8 " -> ") (tr_opt content)))))
+                    (String.append "read_file "
+                      (String.append (tr_quote bs) (String.append " -> " (tr_opt content)))))
                   w1))))))
-         (_ (Prod.mk (Prod.mk none nil) w))))
-      (_ (Prod.mk (Prod.mk none nil) w)))
+         (_ (Prod.mk (Prod.mk none "") w))))
+      (_ (Prod.mk (Prod.mk none "") w)))
   (if (sym_eq short (sym "write"))
     (match args
       ((cons bytes (cons tok nil))
        (match (if (etype_eq rt wt) (r_bytes_at lk ps 0 bytes) none)
-         (none (Prod.mk (Prod.mk none nil) w))
+         (none (Prod.mk (Prod.mk none "") w))
          ((some bs)
-          (Prod.mk (Prod.mk (some tok) (append (utf8 "write ") (tr_quote bs))) (write bs w)))))
-      (_ (Prod.mk (Prod.mk none nil) w)))
+          (Prod.mk (Prod.mk (some tok) (String.append "write " (tr_quote bs))) (write bs w)))))
+      (_ (Prod.mk (Prod.mk none "") w)))
   (if (sym_eq short (sym "write_line"))
     (match args
       ((cons bytes (cons tok nil))
        (match (if (etype_eq rt wt) (r_bytes_at lk ps 0 bytes) none)
-         (none (Prod.mk (Prod.mk none nil) w))
+         (none (Prod.mk (Prod.mk none "") w))
          ((some bs)
-          (Prod.mk (Prod.mk (some tok) (append (utf8 "write_line ") (tr_quote bs)))
+          (Prod.mk (Prod.mk (some tok) (String.append "write_line " (tr_quote bs)))
             (write_line bs w)))))
-      (_ (Prod.mk (Prod.mk none nil) w)))
+      (_ (Prod.mk (Prod.mk none "") w)))
   (if (sym_eq short (sym "write_file"))
     (match args
       ((cons path (cons bytes (cons tok nil)))
@@ -1867,26 +1891,26 @@
            (Prod.mk (r_bytes_at lk ps 1 bytes) (w_first_type lk rt wt)))
          ((Prod.mk (some pbs) (Prod.mk (some bs) (some ft)))
           (match (w_flag lk ft false)
-            (none (Prod.mk (Prod.mk none nil) w))
+            (none (Prod.mk (Prod.mk none "") w))
             ((some _)
              (match (write_file pbs bs w)
                ((Prod.mk ok w1)
                 (Prod.mk
                   (Prod.mk (w_paired lk rt wt (w_flag lk ft ok) tok)
-                    (append (utf8 "write_file ")
-                      (append (tr_quote pbs)
-                        (append (utf8 " ")
-                          (append (tr_quote bs) (utf8 (if ok " -> true" " -> false")))))))
+                    (String.append "write_file "
+                      (String.append (tr_quote pbs)
+                        (String.append " "
+                          (String.append (tr_quote bs) (if ok " -> true" " -> false"))))))
                   w1))))))
-         (_ (Prod.mk (Prod.mk none nil) w))))
-      (_ (Prod.mk (Prod.mk none nil) w)))
+         (_ (Prod.mk (Prod.mk none "") w))))
+      (_ (Prod.mk (Prod.mk none "") w)))
   (if (sym_eq short (sym "exit"))
     (match args
       ((cons (IVInt code) (cons tok nil))
        (if (etype_eq rt wt) (Prod.mk (Prod.mk (some tok) (tr_exit_line args)) (exit code w))
-       (Prod.mk (Prod.mk none nil) w)))
-      (_ (Prod.mk (Prod.mk none nil) w)))
-    (Prod.mk (Prod.mk none nil) w))))))))
+       (Prod.mk (Prod.mk none "") w)))
+      (_ (Prod.mk (Prod.mk none "") w)))
+    (Prod.mk (Prod.mk none "") w))))))))
 ;; the run's loop (above) descends by the host calls left; proven here, below what it calls
 (fulfills run_loop.dec_1
   (by

@@ -6,12 +6,12 @@
 ;;; signatures; the library declares v3/std/host.shard's, over ByteArray, and ev.shard's
 ;;; driver reads either by the declared type.
 ;;; Below the externs, the same calls for a program whose text is the library's `String`
-;;; and whose bytes are the library's `ByteArray` (std/bytearray): the arguments as texts
-;;; (`args_text`), a text written (`print`, `print_line`), a run of bytes written
-;;; (`write_bytes`), a file named by a text (`read_file_at`, `read_range_at`,
-;;; `write_file_at`). A file's CONTENT is a run of bytes: it is input not yet read, and what
-;;; reads it says where it is text. The run is made of the host's list, and the list of a
-;;; run, here (util.shard `run_of_ints`, `ints_of_run`).
+;;; and whose bytes are the library's `ByteArray` (std/bytearray): the arguments as runs of
+;;; bytes (`args_bytes`) and as texts (`args_text`), a text written (`print`, `print_line`), a
+;;; file named by a text (`read_file_at`, `read_range_at`, `write_file_at`). A file's CONTENT
+;;; is a run of bytes: it is input not yet read, and what reads it says where it is text. The
+;;; run is made of the host's list, and the list of a run, here (util.shard `run_of_ints`,
+;;; `ints_of_run`).
 
 (import "util.shard")
 (import "../std/string")
@@ -35,33 +35,35 @@
 (extern exit ((code Int) (w World)) World)
 
 ;; ---- the same calls over texts ----------------------------------------------------------
+;; the command line's arguments as the host gave them, each a run of bytes: what a program
+;; run under the loader is handed, whatever the bytes
+(fn args_bytes ((w World)) (Prod (List ByteArray) World)
+  (match (get_args w)
+    ((Prod.mk args w1) (Prod.mk (held_runs args) w1))))
+(fn held_runs ((as (List (List Int)))) (List ByteArray)
+  (measure (struct as))
+  (match as
+    (List.nil List.nil)
+    ((List.cons a r) (List.cons (run_of_ints a) (held_runs r)))))
 ;; the command line's arguments, each a text; none where one of them is no UTF-8 — a usage
 ;; error of the command that asked (docs/LAW.md §6, 43)
 (fn args_text ((w World)) (Prod (Option (List String)) World)
-  (match (get_args w)
-    ((Prod.mk args w1) (Prod.mk (texts_of_utf8? args) w1))))
-(fn print ((s String) (w World)) World (write (utf8 s) w))
-(fn print_line ((s String) (w World)) World (write_line (utf8 s) w))
-(fn write_bytes ((b ByteArray) (w World)) World (write (ints_of_run b) w))
+  (match (args_bytes w)
+    ((Prod.mk args w1) (Prod.mk (texts_of_runs? args) w1))))
+;; a text's bytes as the host takes them: the list of the run they are
+(fn text_ints ((s String)) (List Int) (ints_of_run (String.toUTF8 s)))
+(fn print ((s String) (w World)) World (write (text_ints s) w))
+(fn print_line ((s String) (w World)) World (write_line (text_ints s) w))
 ;; what a read handed back, as a run
 (fn held_run ((r (Option (List Int)))) (Option ByteArray)
   (match r
     ((some bs) (some (run_of_ints bs)))
     (none none)))
 (fn read_file_at ((path String) (w World)) (Prod (Option ByteArray) World)
-  (match (read_file (utf8 path) w)
+  (match (read_file (text_ints path) w)
     ((Prod.mk r w1) (Prod.mk (held_run r) w1))))
 (fn read_range_at ((path String) (off Int) (n Int) (w World)) (Prod (Option ByteArray) World)
-  (match (read_range (utf8 path) off n w)
+  (match (read_range (text_ints path) off n w)
     ((Prod.mk r w1) (Prod.mk (held_run r) w1))))
 (fn write_file_at ((path String) (b ByteArray) (w World)) (Prod Bool World)
-  (write_file (utf8 path) (ints_of_run b) w))
-;; The same three over the host's own list of integers, for the callers that hold a file's
-;; bytes so: the Init index, the on-demand Init loader, the kept and the proved records,
-;; SHA-256, the evaluator's driver. Each goes with its last caller
-(fn read_file_ints ((path String) (w World)) (Prod (Option (List Int)) World)
-  (read_file (utf8 path) w))
-(fn read_range_ints ((path String) (off Int) (n Int) (w World)) (Prod (Option (List Int)) World)
-  (read_range (utf8 path) off n w))
-(fn write_file_ints ((path String) (bytes (List Int)) (w World)) (Prod Bool World)
-  (write_file (utf8 path) bytes w))
+  (write_file (text_ints path) (ints_of_run b) w))

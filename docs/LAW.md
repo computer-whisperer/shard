@@ -2288,7 +2288,17 @@ admitted that the logic does not derive.
     `ByteArray` —; that a line of the export whose string is no UTF-8 is no JSON, so K's
     read of that chunk ends there (`MALFORMED json`), where the record alone was malformed
     and the read went on (ruling 43's third point said "a malformed record"; the pinned
-    export has no such line); and the test cases restated for it.
+    export has no such line); and the test cases restated for it. ITS THIRD STAGE, AND
+    LANDING C WITH IT: the Init index and the on-demand loader, the records of kept and
+    proved checks, SHA-256's input and a run's arguments are runs of the library's bytes,
+    a run's trace is text, and the helper file's ways through a list of integers are
+    deleted with their last callers. The Init index and the two records are the same
+    bytes as before. The agent's, reported with it: that the evaluator's driver still
+    hands the host a plain list for a subject program's calls, as ruling 69's third point
+    has the host; that the view of `v3/meta` changed in one signature (`program_run`'s
+    arguments); the three places that became stricter on input nothing in the tree makes
+    (`DECISIONS.md`, Files, modules and views); and that the compile step's drivers keep
+    their own lists and convert at the edge (ruling 68). Landing D is not released.
 
 The text of rules 25 and 26, written from rulings 12 and 13: "LAW 25 and 26 look good to ratify."
 

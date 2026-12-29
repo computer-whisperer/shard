@@ -561,21 +561,20 @@ file; two things about how they are written set them apart.
   structural clause or none and are programs (`group_measure`). A size is the one derivation a
   build reads: its functions are definitions with no program, the loader makes them under
   `--unchecked` too, and the Rust reader passes the form over.
-- **Bytes there are the library's where the source reader takes them, and a list of integers
-  elsewhere still; a literal is the library's `String`.** A source file's bytes are a
-  `ByteArray` (`v3/std/bytearray`) from the host function that reads the file to the reader
-  that scans them, a `UInt8` a step, and a string token holds one. The readers not yet on
-  the byte types — the JSON reader, the Init index, the records of kept and proved checks —
-  scan a `(List Int)`, and for them a
-  literal used as bytes is converted: `(utf8 "…")` (`kernel/util.shard`); without the
-  conversion a function the checker reads is refused `type_mismatch: expected (List Int),
-  found std.string.String`. The sources convert every such literal, also in a function that is a
-  program only, where nothing checks the types and the literal would run as it stands. A
-  symbol is `(sym "…")` (`kernel/sym.shard`), which holds its text as a `String`, and the
-  printers that build a text join `String`s (`String.append`, `String.ofNat`, `String.ofInt`). A
-  proof that needs a literal's bytes cites `kernel.util.utf8_lit`, which is the view's
-  requirement `String.toUTF8_fromUTF8Nats` under `utf8`: no step computes through the module
-  (`kernel/json.shard`).
+- **Bytes there are the library's, and a literal is the library's `String`.** A file's bytes
+  are a `ByteArray` (`v3/std/bytearray`) from the host function that reads the file to the
+  reader that scans them — the source reader, the JSON reader, the Init index, the records
+  of kept and proved checks —, a `UInt8` a step, a byte tested by its number
+  (`kernel/util.shard` `byte_is`); what a reader cuts out is a `ByteArray` or, by the text
+  module's decision (`String.fromUTF8?`), a `String`. A literal used as bytes is
+  `(String.toUTF8 "…")`, its run, with no copy. A symbol is `(sym "…")` (`kernel/sym.shard`),
+  which holds its text as a `String`, and the printers that build a text join `String`s
+  (`String.append`, `String.ofNat`, `String.ofInt`). A proof that needs a literal's bytes
+  cites `kernel.util.run_lit`, which is the views' requirements under `ByteArray.toList`: no
+  step computes through a module (`kernel/json.shard`). The host's calls themselves take and
+  hand a list of integers, and only the host file's functions and the evaluator's driver,
+  which performs a subject program's calls, meet that list (`kernel/host.shard`,
+  `meta/ev.shard`).
 - **A value the position gives no type to states it.** A `match`, a list literal, a
   comparison meant as a `Bool` or a negative numeral bound by a `let` takes its type from the
   binding: `(let ((x TYPE e)) …)`. A constructor that has its type's name is written
@@ -2464,7 +2463,7 @@ split, or a `reduce` before the step.
 ### A tactic library
 
 `(auto (tactic M.FN) HINT…)` names another producer, a function of a loaded module, for example
-`(fn solve ((goal (List Int)) (hints (List Int))) (List Int) …)` in
+`(fn solve ((goal (List Nat)) (hints (List Nat))) (List Nat) …)` in
 v3/examples/tactic/bool_split.shard. It receives the goal as text, `(goal ((NAME TYPE)…) TARGET
 (applicable STEP…))`, and the hints after `(tactic M.FN)` as text, and answers one block `(STEP…)`
 as text, or nothing. The three types are byte lists (`(List Int)`, `(List Nat)`) or `ByteArray`.

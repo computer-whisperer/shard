@@ -126,10 +126,17 @@
     ((CbKit rules lemmas keeps fns _) (tie_cx st rules (append contracts lemmas) keeps fns hunt))))
 
 ;; ---- display ------------------------------------------------------------------------------------------
+;; This world holds a line it prints and a file it writes as a list of integers, the host's
+;; own form (kernel/host.shard): a text's bytes as such a list, and those of each of a list
+(fn cb_codes ((s String)) (List Int) (ints_of_run (String.toUTF8 s)))
+(fn cb_codes_all ((ss (List String))) (List (List Int))
+  (match ss
+    (nil nil)
+    ((cons s r) (cons (cb_codes s) (cb_codes_all r)))))
 (fn cb_take ((bs (List Int)) (n Int)) (List Int)
   (match bs
     (nil nil)
-    ((cons b r) (if (= n 0) (utf8 " …") (cons b (cb_take r (- n 1)))))))
+    ((cons b r) (if (= n 0) (cb_codes " …") (cons b (cb_take r (- n 1)))))))
 (fn cb_tx ((st Proof) (t Expr)) String
   (match (term_source st (resolved st t))
     ((Done tree)
@@ -145,7 +152,7 @@
 (fn cb_lines ((ls (List (List Int))) (w World)) World
   (match ls
     (nil w)
-    ((cons l r) (cb_lines r (write_line (append (utf8 "      . ") (cb_take l 600)) w)))))
+    ((cons l r) (cb_lines r (write_line (append (cb_codes "      . ") (cb_take l 600)) w)))))
 ;; the facts a goal holds, the latest first: what each hypothesis states
 (fn cb_hyps ((st Proof) (hs (List Expr)) (w World)) World
   (match hs
@@ -153,15 +160,16 @@
     ((cons h r)
      (match (type_of st h)
        ((Prod.mk st1 (some ty))
-        (cb_hyps st r (write_line (append (utf8 "      : ") (cb_take (utf8 (cb_tx st1 ty)) 420)) w)))
+        (cb_hyps st r
+          (write_line (append (cb_codes "      : ") (cb_take (cb_codes (cb_tx st1 ty)) 420)) w)))
        ((Prod.mk _ none) (cb_hyps st r w))))))
 ;; a goal's target, and what the search's first moves make of it
 (fn cb_goal ((st Proof) (g Goal) (cx TwCx) (w World)) World
   (match (goal_open st g)
     ((Prod.mk st1 (Prod.mk hyps t))
-     (cb_lines (utf8_all (tie_explain st g cx))
+     (cb_lines (cb_codes_all (tie_explain st g cx))
        (cb_hyps st1 (rev hyps)
-         (write_line (append (utf8 "    |- ") (cb_take (utf8 (cb_tx st1 t)) 700)) w))))))
+         (write_line (append (cb_codes "    |- ") (cb_take (cb_codes (cb_tx st1 t)) 700)) w))))))
 ;; why no rule of a form closed: each rule, refused or with the premise that stayed open
 (fn cb_whys ((ys (List TwWhy)) (cx TwCx) (w World)) World
   (match ys
@@ -169,10 +177,10 @@
     ((cons (TwRefused r x why) rest)
      (cb_whys rest cx
        (write_line
-         (append (utf8 "    rule ")
-           (append (utf8 (sym_str r))
-             (append (utf8 " refused: ")
-               (append (utf8 (sym_str x)) (cons 32 (cb_take (utf8 why) 300))))))
+         (append (cb_codes "    rule ")
+           (append (cb_codes (sym_str r))
+             (append (cb_codes " refused: ")
+               (append (cb_codes (sym_str x)) (cons 32 (cb_take (cb_codes why) 300))))))
          w)))
     ((cons (TwCloses r) rest)
      (cb_whys rest cx
@@ -199,7 +207,7 @@
          (match (goal_open st g)
            ((Prod.mk st1 (Prod.mk _ t))
             (cb_whys (if (= i -1) (tie_explain_form st g cx r) nil) cx
-              (write_line (append (utf8 "    |- ") (cb_take (utf8 (cb_tx st1 t)) 700)) w1))))
+              (write_line (append (cb_codes "    |- ") (cb_take (cb_codes (cb_tx st1 t)) 700)) w1))))
          (cb_goal st g cx w1))))))
 (fn cb_opens ((st Proof) (cx TwCx) (os (List TwOpen)) (w World)) World
   (match os
@@ -421,12 +429,14 @@
     ((cons (RReadErr _ e msg) r)
      (cb_recs mine r
        (write_line
-         (append (utf8 "READ-ERROR ") (append (utf8 (sym_str e)) (cons 32 (cb_take (utf8 msg) 600))))
+         (append (cb_codes "READ-ERROR ")
+           (append (cb_codes (sym_str e)) (cons 32 (cb_take (cb_codes msg) 600))))
          w)))
     ((cons (RLoadErr _ e msg) r)
      (cb_recs mine r
        (write_line
-         (append (utf8 "LOAD-ERROR ") (append (utf8 (sym_str e)) (cons 32 (cb_take (utf8 msg) 600))))
+         (append (cb_codes "LOAD-ERROR ")
+           (append (cb_codes (sym_str e)) (cons 32 (cb_take (cb_codes msg) 600))))
          w)))
     ((cons _ r) (cb_recs mine r w))))
 
@@ -629,7 +639,7 @@
     ((cons x r) (if (= x 10) r (cb_after_line r)))))
 (fn cb_kept_head ((text (List Int))) (List Int)
   (append
-    (utf8
+    (cb_codes
       ";; machine-owned: the proofs a build program's run asked to fill kept for this module (v3/compile/claim_build.shard, \"the proofs kept for a module\"); one entry a question, keyed by the resolved requirement it proves (req STATEMENT DEPS POLICY ENV); only that build runs them\n")
     (match text
       ((cons 59 _) (cb_after_line text))
@@ -647,7 +657,7 @@
            (String.append (sym_str x) (String.append " " why)))
          w)))
     ((Done text0)
-     (match (write_file_ints path (cb_kept_head (utf8 text0)) w)
+     (match (write_file_at path (run_of_ints (cb_kept_head (cb_codes text0))) w)
        ((Prod.mk ok w1)
         (if ok
           (Prod.mk true
@@ -657,7 +667,7 @@
                   (String.append ": "
                     (String.append (String.ofNat (List.length (cb_kept_of mine rs)))
                       (String.append " proofs, "
-                        (String.append (String.ofNat (List.length (cb_kept_head (utf8 text0))))
+                        (String.append (String.ofNat (List.length (cb_kept_head (cb_codes text0))))
                           " bytes"))))))
               w1))
           (Prod.mk false (print_line (String.append "KEPT PROOFS NOT WRITTEN: " path) w1)))))))))
@@ -742,8 +752,8 @@
     ((Refused x why)
      (theorem_pending s m p (sym "found_not_kept")
        (write_line
-         (append (utf8 "  FOUND AND NOT KEPT: the proof has no text — ")
-           (append (utf8 (sym_str x)) (cons 32 (cb_take (utf8 why) 400))))
+         (append (cb_codes "  FOUND AND NOT KEPT: the proof has no text — ")
+           (append (cb_codes (sym_str x)) (cons 32 (cb_take (cb_codes why) 400))))
          w)))
     ((Done tree)
      (match (theorem_by s m p (list (SList (list (SSym (sym "exact")) tree))) w)
@@ -751,8 +761,8 @@
        ((Prod.mk (Refused x why) w1)
         (theorem_pending s m p (sym "found_not_kept")
           (write_line
-            (append (utf8 "  FOUND AND NOT KEPT: its text does not run — ")
-              (append (utf8 (sym_str x)) (cons 32 (cb_take (utf8 why) 400))))
+            (append (cb_codes "  FOUND AND NOT KEPT: its text does not run — ")
+              (append (cb_codes (sym_str x)) (cons 32 (cb_take (cb_codes why) 400))))
             w1))))))))
 (fn cb_replayed ((n Int) (w World)) World
   (print_line
@@ -827,10 +837,10 @@
               ((Prod.mk (Refused x why) w1)
                (theorem_pending s m p (sym "kept_refused")
                  (write_line
-                   (append (utf8 "question ")
-                     (append (utf8 (String.ofInt n))
-                       (append (utf8 ": ITS KEPT PROOF IS REFUSED — ")
-                         (append (utf8 (sym_str x)) (cons 32 (cb_take (utf8 why) 400))))))
+                   (append (cb_codes "question ")
+                     (append (cb_codes (String.ofInt n))
+                       (append (cb_codes ": ITS KEPT PROOF IS REFUSED — ")
+                         (append (cb_codes (sym_str x)) (cons 32 (cb_take (cb_codes why) 400))))))
                    w1)))))))
         ((CbKept (CbFill) kept)
          (match (cb_kept_find kept (proving_key p))
@@ -940,10 +950,10 @@
     ((cons f r)
      (cb_stated_lines r
        (write_line
-         (append (utf8 "fact: ")
+         (append (cb_codes "fact: ")
            (match (source_text f)
-             ((some tx) (cb_take (utf8 tx) 600))
-             (none (utf8 "<a tree with no text>"))))
+             ((some tx) (cb_take (cb_codes tx) 600))
+             (none (cb_codes "<a tree with no text>"))))
          w)))))
 (fn cb_said ((ns (List String)) (w World)) World
   (match ns
@@ -1164,7 +1174,7 @@
                        (SList (cons (SSym (sym "list")) (cb_nums bs)))))))
                (SList (list (SSym (sym "by")) (SSym (sym "rfl"))))))))))))
 (fn cb_put ((s Session) (path String) (bs (List Int)) (w World)) (Prod (Option Session) World)
-  (match (write_file_ints path bs w)
+  (match (write_file_at path (run_of_ints bs) w)
     ((Prod.mk ok w1)
      (if ok (Prod.mk (some s) (print_line (String.append "written: " path) w1))
      (Prod.mk none (print_line (String.append "not written: " path) w1))))))
@@ -1262,9 +1272,9 @@
               (Prod.mk none
                 (write_line
                   (match kb
-                    (none (utf8 "the file's module is refused: nothing is written"))
+                    (none (cb_codes "the file's module is refused: nothing is written"))
                     ((some _)
-                     (utf8
+                     (cb_codes
                        "K did not accept that the file function answers the bytes read: nothing is written")))
                   w3))))))))))
 (fn cb_written

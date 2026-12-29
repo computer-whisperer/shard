@@ -514,7 +514,7 @@ writes the term as source (§4.7) and builds the tree around it.
 (sig fn program_text ((s Session)) (List String))                     ; `dump_prog`'s lines
 (sig fn facts_text ((s Session)) String)                              ; `facts_lines`: the table of Init's facts, a line break after each line
 (sig fn program_c ((s Session) (file String)) (Tried Emitted))        ; `emit_prog`: the C text of a binary
-(sig fn program_run ((s Session) (entry Name) (argv (List (List Int))) (fuel Int)
+(sig fn program_run ((s Session) (entry Name) (argv (List ByteArray)) (fuel Int)
                      (trace String) (lowered Bool) (w World)) (Prod RunRes World))  ; `run_load`
 (sig fn program_value ((s Session) (f Name) (args (List Val)) (fuel Int)) (Tried EvRes))  ; `value_load`
 (sig fn name_read ((text String)) (Option Name))

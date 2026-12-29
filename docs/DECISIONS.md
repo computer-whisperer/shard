@@ -1113,6 +1113,49 @@ entries are explained under "Measured" at the end.
   is a parse error —, and one added (a lone surrogate escape is no string). Ported by a
   second worker agent in a copy of the tree from a written brief; K's files read line by
   line by the main session before they entered the tree.
+- ★ THE REST OF THE TOOLCHAIN'S RAW INPUT IS A RUN OF THE LIBRARY'S BYTES, AND THE INTEGER
+  HELPERS ARE GONE (2026-12-29; `LAW.md` §6, 69, the third and last stage of landing C:
+  `v3/meta/index.shard`, `initload.shard`, `kept.shard`, `proved.shard`, `sha256.shard`,
+  `ev.shard`'s driver, `run.shard`, the tools and the test programs). The Init index and
+  the on-demand loader read ranges as runs and keep a row, a key and a line as a
+  `ByteArray`; the records of kept and proved checks are written and parsed as runs, a
+  file's bytes inside one a run, a digest and a record's names texts; SHA-256 takes a run;
+  a run's arguments are runs from the command line to the evaluator's driver, and its
+  trace is text. With their last callers gone, the helper file's ways through a list of
+  integers are deleted — `utf8`, `utf8_all`, `utf8_lit`, `byte_ints`, `byte_nats?`,
+  `text_of_utf8?`, `texts_of_utf8?`, `shown_bytes`, `hex_bytes`, `utf8_valid`,
+  `int_list_lt`, `is_ws`, `is_digit`, `starts_with_lit` with its three facts —, with
+  `hash_bytes` and the host file's functions over the host's own list. What the entries
+  above this one name of them reads so: bytes become a text by `String.fromUTF8?` on a
+  run, a literal's bytes are `(String.toUTF8 "…")`, bytes are shown by `shown_run`, and a
+  proof cites `run_lit`. WHAT MUST NOT MOVE DID NOT: the Init index rebuilt from the
+  ported source is the same 19,324,723 bytes; a kept and a proved record are the same
+  bytes and each loader reads the other's; the digests are `sha256sum`'s; a run's trace is
+  the same text. The agent's choices, reported: (1) THE INDEX'S ORDER is the byte array's
+  (`ByteArray.compare`), which its view states by a definition over the bytes' numbers, a
+  proper prefix first — the order the integer comparison had and the table is sorted in.
+  (2) THE EVALUATOR'S WIRE STAYS ON PLAIN LISTS: it builds and reads a subject program's
+  cells by the types the subject declares and performs the host's calls with the host's
+  list; a run's arguments cross to it once (`argv_wire`). (3) THE VIEW OF `v3/meta`
+  changed in one signature, `program_run` takes `(List ByteArray)`. (4) STRICTER IN THREE
+  PLACES, each on input no run of the tree makes: a name row of the index whose key is no
+  UTF-8 is passed over where it was handed on as bytes; a proved record whose module,
+  export, digest or key is no UTF-8 does not parse, where it parsed and then failed to
+  stand; a tactic library's answer that holds a number that is no byte is no text, where
+  the number was taken modulo 256. (5) The compile step's drivers and the x86 model's
+  tactic library keep their lists of integers and convert at their edge (ruling 68); the
+  example tactic library takes and answers lists of naturals. (6) `write_bytes`, added to
+  the host file in the first stage, had no caller at the end and is deleted. Ported by
+  two worker agents in copies of the tree, their results merged (one file in common, no
+  conflict), the last call sites and the deletions by the main session.
+  WHAT THE THREE STAGES COST, measured on a quiet machine and not designed around (`LAW.md`
+  §6, 61): the toolchain's 64 native test entrypoints, their times summed, 1,812 s →
+  2,090 s; a checked load of a file of some hundred declarations a tenth to a sixth
+  longer (1.39 s → 1.63 s, 3.7 s → 4.0 s), the smallest load unmoved at a second; the full
+  replay of Lean's library unmoved (9 m 42 s); the Init index's rebuild on the bootstrap
+  engine, which runs when its source changes, about ten minutes → fifteen and a half. A
+  byte is a cell over its number in every engine: the lever known is a structure of one
+  field run as that field (`OPEN.md` §3).
 
 ## The toolchain as a library
 

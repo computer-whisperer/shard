@@ -30,6 +30,8 @@
 
 (import "../loader.shard")
 (import "../finder.shard")
+(import "../../std/uint")
+(import "../../std/bytearray")
 (use Init Bool Int List Prod)
 (use Init.Bool false true)
 (use Init.List cons nil)
@@ -48,6 +50,8 @@
 (use kernel.util)
 (use meta.Stop)
 (use std.string)
+(use std.uint)
+(use std.bytearray)
 
 ;; the command line: where the load starts, the problem, and what to do beside searching
 (record FArgs (root String) (export String) (index String) (files (List String)) (ask Ask)
@@ -137,15 +141,16 @@
      (if (= (String.utf8ByteSize (FArgs.batch a)) 0)
        (match (solve a l g w)
          ((Prod.mk st w1) (exit st w1)))
-       (match (read_file_ints (FArgs.batch a) w)
+       (match (read_file_at (FArgs.batch a) w)
          ((Prod.mk none w1)
           (exit 2 (print_line (String.append "FIND-ERROR --batch: cannot read " (FArgs.batch a)) w1)))
          ((Prod.mk (some bs) w1)
-          (match (solve_lines a l g (lines_of bs nil nil) (Prod.mk 0 w1))
+          (match (solve_lines a l g (lines_of (ByteArray.toList bs) nil nil) (Prod.mk 0 w1))
             ((Prod.mk st w2) (exit st w2)))))))))
 ;; a batch: each line a problem — the command line's options, over the command line's own. The
-;; status is 2 where a line does not read, else 0: what each problem came to is in its records
-(fn solve_lines ((a FArgs) (l Load) (g Ground) (lines (List (List Int))) (acc (Prod Int World)))
+;; status is 2 where a line does not read, else 0: what each problem came to is in its records.
+;; The file's bytes are scanned as a list, asked once: its lines, and a line's words as runs
+(fn solve_lines ((a FArgs) (l Load) (g Ground) (lines (List (List UInt8))) (acc (Prod Int World)))
   (Prod Int World)
   (measure (struct lines))
   (match lines
@@ -154,36 +159,42 @@
      (match acc
        ((Prod.mk st w)
         (let ((words (words_of ln nil nil)))
-          (match words
-            (nil (solve_lines a l g r acc))
-            ((cons (cons 35 _) _) (solve_lines a l g r acc))
-            (_
-              ;; a line's words are arguments: texts, or the line does not read
-              (match (texts_of_utf8? words)
-                (none
-                  (solve_lines a l g r
-                    (Prod.mk 2 (print_line "FIND-ERROR --batch: a line is no UTF-8" w))))
-                ((some ws)
-                 (match
-                   (solve (parse_fargs ws (with FArgs a (files nil) (ask (ask_bare (FArgs.ask a)))))
-                     l
-                     g
-                     w)
-                   ((Prod.mk st1 w1) (solve_lines a l g r (Prod.mk (if (= st1 2) 2 st) w1))))))))))))))
-(fn lines_of ((bs (List Int)) (cur (List Int)) (acc (List (List Int)))) (List (List Int))
+          (if (comment_line words)
+            (solve_lines a l g r acc)
+            ;; a line's words are arguments: texts, or the line does not read
+            (match (texts_of_runs? words)
+              (none
+                (solve_lines a l g r
+                  (Prod.mk 2 (print_line "FIND-ERROR --batch: a line is no UTF-8" w))))
+              ((some ws)
+               (match
+                 (solve (parse_fargs ws (with FArgs a (files nil) (ask (ask_bare (FArgs.ask a))))) l
+                   g
+                   w)
+                 ((Prod.mk st1 w1) (solve_lines a l g r (Prod.mk (if (= st1 2) 2 st) w1)))))))))))))
+;; a line with no word, or whose first word starts with `#`, is passed over
+(fn comment_line ((words (List ByteArray))) Bool
+  (match words
+    (nil true)
+    ((cons x _)
+     (match (ByteArray.toList x)
+       ((cons c _) (byte_is c 35))
+       (nil false)))))
+(fn lines_of ((bs (List UInt8)) (cur (List UInt8)) (acc (List (List UInt8)))) (List (List UInt8))
   (measure (struct bs))
   (match bs
     (nil (rev (cons (rev cur) acc)))
-    ((cons c r) (if (= c 10) (lines_of r nil (cons (rev cur) acc)) (lines_of r (cons c cur) acc)))))
-(fn words_of ((bs (List Int)) (cur (List Int)) (acc (List (List Int)))) (List (List Int))
+    ((cons c r)
+     (if (byte_is c 10) (lines_of r nil (cons (rev cur) acc)) (lines_of r (cons c cur) acc)))))
+(fn words_of ((bs (List UInt8)) (cur (List UInt8)) (acc (List ByteArray))) (List ByteArray)
   (measure (struct bs))
   (match bs
     (nil (rev (push_word cur acc)))
-    ((cons c r) (if (is_ws c) (words_of r nil (push_word cur acc)) (words_of r (cons c cur) acc)))))
-(fn push_word ((cur (List Int)) (acc (List (List Int)))) (List (List Int))
+    ((cons c r) (if (byte_ws c) (words_of r nil (push_word cur acc)) (words_of r (cons c cur) acc)))))
+(fn push_word ((cur (List UInt8)) (acc (List ByteArray))) (List ByteArray)
   (match cur
     (nil acc)
-    (_ (cons (rev cur) acc))))
+    (_ (cons (ByteArray.ofList (rev cur)) acc))))
 
 ;; one problem: its records; with --write, the first answer's code into the sidecars
 (fn solve ((a FArgs) (l Load) (g Ground) (w World)) (Prod Int World)
