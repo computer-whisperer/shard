@@ -2348,6 +2348,44 @@ admitted that the logic does not derive.
     refuse it, and its roster holds threaded externs alone (`DECISIONS.md`, Programs and
     the back end, "The checks behind a `bin` judge the whole program or refuse it").
 
+70. *The host calls are to go, the kernel's view and the platform's library in their place, as
+    an arc of its own; the library's lists come first.* The report of landing D leaned, for
+    what comes next, to a mend of how a native build takes a program's own declaration of a
+    host function, and offered beside it "the host file as a module behind a view". The owner:
+    "For host calls, let's review the current state of affairs. My intent has been to push us
+    towards the syscall and platform library interface the compiler workspace has been working
+    from -- is the host call refusal task you mentioned in the last overview for this new
+    approach, or part of one of the legacy approaches?" The agent: the legacy one — the seven
+    externs of rule 10's last sentence, performed by their names in three engines, what a call
+    does the axioms a contract trusts —; it withdrew the mend as a lean and the view over the
+    host file, which would have stood as a second interface beside the kernel's (ruling 42);
+    said that landing D had consolidated the old path, and what of it carries over — every
+    program reaches the outside through one file's functions, and what crosses is lists of
+    naturals, as at the kernel's view —; and laid out what stands between the toolchain's
+    programs and that view (`OPEN.md` §2). The owner: "I think deleting the host calls system,
+    expanding the syscall and platform functions necessarily, and reworking the other shard
+    execution routes to support the syscall system is an arc of its own to work through at some
+    point. I can see starting that now, but I can also see continuing with the overall efforts
+    to migrate us off of Init and onto our own library facilities. Which do you think would be
+    better to focus on now?" (The direction, in the owner's own words: what the arc is.) The
+    agent recommended the library first, lists next — the view's laws and every platform
+    function are stated over lists, whose design decides which list functions a statement
+    names; the host file is the one library file that cannot become a module in place, so the
+    migration ends at this arc; and most of the arc's work lies in the compile system's files,
+    which ruling 68 leaves alone —, with the old path frozen meanwhile: no host function added,
+    no contract added on axioms, no mend there short of a soundness hole. The owner: "Agreed,
+    bring the design for lists as a library module". (An assent to a recommended order: a
+    checkpoint, cheap to reopen. The design of lists is to be put before anything of it is
+    built.) What it settles: the externs and the axioms about them are not where the system is
+    going, and nothing new is built on them; a program that is run and a program that is proven
+    of are to stand on one interface, the kernel's view, with the platform's functions libraries
+    over it (ruling 42); that work is an arc of its own and follows the library's lists. Not
+    ruled, and to be put before it is built: how a view comes to have the host as a second
+    implementation and where the model's side of the view stands (ruling 42's open points,
+    which ruling 56 named the owner's and the main session's); which calls the view gains and
+    in what order; which program moves first; and what becomes of the `bin` form and of the
+    check that a World is used once.
+
 The text of rules 25 and 26, written from rulings 12 and 13: "LAW 25 and 26 look good to ratify."
 
 Rule 10's sentence on a compiled binary's World is written from rulings 29 and 42; its wording
