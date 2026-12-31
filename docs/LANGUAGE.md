@@ -116,7 +116,7 @@ of a file — line width, indentation, where a form breaks — is the layout law
 
 The loader is given a package root — a directory — and files under it. A file's **module path** is
 its path from the root with `/` read as `.` and `.shard` dropped: under the root `v3`,
-`v3/std/list.shard` is the module `std.list`. A module is loaded once per load.
+`v3/std/init_list.shard` is the module `std.init_list`. A module is loaded once per load.
 
 - A file stem holds no dot (`bad_module_name`); so `FILE.auto.shard`, the proof sidecar beside
   `FILE.shard`, is not a module. No module at the root is named `Init`. A path that does not end
@@ -151,7 +151,7 @@ failed (`import_failed`; it is not read a second time), an import that names no 
 a path is a text, and the string's bytes are made one where the form is read).
 
 **The library's root.** The library is the directory `std` under a root, and a file imports
-it by a path from its own directory (`(import "../std/list.shard")`). A load whose root
+it by a path from its own directory (`(import "../std/init_list.shard")`). A load whose root
 holds no `std` — a small program's, a test's — is given the library's root (`--std-root
 DIR2`; the view's `session_std_root`; the Rust reader has the same option): every path of the
 load that begins `std/` is then read under DIR2 and not under the root, the library's own
@@ -173,7 +173,8 @@ for the text module a literal brings (`v3/pins/readings/far_text`; `std_test.sh`
 **`Init`.** Lean's library `Init` is a reference: the standard library (`v3/std`) owns the
 definitions the toolchain and a program run, proven equal to Lean's in files no program loads
 (`v3/std/tie/`), and is to own all of them in time — text and bytes are the library's today,
-lists are next, the rest is still Init's (`LAW.md` §1 and §6, 58). TODAY every load still
+its list is built and nothing but its example runs on it yet (`v3/std/list`), the rest is
+still Init's (`LAW.md` §1 and §6, 58). TODAY every load still
 reads `Init`: the loader is given one pinned export of it and an index of that export
 (`--init`, `--init-index`), every file sees it, and it is no file: it needs no import,
 and `(import Init)` is refused. WHAT A FILE'S LINES DECIDE IS WHICH OF ITS NAMES ARE OPEN
@@ -263,8 +264,8 @@ export 57977 347714179
 budget 1024
 file 17337 794f1008…eb40a100 std/tie/init_string.shard
 absent std/tie/init_string.auto.shard
-file 15860 f7db8036…fb3a251f std/list.shard
-absent std/list.auto.shard
+file 15860 f7db8036…fb3a251f std/init_list.shard
+absent std/init_list.auto.shard
 …
 thm 1325087316164336863 3 1325087316164336863.1424402665265387736.2003175403636282166.58324888111 std.tie.init_string.toDigitsCore_all
 uses std.tie.init_string.Tie.digitsCore std.tie.init_string.Tie.digitsCore.eq_1
@@ -416,7 +417,10 @@ function carries Lean's word for the same idea under the library's module
 (`std.string.String.append`), and a file opens the one or the other: a name two visible things
 answer is refused. A `realize` that attaches a program to one of Init's functions is the older
 route: the files beside the ties use it (`v3/std/tie/`), and the list file
-(`v3/std/list.shard`) until lists become a module of the library.
+(`v3/std/init_list.shard`), by whose programs Init's lists run — the toolchain's, the
+library's other modules' and the tree's programs'. The library's own list is a module behind
+a view (`v3/std/list`): its functions are declarations of that module under Lean's words
+(`std.list.List.append`), and nothing of the tree but its example runs on it yet.
 
 | Rule | What is refused |
 |---|---|
@@ -610,20 +614,61 @@ DIR's. The **implementation** is `DIR/BASE.shard`, BASE being DIR's last compone
 | Form | Declares | In a consumer |
 |---|---|---|
 | `(sig type NAME)`, `(sig type (NAME T…))` | an opaque type and its number of type parameters | `PARAM DIR.NAME type arity=N`; no constructor exists |
-| `(sig fn NAME BINDERS RET)` | a function's signature, without a body. A binder whose type is a proposition is evidence, as a `fn`'s is — `(sig fn before ((n Nat) (h (< 0 n))) Nat)`: written at a call, part of the parameter's type, no parameter of the program (`v3/pins/loader/view_evidence`) | `PARAM DIR.NAME fn`; the checker cannot unfold it |
+| `(sig fn NAME BINDERS RET)` | a function's signature, without a body. Its binders are read as a `fn`'s are: one at a sort — `(a Type)` — is one no call writes (`(sig fn len ((a Type) (xs (List a))) Nat)` is called `(len xs)`, in the view's requirements, by a consumer and in the implementation's check alike: `v3/pins/loader/view_sig_param`), and one whose type is a proposition is evidence — `(sig fn before ((n Nat) (h (< 0 n))) Nat)`: written at a call, part of the parameter's type, no parameter of the program (`v3/pins/loader/view_evidence`) | `PARAM DIR.NAME fn`; the checker cannot unfold it |
 | `(requirement NAME BINDERS PROP)` | a law the implementation must prove | `PARAM DIR.NAME requirement`; cited like a theorem |
 | `(theorem NAME BINDERS PROP PROOF)` | a public lemma, proved from what the view declares | an accepted theorem |
 | `type`, `def`, `abbrev`, `opaque`, `structure`, `inductive`, a trusted `axiom` | themselves, in full | as declared: a consumer's function matches on the `type`'s constructors, and its definitions and theorems over the others are accepted |
+| `(fn NAME BINDERS RET BODY)` | a function stated in full: its definition and its program | as declared: the checker computes with it, and a consumer's program takes it as written — for a function that takes a function, the consumer's own instance of the view's text (`v3/pins/loader/view_fn`) |
 | `(derive TYPE (CAPABILITY by NAME)…)` | a registration: at a type the view declares, the capability is the procedure the view names — `(derive Handle (eq by Handle.same))` under `(sig fn Handle.same ((a Handle) (b Handle)) (Decidable (= a b)))` | the entry, with the view: `(if (= a b) …)` at the type calls the procedure, and a type of the consumer's over it derives through it (`v3/pins/loader/view_derive`) |
 
-A view is its module's spec: what it declares, and what it states in full. TODAY it states
-types and definitions in full and holds no function with a program: a `fn`, `extern`,
-`realize`, `fulfills` or `bin` and a `derive` that generates functions are refused there
-(`LOAD-ERROR … view_form`), and so is a `record`, as the functions it expands to (the loader's
-words: `view_form: fn: a view holds declarations and parameters, never bodies`). That is the
-limit of what is built, not a principle: a function that takes a function is to stand in a
-view in full, since each consumer makes its own instance from the text, and that is not
-built. A registration for a type the view does not
+A view is its module's spec: what it declares, and what it states in full. What a consumer is
+held to is what the view states, so a function is stated in full where its text is the
+promise — a function that takes a function has to be, since each consumer makes its own
+instance from the text (*Templates*) — and is a signature with requirements where the module
+is to stay free to change it. A function the view states in full is the module's as stated:
+the implementation that declares it again is `IMPL LOAD-ERROR … duplicate_name`
+(`v3/pins/loader/view_fn_twice`). A `realize` of it in the implementation turns on what the
+function takes. Of a FIRST-ORDER function it is refused where the load joins the two
+readings (`LOAD-ERROR … duplicate_name: … not one program`: "One identity, one program";
+`v3/pins/loader/view_fn_realize`) — a definition stated in the view with a program hidden
+behind it is not built for such a function. Of a function THAT TAKES A FUNCTION it is
+accepted, as a `realize` of any template is: the implementation's own instances run the
+supplied body, which K holds equal to the view's text, and a consumer's instances are of the
+view's text (no pin holds this). A function stated there by a measure that owes a proof has its
+obligation `F.dec_N` as a PARAMETER of the view (`PARAM … obligation`): a consumer's
+declarations over F rest on it, the implementation discharges it with `(fulfills F.dec_N
+…)`, and linked the consumer rests on no parameter; without that `fulfills` the function is
+`PENDING … measure` (`v3/pins/loader/view_fn_measured`). A `(hole NAME)` in a view's function
+is filled from the view's own sidecar (`DIR/mod.req.auto.shard`), in a consumer's reading and
+in the check alike.
+
+Where a function stands in the view matters, since the check of an implementation reads the
+view's forms in order and, at each signature, the implementation's forms up to the one that
+implements it ("Checking an implementation"). A function the view states in full that an
+implementation's function calls stands ABOVE the signature that function implements: below
+it the check says `IMPL-ERROR NAME impl_signature: the implementation declares no fn of that
+name`, which names the wrong thing (`OPEN.md` §1). And a function the view states stands
+BELOW the signatures it calls: above one it is a program without a definition for a consumer
+(`RUNNABLE … why=no_l_meaning`) and `callee_undeclared` in the check.
+
+What a view states in full is ONE DECLARATION to both sides: the check reads the view's text
+a second time, beside the implementation's names, and where a constant so read is another
+declaration than the one the consumers were given the check fails, `IMPL-ERROR NAME
+impl_view_reading` ("Checking an implementation").
+
+A load that reads programs alone (`--unchecked`) passes over a `requirement` that does not
+read there, as it passes a theorem: a law of a function the view states in full states
+something of a `fn`, of which that reading holds no constant of K, and no program cites it — a
+view that states a function and a law about it is built so (`v3/pins/loader/view_fn`, read
+that way by `plain_test.sh`). Not read there: a view's `def` over a view's `fn`, as any `def`
+over a `fn` (`unknown_constant`), and a `sig fn` whose evidence cites a view's `fn`
+(`OPEN.md` §1).
+
+What belongs to the implementation is refused in a view,
+`LOAD-ERROR … view_form`: an `extern`, a `realize`, a `fulfills`, a `bin`, a `derive` that
+generates functions, and a `record` — its `make` and `with` are forms of the file that states
+it, and a view's implementation is another file (`v3/pins/loader/view_form`, `view_record`).
+A registration for a type the view does not
 declare is `REFUSE DIR.derive view_derive` (`v3/pins/loader/view_derive_foreign`): an entry is
 visible wherever its module is, and a consumer registers for any other type itself. `sig` and
 `requirement` stand nowhere but in a view
@@ -675,6 +720,8 @@ the rest follow.
 | `sig fn` | `(fn NAME …)` | the program signatures: type parameters, parameter types, result type; by K, the definition's type | `DISCHARGE NAME defined` when the fn has a definition, which takes the parameter's place in the fork; `DISCHARGE NAME fn` when it is a program only — linked, nothing proved through it |
 | `requirement` | `(fulfills NAME PROOF)` | PROOF against the statement, re-read in the fork where the sig types are the implementation's; by K, the statement proved | `DISCHARGE NAME proved`; or `IMPL PENDING NAME …` and `DISCHARGE NAME pending` |
 | `theorem` | — | not checked again | — |
+| what the view states in full: a `type`, a `def`, a `fn` and the like | — | read again in the fork; when the check ends, each constant the main line accepted of the view's module is held to be the same declaration there, by structure (below, "What a view states in full is one declaration") | none; `IMPL-ERROR NAME impl_view_reading` where it is not |
+| an obligation `F.dec_N` of a function the view states in full | `(fulfills F.dec_N PROOF)` | PROOF against the obligation, which is a parameter of the view until then | as the discharge of an obligation is recorded ("By measure"); without it `PENDING F measure` |
 | a registration | — | read in the fork where the view states it, the procedure it names by then the implementation's; passed over where the implementation made an entry of its own for that type and capability (`(derive T eq)` above the function the view names), which stands inside the implementation as the view's does for its consumers | `IMPL DERIVE PROC …`, or none |
 
 **A type a view keeps opaque may hold an invariant.** A `type`'s fields are data alone; a
@@ -691,7 +738,10 @@ function, or at a type that is none — is `impl_type` (`v3/pins/loader/view_typ
 it passes a theorem's: the record is `DISCHARGE NAME unchecked`, and the load of the same source
 without the flag checks it. It passes over, with no record, the `fulfills` of an obligation of
 one of the implementation's own functions, as in a plain file: a function by a measure is a
-program there and states none (`v3/pins/loader/view_fulfills_obligation`).
+program there and states none (`v3/pins/loader/view_fulfills_obligation`). And it passes
+over, with no record, a `requirement` that does not read there — a law of a function the
+view states in full, of which that reading holds no constant of K ("What a view holds") —;
+the load without the flag reads it.
 
 **A discharge is of the view's own type.** What stands under a parameter's name in the fork — the
 implementation's definition, its theorem, its type — must have there the type the consumers were
@@ -703,9 +753,47 @@ and a requirement whose text reads differently under the names the implementatio
 fork reads it again, in the implementation's scope — is `impl_statement`
 (`v3/pins/loader/view_statement`); no `DISCHARGE` is recorded for either.
 
+**What a view states in full is one declaration.** The fork reads the view's text a second
+time, where a parameter is its implementation and the names the implementation opens stand
+beside the view's, and a bare name of that text can be another thing there: a constructor of
+the type behind a `sig type` — a bare name at an expected inductive type is read as that
+type's constructor ("How a name resolves") —, or a name one of the implementation's `use`
+lines opens. A consumer's proofs are of the main line's reading; the implementation's proofs
+and the programs it hands over are of the fork's; and K joins the two by their names. So
+when a check ends, every constant the main line accepted of the view's module must be, in
+the fork's environment, the same declaration BY STRUCTURE: its level parameters, its type,
+and a definition's value; a theorem by its statement — a theorem the fork does not hold is
+the view's own, which the fork passes over, and so is a definition its proof made (a
+matcher, named under the theorem: `v3/pins/loader/view_theorem_match`) —; an axiom the view
+trusts and the obligation of a function it states by a measure, parameters no implementation
+stands under, the same (`v3/pins/loader/view_axiom_reading`); and for a type, which leaves no record of its
+constructors, the same counts of parameters and indices, the same constructors by name, and
+each constructor the same declaration (`v3/pins/loader/view_type_reading`: an index that is
+a term). The two terms are walked node for node, no
+node's id or hash read — each is minted by one line of K and is no authority across two —,
+within a bound; where it runs out the two are not shown the same. Where one is not, the
+check fails:
+
+```
+IMPL-ERROR lib.start impl_view_reading: the view states it in full, and the implementation's check does not hold it as the same declaration. Its text reads otherwise beside the implementation where a bare name in it is a constructor of the type behind a sig type, or a name the implementation opens: cite the name in full in the view, or rename the implementation's. Or the check did not read it as the view's reading did, or the two are too large to compare
+```
+
+The link is given nothing of that check — no `LINK` record, and a consumer stays on the
+view's parameters — and `--run` does not run. With a view `(def start () T (leaf))` over
+`(sig type T)` and `(sig fn leaf () T)`, and an implementation `(type T (leaf) (other))`,
+`(fn leaf () T T.other)`, `(realize start () T T.leaf)`, the fork reads the view's `(leaf)`
+as the constructor and the implementation proves the view's law of that reading, where a
+consumer's `start` is the function (`v3/pins/loader/view_def_reading`); the same through a
+function the view states in full that takes a function, which has no program of its own for
+"One identity, one program" to compare (`v3/pins/loader/view_fn_reading`). An honest module
+is refused the same way where a constructor of the type behind a `sig type`, or a name the
+implementation opens, answers a bare name of the view's text — `(type Stack (empty) (push
+Nat Stack))` implementing `(sig fn empty …)` and `(sig fn push …)` under a view's function
+`(push n (empty))` (`OPEN.md` §1); the message names the two ways to write it.
+
 A failure is `IMPL-ERROR NAME REASON: …`, an error of the load: `impl_missing_type`,
 `impl_missing_fn`, `impl_missing_fulfills`, `impl_type_arity`, `impl_type`, `impl_signature`,
-`impl_statement`, and `fulfills_unknown` for a `fulfills` that names neither a requirement nor an
+`impl_statement`, `impl_view_reading`, and `fulfills_unknown` for a `fulfills` that names neither a requirement nor an
 obligation of one of the implementation's own functions. The implementation's own declarations print as their usual records
 behind `IMPL `: `IMPL DEFINE lib.push equations=lib.push.eq_1`. A record of a form of the
 implementation names the implementation's file — `IMPL READ-ERROR lib/lib.shard …`, `IMPL
@@ -844,6 +932,9 @@ name: a function named as another line's constructor is a clash. And a sig is it
 two views that state one identity — `w` stating `inner.g`, the nested view `w/inner` stating
 `g` — state two sigs, however alike they read, and a line that consumed one is not served by
 the implementation of the other.
+A function a view states in full that takes a function has no program of its own to hold so:
+its two readings, the consumer's and the check's, are held to each other as declarations when
+the check ends (`impl_view_reading`: "Checking an implementation").
 Anything else is an error of the load, said once an identity, and nothing is linked of it:
 
 ```
@@ -931,6 +1022,7 @@ used.
 | K refuses a declaration in the linked environment | `LINK-ERROR NAME REASON: at CONSTANT`, an error of the load |
 | a consumer's function defined by a measure, its obligation proved in the consumer's file | the proof is linked as any theorem is, and the function rests on what the proof rests on there: no parameter the implementation discharged (`v3/pins/loader/view_link_measured`) |
 | an IMPLEMENTATION's function defined by a measure, its obligation proved from the laws of another view the implementation consumes — the text module's `String.splitOn`, whose descent is the byte array's | the same: where that other view's directory is a root too, the proof is linked, K checking it where the other view's calls are their implementations, and a consumer of the first view rests on no parameter of either. The proof's account in the implementation's own check, which names the other view's parameters, is not what the link reports (`v3/pins/loader/view_link_measured_impl`) |
+| an implementation whose check read what its view states in full as another declaration (`IMPL-ERROR … impl_view_reading`) | the link is given nothing of that check: no `LINK` record, and what rests on the view's parameters stays on them (`v3/pins/loader/view_def_reading`, `view_fn_reading`) |
 | two implementations each proved from the other's parameters | every discharge is recorded — each check passes in its own fork — and no environment holds both: `LINK-ERROR NAME link_cycle` (`v3/pins/loader/view_link_cycle`) |
 | a load without `--link`, or one where no implementation was checked | no `LINK` record, and nothing is checked twice: a theorem stays conditional on its parameters |
 
@@ -976,7 +1068,7 @@ and inside terms a binder may carry a marker: `(x TYPE implicit)`, `(x TYPE stri
 `(x TYPE inst)`. A `fn` binder is `(x TYPE)` only; one whose type is a sort, such as `(a Type)`,
 is a type parameter and is implicit at every call: `(fn len ((a Type) (xs (List a))) Nat …)` is
 called `(len xs)`. A `type`'s parameters are likewise implicit in its constructors. A function of
-no parameters, `(fn sorted_nil () Sorted …)` (`v3/std/list.shard`), is cited by its bare name;
+no parameters, `(fn sorted_nil () Sorted …)` (`v3/std/init_list.shard`), is cited by its bare name;
 `(sorted_nil)` is read the same.
 **Universe parameters** are declared on the name, `NAME.{u v}`, and cited the same way. `fn`,
 `extern`, `type` and `realize` take none: in their signatures every type constructor is at level 0.
@@ -992,9 +1084,10 @@ each other, which are one declaration in K, a block (`type_group`; records among
 same number of parameters (`type_group_params`). `inductive` is the general form (indices,
 dependent constructor types, universe parameters) and declares one type. For either, beside the
 type and its recursor, the loader generates and has K check `T.casesOn`; for a type without
-parameters or indices also `T.noConfusionType`, `T.noConfusion` and `T.C.inj` per constructor
-with fields; and, the first time a function recurses structurally over it, `T.below` and
-`T.brecOn`. Each is an `ACCEPT` record, and each type of a block has its own. A type that names
+indices, none of whose constructors has a field whose type names a field before it, `T.C.inj` per constructor with fields — Lean's statement, `∀ {params} {x…} {y…}, C x… =
+C y… → x = y ∧ …`, of a type with parameters as of one without (`v3/pins/loader/derive_params`)
+—; for a type without parameters or indices also `T.noConfusionType` and `T.noConfusion`; and,
+the first time a function recurses structurally over it, `T.below` and `T.brecOn`. Each is an `ACCEPT` record, and each type of a block has its own. A type that names
 itself under `List` or another type, or is one of a block, has a recursor with a motive for each
 type: a function recursing over it states a `Nat` measure (below, "By measure"), and no
 derivation reads a block (`derive_shape`). A `type` exists in programs only — `RUNNABLE type NAME
@@ -1020,8 +1113,8 @@ still without a program (`v3/pins/loader/def_struct/main.shard`); it gets a prog
 it does not list is refused, `POLICY NAME outside the policy: NAME`.
 
 **`realize`** attaches a program to a definition K already holds. For one of Init's functions
-that is the older route ("The naming law"): the list file (`v3/std/list.shard`) and the files
-beside the ties use it, and lists are next to become a module of the library. The
+that is the older route ("The naming law"): the list file (`v3/std/init_list.shard`) and the files
+beside the ties use it; the library's own list is a module (`v3/std/list`). The
 supplied form states the signature (checked against the erasure of the definition's type) and a
 body; one theorem per leaf of the body's leading matches, `NAME.realize_N`, states that the
 definition equals the body there, proven by `Eq.refl` or by the theorems an `(equations THM…)`
@@ -1045,10 +1138,9 @@ under the file's module path, and a `def` and a program-only `fn` may not share 
 NAME name_taken`. A Lean keyword with no form here (`partial`, `mutual`, `termination_by`,
 `noncomputable`, `universe`, `deriving`, `open`, `lemma`, `notation`, …) is `READ-ERROR FILE
 lean_form` with the spelling to use; `instance`, `class`, `namespace`, `section`, `variable` are
-`reserved_form`; anything else is `unknown_form`. In a view, `fn`, `extern`, `realize`,
-`fulfills`, `bin` and a `derive` that generates functions are `LOAD-ERROR … view_form` today,
-the limit of what is built ("What a view holds"); outside one, `sig` and `requirement` are
-refused.
+`reserved_form`; anything else is `unknown_form`. In a view, `extern`, `realize`,
+`fulfills`, `bin`, `record` and a `derive` that generates functions are `LOAD-ERROR …
+view_form` ("What a view holds"); outside one, `sig` and `requirement` are refused.
 
 ## Terms
 
@@ -1119,9 +1211,11 @@ the dependence on `Init` that remains ("`Init`").
 `Int.negSucc`; a negative numeral anywhere else is `negative_numeral`. `"…"` is the library's
 text, `std.string.String` (`LAW.md` §6, 61; "A string literal is the library's text", below); bytes
 that are not UTF-8 are `bad_string`. `(list a b …)` builds the list of its expected type and needs
-one (`unsolved_implicit` otherwise); it is the language's own form, and its cells are named by
-identity: Lean's `List` wherever the file's scope has no `List` of its own, with no line to
-open it (`init_list_form`).
+one (`unsolved_implicit` otherwise); it is the language's own form, and its cells are those of
+the `List` of the file's scope: the library's in a file that opens the list module — `(use
+std.list)`, and `(use std.list.List cons nil)` for the bare constructors
+(`v3/examples/list/list_main.shard`) —, and Lean's `List`, named by identity with no line to
+open it, wherever the scope has no `List` of its own (`init_list_form`).
 **A string literal is the library's text.** A text is a type of the library's own
 (`v3/std/string`, a module behind a view), and `"…"` is that type in every file, in the three
 readings of programs and in the Rust reader. A file whose declarations hold a string
@@ -1500,7 +1594,10 @@ built-in one at `Nat` and `Int` (and `Bool` for `eq`), the function itself at a 
 else the one derivation visible at the field's type — so derive the field types first. A
 derivation is visible wherever its module is. A view's `sig type` has no constructor to
 generate from: its module states the procedure as a `sig fn` and registers it in the view,
-`(derive T (eq by F))`, so that every consumer has the entry ("What a view holds"). Refusals
+`(derive T (eq by F))`, so that every consumer has the entry ("What a view holds"). At a
+type a view states in full a consumer derives itself, at an instance where the type takes
+parameters — `(derive (Seq Nat) eq)`, by the load's `Seq.cons.inj`
+(`v3/pins/loader/view_derive_params`). Refusals
 are `REFUSE MODULE.derive REASON: …`:
 
 | reason | cause |
@@ -1508,7 +1605,7 @@ are `REFUSE MODULE.derive REASON: …`:
 | `derive_type` | not a type here; `Nat` or `Int` (register a procedure with `by`); a proposition; not an inductive type; not closed; an argument that is a value, as in `(Fin 3)` |
 | `derive_shape` | an indexed family; a nested type or one of types that name each other (for `eq`, `ord`, `render`); no constructors; a field that is a proof or a type, or whose type depends on an earlier field (supply the procedure with `by`) |
 | `derive_field` | a function-valued field; no derivation at a field's type (`derive it first — (derive T CAP)`); two visible |
-| `derive_needs` | the generated source cites a constant the file cannot see: import the library file that declares it; for `eq` on a program's `type` with parameters, `C.inj` is not generated |
+| `derive_needs` | the generated source cites a constant the file cannot see: import the library file that declares it; for `eq`, a constructor's `C.inj`, which the load generates for its own types where no field's type names a field before it |
 | `derive_policy` | bare `ord`, or a policy other than `structural` |
 | `derive_duplicate`, `derive_by`, `bad_shape` | derived already; `F` has another type or universe parameters; an unknown capability, or `size` beside others |
 | `view_derive` | in a view, a registration for a type the view does not declare |
@@ -1561,7 +1658,7 @@ to be left with: for them the reasons of the definer are refusals.
 | `function_value` | typed | the function's own name is not applied to all its arguments | apply the function fully |
 | `definition_refused`, `define_matrix`, `define_depth` | typed | the definer built something K refused, or met a shape it does not handle | a defect of the definer: report it; split a body too deep |
 | `no_l_meaning` | e_first | the body calls something whose signature the logic cannot read: an `e_only_type` function, an extern without a constant, such a `sig fn` | give the callee a signature the logic reads |
-| `no_l_identity` | e_first | the body uses something with no form in the logic: a numeral under a constructor pattern | bind the field and compare with `if` |
+| `no_l_identity` | e_first | the body uses something with no form in the logic: a numeral under a constructor pattern; a template's instance taken at a view's `sig fn` (`OPEN.md` §1) | bind the field and compare with `if`; pass a function of the file that calls the signature |
 | `e_only_type` | e_first | the signature cannot be read: a binder is a program-only `type`, or a `type` declared later in the file | declare the type first |
 | `unchecked` | e_first | the load ran under `--unchecked`: no `fn` is checked or defined, and a type error is not refused | load without the flag; a build of the toolchain reads its sources so |
 
@@ -1742,7 +1839,7 @@ may cite one freely:
 a measure is never run. A function body that calls one in a runtime position cannot be erased:
 `no_realization: NAME: no realization attached — realize it first, or import the file that does`. The body is then read
 as a program, where the constant has no program either, and the record states the one refusal.
-`v3/std/list.shard` realizes Init's list functions: import it. That is the older route ("The naming law"), which stands until lists are a module of the library. Lean's text functions are realized by the two files beside the tie of the library's text to Lean's (`v3/std/tie/init_string.shard`, those that build a text; `v3/std/tie/init_utf8.shard`, those that decode one), which no program of the tree imports: a program's text is the library's (`v3/std/string`), and Init's functions that cut a text (`Init.String.startsWith`, `drop`, `split`) are realized nowhere — the module has its own (`String.startsWith`, `String.drop?`, `String.splitOn`). `Classical.choice`, `Acc.rec` and the `Quot` primitives in a runtime
+`v3/std/init_list.shard` realizes Init's list functions: import it. That is the older route ("The naming law"), on which every list of Init's runs; the functions of the library's own list (`v3/std/list`) are that module's, and need no `realize`. Lean's text functions are realized by the two files beside the tie of the library's text to Lean's (`v3/std/tie/init_string.shard`, those that build a text; `v3/std/tie/init_utf8.shard`, those that decode one), which no program of the tree imports: a program's text is the library's (`v3/std/string`), and Init's functions that cut a text (`Init.String.startsWith`, `drop`, `split`) are realized nowhere — the module has its own (`String.startsWith`, `String.drop?`, `String.splitOn`). `Classical.choice`, `Acc.rec` and the `Quot` primitives in a runtime
 position are `noncomputable`; a recursor, `T.brecOn` or `T.below` of an inductive type, or
 `WellFounded.fix`, written in a body is `recursion_structure` — the generated constants, never a
 function that only bears such a name (pin `fn_named_below`); a type or a proof in a runtime
@@ -1775,6 +1872,13 @@ The values a shape captures are passed at run time and are not part of the insta
 theorem about the template applies to it, and it carries the template's equations. A `structure`
 with a function-typed field is a *package*: a constant of it (a `def`) is passed like a function's
 name and its fields are resolved in the instance (pin `template_package`).
+
+A template may stand in a view, stated in full: a consumer's call takes its instance from
+the view's text, in the consumer's own module ("What a view holds"; the library's `List.map`,
+`v3/std/list`). An instance taken directly at a view's SIGNATURE — `(List.map String.ofNat
+ns)` — is a program without a definition (`RUNNABLE … why=no_l_identity`): name the signature
+in a function of the file, `(fn digits ((n Nat)) String (String.ofNat n))`, and pass that
+(`OPEN.md` §1; `v3/examples/list/list_main.shard`).
 
 A lambda passed so states its result after its binders, as a `fn` does (`lambda_result` without
 it: "A lambda's result", above).
@@ -2709,7 +2813,7 @@ evaluator, `v3/bin/load ARG…` as a native binary.
 | `--link` | after the roots, the link (above, "The link"): every declaration that rests on a view's parameter whose implementation was among the roots is checked by K once more, in an environment where the parameter's name is its implementation (`LINK` records) |
 | `--kept DIR` | keep the check of each directory among the roots, and of each linked by reach, under DIR, and use the record there where every file it names is unchanged (above, "A kept check": `KEPT` records). DIR must exist. Refused beside `--link`, `--state`, `--both`, `--unchecked` and `--facts` |
 | `--proved DIR` | take the proofs of plain files as checked (above, "A file's proofs taken as checked"): write a record of each file's check under DIR, and where the record there names the bytes this load read, take the theorems it names by their statements (`FILES:` line). DIR must exist. Refused beside `--kept`, `--state`, `--both`, `--unchecked` and `--facts`; the link of a load that took a theorem so is refused (`link_proved`) |
-| `--unchecked` | read every `fn` as a program alone (`RUNNABLE fn F why=unchecked route=e_first`): nothing checks its types and it has no definition, so a type error is not refused. What is proof is passed over, as the Rust bootstrap's reader passes it: a `theorem` and a `fulfills`; a proof written inside a `fn`, whose program is then the one the checked load gives; the equations of a supplied `realize` and the theorems its `(equations …)` clause names — the realized constant is its body's program (`RUNNABLE realize N why=unchecked route=e_first`); and the proof of a theorem of Init, which enters the load by its statement, as an axiom — the `ACCEPT` record of a `def` or a type that rests on one names it under `axioms=`, where the load without the flag names what its proof rests on (`KERNEL.md`, "How Init gets in"). A `fn` or a `realize` with a function-typed binder, a template, is read from its source: `TEMPLATE N static=P equations=`, no equation, and each instance a call takes is the template's body read with the binder standing for the function passed (`INSTANCE N of=T shapes=S equations=`; "A function as an argument, read as a program alone") — the program the checked load gives. A package passed to a template has no reading here. The reading of a build of the toolchain (`v3/build.sh`), and sound only beside its check: the load of the same sources without the flag (`toolchain_check.sh`) |
+| `--unchecked` | read every `fn` as a program alone (`RUNNABLE fn F why=unchecked route=e_first`): nothing checks its types and it has no definition, so a type error is not refused. What is proof is passed over, as the Rust bootstrap's reader passes it: a `theorem` and a `fulfills`; a view's `requirement` that does not read here — a law of a function the view states in full, of which this reading holds no constant of K ("What a view holds") —; a proof written inside a `fn`, whose program is then the one the checked load gives; the equations of a supplied `realize` and the theorems its `(equations …)` clause names — the realized constant is its body's program (`RUNNABLE realize N why=unchecked route=e_first`); and the proof of a theorem of Init, which enters the load by its statement, as an axiom — the `ACCEPT` record of a `def` or a type that rests on one names it under `axioms=`, where the load without the flag names what its proof rests on (`KERNEL.md`, "How Init gets in"). A `fn` or a `realize` with a function-typed binder, a template, is read from its source: `TEMPLATE N static=P equations=`, no equation, and each instance a call takes is the template's body read with the binder standing for the function passed (`INSTANCE N of=T shapes=S equations=`; "A function as an argument, read as a program alone") — the program the checked load gives. A package passed to a template has no reading here. The reading of a build of the toolchain (`v3/build.sh`), and sound only beside its check: the load of the same sources without the flag (`toolchain_check.sh`) |
 | `--facts OUT` | after a clean load, also write to OUT what the reading of programs alone takes from K about the constants of Init the loaded files cite — each one's kind, its binders written or not and run or not, an inductive's constructors (`v3/meta/facts.shard` states the format) — and the same for the files of each implementation the load linked. The Rust evaluator reads what a closure cites of Init by that table (`eval dump --root DIR --facts OUT FILE`) |
 | `--dump` | after a clean load, print the loaded program as canonical text, and nothing else |
 | `--emit DIR` | after a clean load, write the program's C text under DIR: `EMIT: DIR entry=FILE modules=N declarations=M` |
@@ -2770,7 +2874,7 @@ trusted because two fingerprints agree.
 | `REFUSE` | `N REASON[: MESSAGE]` | the checker refused N (a bare reason), or the program reader or the definer did (with a message) | refused |
 | `POLICY` | `N outside the policy: A,…` | N rests on axioms its file does not trust; N is dropped | refused |
 | `DISCHARGE` | `N KIND` | a view parameter met by the implementation (`type`, `fn`, `defined`, `proved`, `pending`), or an obligation proved by a `fulfills` (`proved`) | — |
-| `IMPL-ERROR` | `N REASON: MESSAGE` | the implementation check failed at the parameter N | errors |
+| `IMPL-ERROR` | `N REASON: MESSAGE` | the implementation check failed at the parameter N, or at N a constant the view states in full (`impl_view_reading`) | errors |
 | `IMPL` | another record | a record from the implementation's fork | as that record |
 | `REACH` | `D` | the directory D, which no root named, was linked by reach: a program about to leave the load still stood at its view ("Linked by reach"); the check's records follow — a `KEPT` record's under `--kept`, else the lines the check printed | — (the lines: as the records they print) |
 | `KEPT` | `D STATE[: WHY]` | under `--kept`: what became of the check of the directory D — `used`, `checked`, `unkept`, `failed` ("A kept check"); the check's records follow as the lines it printed | — (the lines: as the records they print) |
@@ -2798,7 +2902,7 @@ PARAM lib.stack_refl requirement
 DEFINE main.four equations=main.four.eq_1
 RUNNABLE fn main.main why=no_l_identity route=e_first
 REALIZE main.f supplied equations=main.f.realize_1 pending=main.f
-TEMPLATE List.foldl static=f equations=std.list.List.foldl.realize_1,std.list.List.foldl.realize_2
+TEMPLATE List.foldl static=f equations=std.init_list.List.foldl.realize_1,std.init_list.List.foldl.realize_2
 INSTANCE main.main_mapi.of.main_digit_0 of=main.mapi shapes=main.digit/0 equations=
 DERIVE main.Tree.size type=main.Tree cap=size policy=structural fields=main.List_Tree.size
 PENDING main.t sorry goals=2 [(n : Nat) ⊢ (= n n)] [(n : Nat) ⊢ (= 1 1)]

@@ -2,7 +2,8 @@
 
 An ordinary program is a `.shard` file under a package root (`v3` here), written over the types of
 the standard library (`v3/std`) and of Lean's library `Init`. The library owns the definitions a
-program runs and is to own all of them in time: text and bytes are its own today, lists are next,
+program runs and is to own all of them in time: text and bytes are its own today, its list is
+built and the tree's programs do not run on it yet (section 14),
 and the rest is still Init's — the reference the library is proven against, which every load
 reads from a pinned export today. A program's functions run, and
 most of them are also definitions in the logic, so theorems can be stated about them. The forms
@@ -19,10 +20,10 @@ of the file, in order. Abridged from that file:
 
 ```
 (import "calc.shard")                 ; a file, relative to this one
-(import "../../std/list.shard")
+(import "../../std/init_list.shard")
 (use Init Int List)                   ; the names of Lean's library these lines cite bare
 (use examples.calc.calc)              ; open a module's names
-(use std.list)
+(use std.init_list)
 (use Init.List cons nil)              ; open two names of Init's List
 
 (fn valI_go ((ds (List Int)) (acc Int)) Int
@@ -117,7 +118,7 @@ functions). A proof field or argument is erased: `(Fin.mk i h)` runs as `i`
 `(fn NAME (BINDERS) RESULT BODY)`. The body is built from calls, `match`, `if`, `let`, numerals and
 `(dif h COND THEN ELSE)`, an `if` whose branches may use the proof `h`. A type parameter is a binder
 `(T Type)` that calls do not write. A function of no parameters, `(fn sorted_nil () Sorted …)`
-(`v3/std/list.shard`), is called by its name alone, `sorted_nil`; `(sorted_nil)` is accepted too.
+(`v3/std/init_list.shard`), is called by its name alone, `sorted_nil`; `(sorted_nil)` is accepted too.
 
 The operators `+ * = < <=` work at `Nat` and `Int`; `-` at `Nat` stops at zero; `/` and `mod` are
 total (`(/ 7 0)` is 0, `(mod 7 0)` is 7); `and`, `or`, `not` are for `Bool`. A comparison is a
@@ -255,16 +256,33 @@ or a `structure`; a structure with a proof field makes it a type that holds an i
 consumer's proof has from a requirement and never from the structure
 (`v3/pins/loader/view_invariant`).
 
-What a view states in full (`def`, `structure`, `type`, `inductive`) is what its statements
-are written over, and a consumer's proof unfolds it; what a consumer's PROGRAM calls is a
-`sig fn`. A view's `def` has no program for a consumer — its `realize` stands in the
-implementation, and a consumer's function that calls one is refused `no_realization` —, so
-a function meant to be run is a signature with a requirement that says what it answers
-(`(sig fn Char.isDigit ((c Char)) Bool)` with `Char.isDigit_is` in `v3/std/string`). A
+What a view states in full (`def`, `structure`, `type`, `inductive`, `fn`) is what its
+statements are written over, and a consumer's proof unfolds it. A view's `def` has no program
+for a consumer — its `realize` stands in the implementation, and a consumer's function that
+calls one is refused `no_realization`. A function meant to be run is one of two things. It
+is a `fn` STATED IN FULL where its text is the promise: a consumer's program takes it as
+written and K computes with it. A function that takes a function has to be, since each
+consumer makes its own instance from the view's text (`List.map` in `v3/std/list`). Else it
+is a SIGNATURE WITH REQUIREMENTS that say what it answers, its implementation hidden and
+free to change (`(sig fn Char.isDigit ((c Char)) Bool)` with `Char.isDigit_is` in
+`v3/std/string`; `List.length` with `List.length_nil` and `List.length_cons` in
+`v3/std/list`, where the implementation is a loop). A
 structure the view states in full is built and taken apart by a consumer as any is, its
 proof field erased in the program. And a fact the implementation needs is a `requirement`
 it fulfills, never a `theorem` of the view: the check of an implementation does not hold
 the view's theorems (`OPEN.md` §1).
+
+Two things to keep to where a view states a function in full. ORDER: it stands below the
+signatures it calls, and above the signature of a function of the implementation that calls
+it — the check reads the view in order and the implementation up to each signature, so the
+library's list states its six functions above its signatures. And NAMES: in a view's text,
+cite the view's own functions so that no constructor of the implementation can answer them.
+The check reads the view's text a second time beside the implementation, where a bare
+`(leaf)` at a type whose implementation has a constructor `leaf` is that constructor and not
+the view's function; a text that reads there as another declaration fails the check,
+`impl_view_reading` (`v3/pins/loader/view_def_reading`). Write the function's name in full
+in the view, or give the implementation's constructors other names than the view's
+functions (`LANGUAGE.md`, "Checking an implementation").
 
 ## 9. A binary and its contract: the older path
 
@@ -480,8 +498,8 @@ one.
 ## 14. The library
 
 `v3/std/README.md` describes every file of `v3/std`. All of the library's work is to stand in
-modules behind views (`LAW.md` §6, 64): the text, the byte and the run of bytes do, and the
-rest is plain files still. What a program calls most, each with the
+modules behind views (`LAW.md` §6, 64): the text, the byte, the run of bytes and the list do,
+and the rest is plain files still. What a program calls most, each with the
 import and `use` that reach it; `a` and `b` are type parameters, which a call does not write.
 
 **`v3/std/host.shard`**, `(use std.host)`, a plain file of the older path (section 9): the
@@ -633,9 +651,10 @@ types are Lean's is proven in `v3/std/tie/bytes.shard`, which a program does not
 | `Nat.renderOnto` | `((n Nat) (rest (List Nat))) (List Nat)` | the decimal digits of `n`, as character codes, before `rest`: `(ByteArray.ofNats (Nat.renderOnto n nil))` is `n`'s digits as a run of bytes (`v3/std/bytearray`) |
 | `Int.renderOnto` | `((n Int) (rest (List Nat))) (List Nat)` | the same with a leading `-` for a negative number |
 
-**`v3/std/list.shard`**, a plain file: the programs of Init's list functions, attached by
-`realize`. That is the older route: lists are next to become a module of the library, as text
-and bytes are. Today the functions keep Init's names: a file imports the list file and
+**`v3/std/init_list.shard`**, a plain file: the programs of Init's list functions, attached by
+`realize`. That is the older route, and it is what the toolchain, the library's other modules
+and the tree's programs run their lists by: each is to move to the library's own list
+(`v3/std/list`, below). The functions keep Init's names: a file imports the list file and
 cites them as any name of Init's, in full or under its `use` of `Init`, with no `use` of the
 list file; without the import a `fn` that calls one is refused: `REFUSE F
 no_realization: List.length: no realization attached — realize it first, or import the file that
@@ -657,15 +676,72 @@ does`.
 | `List.foldr` | `((f (-> a b b)) (init b) (xs (List a))) b` | a fold from the right |
 | `List.any`, `List.all` | `((xs (List a)) (p (-> a Bool))) Bool` | whether some element, or every element, passes `p` |
 
-With `(use std.list)` the file's own names are bare: twenty-four lemmas `list_*` that give Init's
+With `(use std.init_list)` the file's own names are bare: twenty-four lemmas `list_*` that give Init's
 list facts short names (`list_len_append`, `list_rev_rev`, …; the table is in
 `v3/std/README.md`), `sum_append`, and a sorted list — `insert ((x Nat) (xs (List Nat))) (List
 Nat)`, the type `Sorted`, `sorted_insert ((x Nat) (s Sorted)) Sorted`.
 
+**`v3/std/list`**, a module behind a view: the library's own list. `(import "…/std/list")`
+names the DIRECTORY, `(use std.list)` opens `List` and its functions, and `(use std.list.List
+cons nil)` the two constructors bare. A file opens this list or Init's (`(use Init List)`),
+never both — a bare name the two answer is refused (`ambiguous_name`, `ambiguous_type`) —,
+and a list of the one is no list of the other: the lists the host file, the text module, the
+byte array and the toolchain hand and take are Init's (`String.splitOn`, `ByteArray.toList`,
+`args_text`), cited in full, `(Init.List a)`, in a file that opens this one. `List` is
+stated in full, `(type (List a) (nil) (cons a (List a)))`:
+a file builds one — `(list a b c)` builds the `List` of the file's scope —, matches on it,
+recurses on it (`(measure (struct xs))`) and proves by induction on it; a type may hold a
+list of itself, measured by a derived size (section 7; `v3/examples/list/list_main.shard`).
+
+| name | binders, result | does |
+|---|---|---|
+| `List.map` | `((f (-> a b)) (xs (List a))) (List b)` | `f` over every element |
+| `List.filter` | `((p (-> a Bool)) (xs (List a))) (List a)` | the elements `p` accepts |
+| `List.foldl` | `((f (-> a b a)) (init a) (xs (List b))) a` | a fold from the left |
+| `List.foldr` | `((f (-> a b b)) (init b) (xs (List a))) b` | a fold from the right |
+| `List.any`, `List.all` | `((xs (List a)) (p (-> a Bool))) Bool` | whether some element, or every element, passes `p` |
+| `List.length` | `((xs (List a))) Nat` | the number of elements |
+| `List.append` | `((xs (List a)) (ys (List a))) (List a)` | `xs` followed by `ys` |
+| `List.reverse` | `((xs (List a))) (List a)` | the elements in reverse order |
+| `List.take`, `List.drop` | `((n Nat) (xs (List a))) (List a)` | the first `n` elements, all of them where the list is shorter; the rest after them |
+| `List.get?` | `((xs (List a)) (i Nat)) (Option a)` | the element at index `i`, counted from 0, or `none` (Lean's `List.get?Internal`) |
+| `List.head?` | `((xs (List a))) (Option a)` | the first element, or `none` |
+| `List.replicate` | `((n Nat) (x a)) (List a)` | `x`, `n` times |
+
+The six that take a function are STATED IN FULL in the view, Lean's definitions: the program
+holds its own instance of each, at a function of the file or at a lambda, a proof computes
+with them (`(= (List.map inc (list 1 2 3)) (list 2 3 4))` by `rfl`) and cites their equations
+(`List.map.eq_2`). They run as the view states them, so `map`, `filter` and `foldr` return
+through each element. A signature of a view handed to one directly — `(List.map String.ofNat
+ns)` — leaves the caller a program without a definition (`why=no_l_identity`): name it in a
+function of the file, `(fn digits ((n Nat)) String (String.ofNat n))`, and pass that
+(`OPEN.md` §1).
+
+The eight that take none are SIGNATURES — inside, none keeps a frame of the stack for an
+element —, and a proof about one cites the view's requirements by name with `rw` or `exact`;
+`unfold` and `reduce` do not step a function of the view (rule 18). The names are Lean's:
+
+```
+(theorem length_snoc ((xs (List Nat)) (x Nat))
+  (= (List.length (List.append xs (list x))) (+ (List.length xs) 1))
+  (by (rw List.length_append) (rw List.length_cons) (rw List.length_nil) rfl))
+```
+
+The requirements: `List.length_nil`, `length_cons`; `nil_append`, `cons_append`,
+`append_nil`, `append_assoc`, `length_append`; `reverse_nil`, `reverse_cons`,
+`length_reverse`, `reverse_append`, `reverse_reverse`; `take_zero`, `take_nil`,
+`take_succ_cons`, `length_take`; `drop_zero`, `drop_nil`, `drop_succ_cons`, `length_drop`,
+`take_append_drop`; `get?_nil`, `get?_cons_zero`, `get?_cons_succ`; `head?_nil`,
+`head?_cons`; `replicate_zero`, `replicate_succ`, `length_replicate`; and of `map` over the
+signatures, `length_map` and `map_append`. That this list is Lean's — the type, and each of
+the fourteen functions under Lean's name — is proven in `v3/std/tie/list.shard`, which a
+program does not import; a proof that needs a list as Lean's `List` imports it and cites
+`List.toInit_append` and the like.
+
 ## 15. Finding a lemma of Init
 
-A fact about a type of the library's own — a text, a byte, a run of bytes — is a requirement
-of its view, cited by name (section 14). Init's lemmas are for the types still Init's (`Nat`,
+A fact about a type of the library's own — a text, a byte, a run of bytes, the library's
+list — is a requirement of its view, cited by name (section 14). Init's lemmas are for the types still Init's (`Nat`,
 `Int`, `List`, `Option` and the rest): there a fact that is not linear arithmetic is usually a
 lemma of Init, cited under Lean's name
 (`Nat.sub_lt`, `List.length_append`; `LEAN.md` list 1 gives the grammar of the names). No tool

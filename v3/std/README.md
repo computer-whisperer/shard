@@ -8,12 +8,15 @@ and 69). Built of that, and the library's own: its text (`string/`), a type and 
 name nothing of Lean's text, which every string literal and every name of the toolchain is, and
 its byte and run of bytes (`uint/`, `bytearray/`), which a text's bytes are, with the files that
 prove them Lean's (`tie/string.shard`, `tie/char.shard`, `tie/bytes.shard`), which no program's
-file imports. Lists are next; the rest is still Init's, and the other files here are plain files
+file imports. Its list is built too (`list/`, proven Lean's in `tie/list.shard`), and nothing
+of the tree but its example runs on it yet: the lists of the toolchain, of the modules here
+and of the tree's programs are Init's, run by the programs of `init_list.shard`, and are to
+move. The rest is still Init's, and the other files here are plain files
 still. Today every load reads Init's export, and a file cites a name of Init's in full
 (`Init.NAME`) or bare under a `use` line: a statement Init has is cited by Init's name, and the
 plain files hold what Init lacks and the programs that Init's functions run as (a `realize`
 attaches a program to one of Init's functions and proves the two equal) — the older route, which
-the files beside the ties use, and the list file until lists are a module of the library.
+the files beside the ties use, and the list file for everything that runs on Init's lists.
 The names here are Lean's where Lean has one, on the library's own types where a type is ported
 and on Init's elsewhere: a size, an address or a length is a `Nat`; a comparison is the
 proposition `(<= a b)`; `/` and `%` at `Int` are the Euclidean pair.
@@ -22,7 +25,9 @@ proposition `(<= a b)`; `/` and `%` at `Int` are the Euclidean pair.
 
 | file | module | what it holds | tests |
 |---|---|---|---|
-| `list.shard` | `std.list` | programs for Init's list functions, each a `realize` on Init's own function — the older route: lists are next to become a module of the library —, their equations, list lemmas, a sorted list | `std_test.sh`, `template_test.sh` |
+| `init_list.shard` | `std.init_list` | programs for Init's list functions, each a `realize` on Init's own function — the older route, and what the toolchain, the modules here and the tree's programs run their lists by, each until it moves to `list/` —, their equations, list lemmas, a sorted list | `std_test.sh`, `template_test.sh` |
+| `list/` | `std.list` | a MODULE behind a view (`list/mod.req.shard`, `list/list.shard`): the library's own list — the type `List` stated in full; the six functions that take a function stated in full with it, `map`, `filter`, `foldl`, `foldr`, `any`, `all`; and eight that take none behind signatures with their laws, `length`, `append`, `reverse`, `take`, `drop`, `get?`, `head?`, `replicate`, none keeping a frame of the stack for an element. Nothing of the tree but its example runs on it yet | `std_test.sh`, `plain_test.sh` |
+| `tie/list.shard` | `std.tie.list` | the list module tied to Lean's: the library's `List` is Lean's `List` and back, and each of the fourteen functions is Lean's of its name (`List.get?` Lean's `List.get?Internal`). Proofs alone; a consumer of the module, imported by nothing | `std_test.sh` |
 | `string/` | `std.string` | a MODULE behind a view (`string/mod.req.shard`, `string/string.shard`): the library's own text — what well-formed UTF-8 is, a decision for it, an opaque type whose values hold the evidence, and its functions: from bytes, joined, a list joined, compared and ordered, a number's digits written and read back, the cuts, a text found and replaced; a character stated in full, and a text as its characters | `std_test.sh`, `plain_test.sh` |
 | `tie/string.shard` | `std.tie.string` | the text module tied to Lean's: its definition of UTF-8 is Lean's `ByteArray.IsValidUTF8`, the library's `String` is Lean's `String` and back, and the functions that are Lean's by name and meaning are proven so — not the cuts, the digits read, the order. Proofs alone; a consumer of the module, imported by nothing | `std_test.sh` |
 | `tie/init_bytes.shard` | `std.tie.init_bytes` | LEAN's bytes as the tie's files need them: a byte of Lean's from a number, a byte array of Lean's from and to a list of its bytes and a list of numbers, and the programs of Lean's `BitVec.toNat` and `UInt8.toNat`. The tie's files beside it cite it; no program imports the file | `define_test.sh`, `std_test.sh` |
@@ -42,7 +47,7 @@ proposition `(<= a b)`; `/` and `%` at `Int` are the Euclidean pair.
 | `migration.shard` | `std.migration` | what each operator and constructor spelling means; small arithmetic lemmas | `std_test.sh` |
 
 `kernel/test/std_test.sh` loads every file of the directory in one process, holds the theorems of
-`facts`, `bits`, `migration`, `list`, `tie/init_bytes`, `tie/init_string`, `tie/init_utf8`, `tie/string` and `tie/char` by name, each accepted on no
+`facts`, `bits`, `migration`, `init_list`, `tie/init_bytes`, `tie/init_string`, `tie/init_utf8`, `tie/string` and `tie/char` by name, each accepted on no
 axiom but Lean's `propext`, `Quot.sound` and `Classical.choice`; loads the text module's
 directory and its example with them, holds each function of its view to be a definition of the
 implementation and each requirement proved, and the example's theorems linked on no parameter;
@@ -52,9 +57,14 @@ runs the text examples (`v3/examples/string`) against what they should write. An
 byte's module and the byte array's the same: each function a definition of its
 implementation, each requirement proved, their example's theorems linked on no parameter,
 `tie/bytes.shard`'s theorems held by name, the two directories loaded alone with no citation
-of Lean's bytes in them, and their example (`v3/examples/bytes`) run.
+of Lean's bytes in them, and their example (`v3/examples/bytes`) run. And of the list's
+module: each of its eight signatures a definition of its implementation, each of its
+thirty-one laws proved, the six functions its view states in full each a template, its
+example's theorems linked on no parameter, `tie/list.shard`'s theorems held by name, the
+directory loaded alone with no citation of Lean's lists in it, and its example
+(`v3/examples/list`) run.
 
-The checker's own sources call this library: K (`v3/kernel/k`) imports `list.shard`; its
+The checker's own sources call this library: K (`v3/kernel/k`) imports `init_list.shard`; its
 `append` and `reverse` are Init's `List.append` and `List.reverse`, run as the programs below,
 and two of its helpers are `List.map` at an accessor (`k/inductive.shard` `all_names`,
 `ctor_names`), each an instance read from the template's source by a build and by the Rust
@@ -68,17 +78,20 @@ two by `String.compare` and reads a name's bytes by `String.toUTF8` and the byte
 module's programs call the byte array's and the byte's (`bytearray/`, `uint/`). And the
 toolchain's programs reach the host by `host.shard`, as every program an engine runs does: K's
 import and the replay's command print a line through it. So
-`list.shard` and the three modules are in the closure of every toolchain program: a build reads
+`init_list.shard` and the three modules are in the closure of every toolchain program — the
+list module (`list/`) is in none —: a build reads
 them as programs alone, as it reads K (`LANGUAGE.md`, `--unchecked`), the modules linked by
 reach (`v3/build.sh`), the Rust bootstrap reads them by the table of
 Init's facts (`v3/kernel/init.facts`), and `toolchain_check.sh` checks them with K's sources.
 
-## `list.shard`
+## `init_list.shard`
 
 The older route: the list functions here are Init's own, each given its program by a `realize`,
-and the file is a plain one, whose bodies a consumer's proof can step into. Lists are next to
-become a module of the library behind a view, its functions the library's own under Lean's
-words, as the text's are (`std.string.String.append`).
+and the file is a plain one, whose bodies a consumer's proof can step into. It is what runs:
+the toolchain and K, the modules here — the text's and the byte array's views are stated over
+Init's lists —, the host file, the tree's programs and the compile system run their lists by
+these programs, each until it moves to the library's own list, a module behind a view whose
+functions are the library's under Lean's words (`list/`, below; `std.list.List.append`).
 
 **Programs for Init's functions.** `List.length`, `List.append`, `List.reverseAux`, `List.reverse`,
 `List.take`, `List.drop`, `List.get?Internal`, `List.getD` and `List.get` each have a body here and
@@ -336,7 +349,7 @@ place, the bytes before it, the separator's and the bytes after are the text's. 
 written is read back by three facts of the digits — onto a list they are the digits and then
 the list, bytes after digits are read on from the digits' number, a digit's byte adds its
 digit — and induction on the fuel. `String.replicate` is a loop that counts down, held to be
-Lean's `List.replicate`. The lists' programs are `list.shard`'s.
+Lean's `List.replicate`. The lists' programs are `init_list.shard`'s.
 
 **A string literal is this type**, in every file, and the toolchain's sources stand on it:
 K's names (`v3/kernel/sym.shard`), every printer's text, the facilities' messages. A file
@@ -344,7 +357,7 @@ that holds a literal is given the view without an import, and its program runs w
 directory named: the loader links the module's implementation by reach, as every view's
 (`docs/LANGUAGE.md`, "A string literal is the library's text", "Linked by reach").
 
-`list.shard` holds no string literal and must hold none: the module's implementation imports
+`init_list.shard` holds no string literal and must hold none: the module's implementation imports
 it, and a file that holds a literal is given the module — the two would import each other.
 
 **Not here** (`docs/OPEN.md` §3): where `String.splitOn` cuts, as a requirement — that its
@@ -492,7 +505,7 @@ deriving it — the text module's statements are over a text's bytes' numbers:
 | `ByteArray.length_toNats` | a run's numbers are as many as its bytes: their length is `ByteArray.size` |
 | `ByteArray.toNats_append`, `ByteArray.toNats_extract` | the numbers of two runs joined, and of a piece cut out, are the numbers joined and cut |
 
-**Inside.** The list's functions are `list.shard`'s programs — for the two over numbers its
+**Inside.** The list's functions are `init_list.shard`'s programs — for the two over numbers its
 `List.map` at a lambda that calls the byte's function —, and each requirement but two holds
 by computation. Two lists of bytes are compared a byte at a time by their numbers
 (`bytes_eq`): that what it passes is one list goes by the byte module's `UInt8.ext` — the
@@ -527,6 +540,106 @@ Not tied: `UInt8.ofNat?` and `ByteArray.compare`, of which Lean's library has no
 and the two decisions of equality, each a decision of the proposition Lean's decides. A run's
 numbers, `ByteArray.toNats`, are tied in the text's tie, which holds Lean's bytes as numbers
 (`tie/string.shard` `toNats_toInit`).
+
+## `list/`: the library's list, a module
+
+`list/mod.req.shard` is the view and all a consumer knows; `list/list.shard` implements it. A
+consumer writes `(import "…/std/list")`, `(use std.list)` and, for the two constructors bare,
+`(use std.list.List cons nil)`; its program is linked with the implementation by the loader
+itself (`docs/LANGUAGE.md`, "Linked by reach"). The module's own files name nothing of LEAN's
+lists: the `List` they declare is the library's. `Nat`, `Bool` and `Option` are Lean's still.
+
+Nothing of the tree but its example runs on it yet (`v3/examples/list/list_main.shard`). The
+toolchain and K, the modules above and the host file, the tree's programs, examples and pins
+are on Init's lists, by `init_list.shard`'s programs, and so is the compile system, which is
+not ported (`docs/LAW.md` §6, 68). Each is to move.
+
+**The type is stated in full.** `(type (List a) (nil) (cons a (List a)))`: a consumer builds a
+list — the list form `(list a b c)` builds the `List` of the file's scope, this one under the
+two `use` lines —, matches on it, recurses on it and proves by induction on it. A type may
+hold a list of itself, and a size derives over such a type (`(derive Tree size)` in the
+example); equality derives at an instance of a type with a parameter that a view states in
+full (`v3/pins/loader/view_derive_params`).
+
+**The functions that take a function are stated in full**, above the signatures so that the
+implementation's functions may call them — Lean's definitions, `filter` testing by `if` where
+Lean matches on the test:
+
+| function | binders, result |
+|---|---|
+| `List.map` | `((f (-> a b)) (xs (List a))) (List b)` |
+| `List.filter` | `((p (-> a Bool)) (xs (List a))) (List a)` |
+| `List.foldl` | `((f (-> a b a)) (init a) (xs (List b))) a` |
+| `List.foldr` | `((f (-> a b b)) (init b) (xs (List a))) b` |
+| `List.any`, `List.all` | `((xs (List a)) (p (-> a Bool))) Bool` |
+
+A running program holds no function values (`docs/LAW.md` rule 8), so each consumer makes its
+own instance from the view's text, and the checker computes with it. What that shape costs:
+`map`, `filter` and `foldr` run as the view states them and so return through each element —
+the public text is the program. A function that takes a function cannot stand behind a
+signature: the link joins finished programs and holds no template. And a definition stated in
+a view with a hidden program proven equal to it is not built for a first-order function. An
+instance taken directly at a view's SIGNATURE — `(List.map String.ofNat ns)` — is a program
+without a definition (`why=no_l_identity`): a consumer names the signature in a function of
+its file and passes that (`docs/OPEN.md` §1).
+
+**The functions that take none are signatures with laws**, the implementation hidden and free
+to change: each function's defining equations, under Lean's names, and the facts about it the
+tree cites — thirty-one requirements, which a consumer's proof cites and no step reaches
+behind (rule 18).
+
+| function | binders, result | the requirements that state it |
+|---|---|---|
+| `List.length` | `((xs (List a))) Nat` | `List.length_nil`, `List.length_cons` |
+| `List.append` | `((xs (List a)) (ys (List a))) (List a)` | `List.nil_append`, `List.cons_append`; `List.append_nil`, `List.append_assoc`, `List.length_append` |
+| `List.reverse` | `((xs (List a))) (List a)` | `List.reverse_nil`, `List.reverse_cons`; `List.length_reverse`, `List.reverse_append`, `List.reverse_reverse` |
+| `List.take` | `((n Nat) (xs (List a))) (List a)` | `List.take_zero`, `List.take_nil`, `List.take_succ_cons`; `List.length_take`: the first `n` elements, all of them where the list is shorter |
+| `List.drop` | `((n Nat) (xs (List a))) (List a)` | `List.drop_zero`, `List.drop_nil`, `List.drop_succ_cons`; `List.length_drop`, `List.take_append_drop` |
+| `List.get?` | `((xs (List a)) (i Nat)) (Option a)` | `List.get?_nil`, `List.get?_cons_zero`, `List.get?_cons_succ`: the element at an index, counted from 0, nothing past the end. Lean's `List.get?Internal` |
+| `List.head?` | `((xs (List a))) (Option a)` | `List.head?_nil`, `List.head?_cons` |
+| `List.replicate` | `((n Nat) (x a)) (List a)` | `List.replicate_zero`, `List.replicate_succ`; `List.length_replicate` |
+
+And two laws of a function stated in full, over the signatures: `List.length_map` and
+`List.map_append`.
+
+**Inside.** Every signature is a definition, and none keeps a frame of the stack for an
+element: `length` counts up; `reverse` turns the list onto an empty one; `append` turns its
+first list and turns that onto the second; `take` collects turned and turns back;
+`replicate` puts the element onto what it has made; `drop` and `get?` are loops as their
+equations read, and `head?` is one match. A loop's defining equations are proven of the loop,
+from an invariant that says what it makes of what it carries; the further requirements follow
+from the requirements above them, by induction on the list. Every law is proven, on Lean's
+axioms alone.
+
+**The example** (`v3/examples/list/list_main.shard`) is a consumer: lists built by the list
+form, a recursion of its own on the constructors, a tree whose node holds a list of trees,
+each signature called and each function stated in full taken at a named function or a lambda;
+theorems of a signature by its laws, of a function stated in full by computing with it, and
+of the two together by induction; twelve lines written.
+
+## `tie/list.shard`: the library's list is Lean's
+
+No program is here and no file a program is made of imports this one: it is a consumer of
+the module, proving from its view alone that the type is Lean's `List` and each function
+Lean's of its name. Lean's names are cited in full (`Init.List.length`), the library's stand
+bare.
+
+| theorem | says |
+|---|---|
+| `List.toInit`, `List.ofInit`; `List.ofInit_toInit`, `List.toInit_ofInit` | the two types of a list, each the other's: definitions for the statements, with no program |
+| `List.length_toInit` | a list's length is Lean's `List.length` of it |
+| `List.toInit_append`, `List.toInit_reverse`, `List.toInit_take`, `List.toInit_drop`, `List.toInit_replicate` | Lean's functions of those names |
+| `List.get?_toInit` | the element at an index is the one Lean's `List.get?Internal` answers, at every index |
+| `List.head?_toInit` | the first element is the one Lean's `List.head?` answers |
+| `List.toInit_map`, `List.toInit_filter`, `List.foldl_toInit`, `List.foldr_toInit`, `List.any_toInit`, `List.all_toInit` | the functions that take a function are Lean's of those names, at every function given |
+
+How it goes. Both types are a `nil` and a `cons`, so each map is a structural recursion that
+puts the other type's constructor for the one it reads, and each is the other's inverse by
+induction. A function's theorem is an induction on the list (on the count, for `replicate`):
+each case rewrites the library's side by the view's requirement for that constructor — the
+function's defining equation under Lean's name, and no other requirement — or, for a function
+the view states in full, by its own equation, and Lean's side by Lean's lemma of the same
+name. So each signature is proven Lean's from its defining equations alone.
 
 ## `derive.shard`
 

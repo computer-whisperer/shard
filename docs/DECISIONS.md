@@ -95,11 +95,12 @@ entries are explained under "Measured" at the end.
 - Identity is module path + declared name, with a hash of the checked declaration; not the source
   text — layout, comments and form order change nothing; moving a file changes the identity.
 - ★ No declaration takes the identity of a declaration of Init (`name_taken`), and no file adds to
-  Init's namespace: `List.foo` in `std/list.shard` is `std.list.List.foo`. The library's own
+  Init's namespace: `List.foo` in `std/init_list.shard` is `std.init_list.List.foo`. The library's own
   function carries Lean's word for the same idea under the library's module
   (`std.string.String.append`), and a file opens the one or the other. Not the library as programs
   attached to Init's own functions by `realize` — the older route, which the files beside the ties
-  use, and the list file (`v3/std/list.shard`) until lists become a module of the library: the
+  use, and the list file (`v3/std/init_list.shard`), by which everything on Init's lists runs until
+  it moves to the library's own (`v3/std/list`): the
   library owns the definitions that run, and Init is what they are proven against (`LAW.md` §6, 58).
 - `import` opens nothing and `use PREFIX` opens; one mechanism for modules and namespaces — both
   are name prefixes.
@@ -192,12 +193,29 @@ entries are explained under "Measured" at the end.
   subtraction — pins compare declarations structurally, keys only report.
 - ★ A view is a module's SPEC, and a consumer holds only its view: the parameters it declares (each
   `sig fn`, `sig type`, `requirement`, which K cannot unfold) and what it states in full (a type
-  with its constructors, a definition, a structure). Not the implementation's bodies or its `eq_N`
+  with its constructors, a definition, a structure, a function with its program). Not the
+  implementation's bodies or its `eq_N`
   — a missing fact is stated in the view, not pried: the implementation may change freely, and a
   change of the view reaches its consumers (`LAW.md` rule 18). Not signatures alone, as a principle:
-  a type that is shared vocabulary is stated in full. Today a view holds no function with a program
-  (`view_form`); a function that takes a function is to stand in a view in full, since each
-  consumer makes its own instance from the text — not built.
+  a type that is shared vocabulary is stated in full, and so is a function whose text is the
+  promise: one that takes a function has to be, since each consumer makes its own instance from
+  the text (rule 8). The agent's choices where a view states a `fn`:
+  - A function the view states runs AS STATED. Not a second program for a first-order function
+    in the implementation, proven equal — a public definition with a hidden program is wanted
+    only where K must compute through a function that also has to run otherwise, and nothing
+    does: an implementation's `realize` of a view's first-order function is refused where the load
+    joins the two readings (`duplicate_name`: not one program), and one that declares it again is
+    `duplicate_name`. A `realize` of a view's function THAT TAKES A FUNCTION is accepted, as a
+    `realize` of any template is: the implementation's own instances run the supplied body, which
+    K holds equal to the view's text, and a consumer's instances are of the view's text.
+  - A function the view states by a measure that owes a proof has its obligation as a PARAMETER
+    of the view, which the implementation discharges with a `fulfills` (pin `view_fn_measured`).
+    Not a `fulfills` in the view: a proof is the implementation's, and a view holds none.
+  - Not templates instantiated through the link, which would let a function that takes a
+    function hide behind a signature: the link joins finished programs and holds no template,
+    and no one environment holds both sides. Nobody needs it.
+  - A `record` stays refused in a view: its `make` and `with` are forms of the file that states
+    it, so the implementation, another file, could not build one.
 - Opacity is by not loading the body into the consumer's environment; not by a name gate — so no
   step (`rfl`, `decide`, `unfold`, `simp_only`) can see across a view, by construction.
 - The implementation is checked in a fork with its declarations substituted at the signatures; not
@@ -213,8 +231,42 @@ entries are explained under "Measured" at the end.
   program signatures alone — evidence is no part of one —; not the requirement's text read
   again and believed: read under the names the implementation opens, `zero` was another
   constant, the implementation proved another statement and the load recorded the discharge
-  (`v3/pins/loader/view_statement`); not a comparison of the two terms by the loader — an id
-  and a hash are no authority across two lineages.
+  (`v3/pins/loader/view_statement`); not a comparison of the two terms by K's equality of
+  terms — it takes two nodes of one id and one hash for one node, and an id and a hash are no
+  authority across two lineages.
+- ★ WHAT A VIEW STATES IN FULL IS ONE DECLARATION (`v3/meta/loader.shard` `check_close`,
+  `view_reread`, `reread_same`, `ci_same`, `ctors_same`, `term_alike`; `LANGUAGE.md`, "Checking an
+  implementation"). The check
+  of an implementation reads the view's text a second time, in a fork where a parameter is its
+  implementation and the names the implementation opens stand beside the view's; a bare name of
+  that text can be another thing there — a constructor of the type behind a `sig type`, a name the
+  implementation opens. A consumer's proofs are of the main line's reading, the implementation's
+  proofs and the programs it hands over of the fork's, and K joins the two by their names. Chosen:
+  when a check ends the two readings are compared, every constant the main line accepted of the
+  view's module against the fork's BY STRUCTURE — level parameters, type, a definition's value; a
+  theorem by its statement, one the fork does not hold being the view's own, and a definition
+  its proof made with it (`view_theorem_match`); a type's constructors with the type, which
+  leave no record of their own and whose types hold terms (`view_type_reading`); an axiom the
+  view trusts and a measured function's obligation, parameters no implementation stands under
+  (`view_axiom_reading`) —, and a difference
+  fails the check (`impl_view_reading`): the link is given nothing of it and nothing runs. The
+  comparison is a walk of the two terms node for node that reads no node's id and no hash —
+  each is minted by one line of K, and the main line and a fork count on from one number —,
+  bounded, and where the nodes run out the two are not shown the same and the check fails. Not
+  K's equality of terms (`kernel/expr.shard` `expr_eq`), which is right within one line and
+  takes a pair of one id and one hash for one node. Not K asked whether the two are
+  definitionally equal in the fork, which would let the honest module below load: every
+  argument about the link then rests on that equality carrying a fork's proofs over to the
+  main line's declarations, an inductive type's among them, where identity needs no argument.
+  Not the trust that one text reads alike twice: with a view's `(def start () T (leaf))` and an
+  implementation whose type behind `T` has a constructor `leaf`, a consumer's theorem is linked on
+  no parameter and the run answers 1 where the theorem says 0 — nothing false accepted, each
+  linked statement true of the linked definitions, and the program not the program of those
+  definitions; a function the view states that takes a function has no program of its own for ONE
+  IDENTITY, ONE PROGRAM to compare (pins `view_def_reading`, `view_fn_reading`). Not yet: the fork
+  taking the main line's reading of what the view states, in place of reading the text again,
+  which would also let an honest module load whose constructors are named as its view's
+  functions — a larger change of the fork (`OPEN.md` §1).
 - ★ The join of a consumer's `params=` with an implementation's `DISCHARGE` is K's check in a
   linked environment (`--link`, `LINK` records), built from the constants the load's
   environments already hold: the same terms, each discharged parameter's name the
@@ -306,6 +358,14 @@ entries are explained under "Measured" at the end.
   implementation's file (pin `view_fulfills_obligation`). Not the proof run where it happens to go
   through: a build omits what its check checks (`LAW.md` §6, 43), and a proof that passes or fails
   by what the reading left undefined says nothing.
+- A load that reads programs alone passes over a `requirement` that DOES NOT READ there, as it
+  passes a theorem (`v3/meta/loader.shard` `decl_done`): a law of a function the view states in
+  full states something of a `fn`, of which that reading holds no constant of K, and no program
+  cites it; a view that states a function and a law about it is built so. Not every requirement
+  passed over there: a `def` that holds a string literal cites a requirement of the text's view
+  as its evidence (`utf8_ascii_sound`), so a requirement that reads is the parameter it is in
+  every load. Not read there, nobody needing either: a view's `def` over a view's `fn`, and a
+  `sig fn` whose evidence cites one (`OPEN.md` §1).
 - A realized constant of the load itself is entered as a function head at its `realize`, in the
   load that checks and in the load that reads programs alone, and a caller above the `realize` is
   refused in both (`v3/meta/loader.shard` `realize_head`; pin
@@ -337,7 +397,7 @@ entries are explained under "Measured" at the end.
     left —: a definition whose row tests and then matches deeper is given no equation for
     that row (`OPEN.md` §1), and no proof could step it.
   - The view's definitions get their programs by a `realize` in the implementation, each with the
-    definition's own body: today a view holds no `fn`, and a `def` has no program. The digits'
+    definition's own body: they are `def`s, and a `def` has no program. The digits'
     definition matches on its fuel, which a program cannot, so its program is a second function
     held equal to it by a theorem.
   - A requirement states what a function answers as an equation over the view's definitions and
@@ -385,8 +445,8 @@ entries are explained under "Measured" at the end.
   26). Not `=` refused at two texts, `String.beq` written out: `=` would then decide numbers and an
   author's own types and not text. The agent's choices:
   - Only a derivation that GENERATES NOTHING stands in a view, every capability a procedure the
-    view names; `(derive T eq)` there is `view_form` — it generates functions, which a view does
-    not hold today, and a `sig type` has no constructor to generate from.
+    view names; `(derive T eq)` there is `view_form` — a consumer derives at a type the view
+    states in full itself, and a `sig type` has no constructor to generate from.
   - For a type the view itself DECLARES and no other (`view_derive`): an entry is visible
     wherever its module is, so one for another module's type would reach every consumer of
     this view and meet that type's own entry there (`ambiguous_decision`). A consumer
@@ -545,6 +605,39 @@ entries are explained under "Measured" at the end.
     states of numbers runs on the run's numbers, a pass each way. Not a second set of programs at
     the bytes, each proven the definition's: speed is bought back when something needs it (ruling
     61).
+- ★ THE LIBRARY'S LIST IS A MODULE BEHIND A VIEW, ITS TYPE PUBLIC (`v3/std/list`; `LAW.md` §1,
+  "The library owns what runs", and §6, 58 and 64). Chosen: the type is stated in full, `(type
+  (List a) (nil) (cons a (List a)))`; a function that takes no function is a SIGNATURE WITH LAWS,
+  as ruling 64 gives — `length`, `append`, `reverse`, `take`, `drop`, `get?`, `head?`,
+  `replicate`, the implementation hidden and free to change —; a function that takes a function
+  is PUBLIC IN FULL, by rule 8 — `map`, `filter`, `foldl`, `foldr`, `any`, `all`, each consumer
+  making its own instance of the view's text. Not the type opaque: 30 types of the tree hold a
+  list of themselves, which K admits only under an inductive type it holds, and 1,555 structural
+  recursions and the list form take a list apart. Not every function stated in full with its
+  program inside: it would reopen ruling 64, and needs the join's identity rule changed — a
+  view's first-order function is one program in both readings (ONE IDENTITY, ONE PROGRAM). Not
+  Lean's `List` kept, the library owning the functions alone: the library's `List.length` and
+  Lean's would answer one bare name. Inside it:
+  - The names and the definitions are Lean's, ported (rule 17). `List.get?` is Lean's
+    `List.get?Internal`, and `filter` tests by `if` where Lean matches on the test. The laws are
+    each signature's defining equations under Lean's names and the facts about it the tree cites,
+    thirty-one requirements.
+  - The six stated in full stand ABOVE the signatures in the view, so that an implementation's
+    function may call them: the check reads the view in order (`LANGUAGE.md`, "What a view
+    holds").
+  - No function of the implementation keeps a frame of the stack for an element: each signature
+    is a loop that carries what it has made, or one match, and its defining equations are proven
+    of the loop. `map`, `filter` and `foldr` run as the view states them and return through each
+    element — the public text is the program; a function that takes a function cannot stand
+    behind a signature, the link joining finished programs and holding no template (`OPEN.md`
+    §3).
+  - That the type is Lean's `List` and each of the fourteen functions Lean's of its name is a
+    file apart, a consumer of the view (`v3/std/tie/list.shard`): each signature is proven
+    Lean's from its defining equations alone.
+  - Nothing of the tree but the module's example runs on it: the toolchain and K, the library's
+    other modules and the tree's programs stay on Init's lists, by the list file's programs
+    (`v3/std/init_list.shard`), each until it moves; the compile world is not ported with them
+    (`LAW.md` §6, 68).
 - ★ THE TOOLCHAIN'S RAW INPUT IS A RUN OF THE LIBRARY'S BYTES (`LAW.md` §6, 69): the source reader,
   the JSON reader, the Init index, the records of kept and proved checks, SHA-256 and a run's
   arguments take a `ByteArray`, and what is text is a `String`. The choices inside it:
@@ -771,8 +864,8 @@ entries are explained under "Measured" at the end.
   recursion that reads the import inside the reading of its form — a driver could not follow an
   import its own way. Not a stack of stopped readings inside the session: a frame machine added
   where this takes a recursion out. Not the driver's answer handed in as a function: that makes the
-  loader's whole reading a template, and a view holds no function with a program for its consumer to
-  instantiate.
+  loader's whole reading a template, and a template stands in a view only in full — the whole
+  reading would be the view's text, for its consumer to instantiate.
 - A reading stops at EVERY import, held or not, and the opener (`needed_open`) finds a module the
   load holds; not a test that skips the stop for a module already loaded — a directory's module is
   known by its view's file, which only the opener looks for, and one path keeps the checks (a
@@ -862,6 +955,16 @@ entries are explained under "Measured" at the end.
   refuses a call that hands its argument on unchanged, which mutual walks commonly do.
 - ★ Every member of a group states a `Nat` measure; `(measure (struct x))` there is `group_measure`;
   not read as "the size of x" — an author who wants the size derives it.
+- A constructor's injectivity (`T.C.inj`) is generated for a type with parameters as for one
+  without, by two proofs (`v3/meta/define.shard`): through `T.noConfusion` for a type without
+  parameters, and for a type with them — which has no noConfusion here — directly, by the
+  equation's recursor at a motive that is `T.casesOn` into `Prop`. Not the direct proof for
+  every type, which is one generator and no noConfusion needed: a stored proof's key takes in
+  the fingerprint of everything its statement reaches (`LANGUAGE.md`, "`auto`, the engine and sidecars"), a derived
+  equality among it and with it the proof of the injectivity it cites, so another proof of the
+  same statement stales every stored proof over a type that derives equality — the compile
+  step's kept proofs all at once. Not Lean's noConfusion for a type with parameters, which
+  generalizes the parameters twice with `HEq` on the fields: nothing needs it.
 - ★ A value's size is derived on request, `(derive T size)`, as `def`s with no program; not made for
   every type like Lean's `sizeOf` — a type that asks for nothing adds no records.
 - ★ A function proofs will run is written structurally with its `match` leading (structural fuel
@@ -879,8 +982,8 @@ entries are explained under "Measured" at the end.
   its agreement with Lean's is a theorem in a file no program loads (`v3/std/tie/`; `LAW.md` §6, 58
   and 61). `realize`, which attaches a program to one of Init's functions — a supplied body with
   equations K proves, or the erased view of a non-recursive body —, is the older route: the files
-  beside the ties use it, and the areas not yet ported (`v3/std/list.shard`, until lists are a
-  module of the library). By neither is a program read off the kernel term — `brecOn` hides the
+  beside the ties use it, and the list file (`v3/std/init_list.shard`), by which everything on
+  Init's lists runs. By neither is a program read off the kernel term — `brecOn` hides the
   recursion.
 - Realization equations are `NAME.realize_N`; not Lean's `NAME.eq_N` — the export declares `eq_N`
   for some constants only, and a native theorem of that name collides.
@@ -1252,9 +1355,9 @@ entries are explained under "Measured" at the end.
   meet `List`'s and be refused — and not capitalised names of its own (`LAW.md` rule 17).
 - K's sources call the library, for lists as for text. Today a list's functions are Init's
   `List.append`, `List.reverse`, `List.length`, `List.get?Internal`, `List.take` and `List.drop`,
-  run as the programs a plain file attaches to them (`v3/std/list.shard`, imported whole as any
-  program does); a list module of the library's own behind a view is to replace that file (`LAW.md`
-  §6, 58, 64 and 70). Not helpers of the toolchain's own beside them (rule 17); not a file of the
+  run as the programs a plain file attaches to them (`v3/std/init_list.shard`, imported whole as any
+  program does); the library's own list is a module behind a view (`v3/std/list`), to which K's
+  sources are to move (`LAW.md` §6, 58, 64 and 70). Not helpers of the toolchain's own beside them (rule 17); not a file of the
   library made for K, the programs it needs set apart from the lemmas: a build passes the lemmas
   over. The call is written `List.append`, not opened as `append`, the name of the helper file's own
   function (`kernel/util.shard`), which the rest of the toolchain still calls. The owner: "Having
@@ -1418,7 +1521,7 @@ entries are explained under "Measured" at the end.
   implementation against its view, a proof's reader stay the loader's, where the same files
   are loaded; not the language's refusals stated twice.
 - A function of Init that the library realizes has its body written out (`List.length`,
-  `Option.getD` in `std/list.shard`; `BitVec.toNat` in `std/tie/init_bytes.shard`); not
+  `Option.getD` in `std/init_list.shard`; `BitVec.toNat` in `std/tie/init_bytes.shard`); not
   `(realize NAME (view))`, whose program no source writes and the Rust reader does not read. The
   form stays in the language.
 - `ev` is pure: an extern is `EvStuck extern` and only the driver's run performs it; fuel is spent
@@ -3044,7 +3147,8 @@ entries are explained under "Measured" at the end.
 - ★ The library owns the definitions the system runs and the facts about them, a port of Lean's
   where Lean's shape serves, with attribution and Lean's word for the name, proven equal to Lean's
   in files no program loads (`v3/std/tie/`; `LAW.md` §6, 58). Text and bytes stand so today; the
-  lists are next, and until its turn comes an area cites Init's statements by Init's names, with
+  list is built so and nothing but its example runs on it yet (`v3/std/list`); and until its turn
+  comes an area cites Init's statements by Init's names, with
   `v3/std` adding what Init lacks. Not Init as the library, a native copy of its list and arithmetic
   lemmas refused, which stood until the library was to own what runs: Init cannot be changed, given
   module surfaces or run as programs, and every load must read it. The owner: "We could then grow
