@@ -30,8 +30,8 @@ cd "$(dirname "$0")/../../.."
 EVAL=${EVAL:-./rust_bootstrap/target/release/eval}
 read EXPORT INDEX < <(v3/kernel/test/init_index.sh) || { echo "std_test: no Init index (v3/export.sh, kernel/test/init_index.sh)"; exit 1; }
 INIT="--init $EXPORT --init-index $INDEX"   # Init on demand from the pinned export and its index
-OUT=$(mktemp -d)
-trap 'rm -rf "$OUT"' EXIT
+OUT=$(mktemp -d); MANY=$(mktemp -d -p v3 std_many_XXXXXX)   # a scratch root inside the tree: the loader takes a root relative to it
+trap 'rm -rf "$OUT" "$MANY"' EXIT
 fail=0; checks=0
 bad() { echo "std_test: $*"; fail=$((fail+1)); }
 held() {   # NAME: accepted, and its axioms Lean's own and no other
@@ -372,6 +372,11 @@ checks=$((checks+1)); [ "$rc" = 2 ] && grep -qxF "load: a value is expected afte
 checks=$((checks+1)); [ "$rc" = 2 ] && grep -qxF "load: an argument is not UTF-8" "$OUT/far_arg.txt" && ! grep -q '^MODULE \|^LOAD' "$OUT/far_arg.txt" || { bad "an argument that is no UTF-8 is not a usage error (exit $rc)"; head -2 "$OUT/far_arg.txt" | cut -c1-200; }
 "$EVAL" direct v3/tools/load.shard --root $FAR $INIT --fuel 12x $FAR/main.shard > "$OUT/far_num.txt" 2>&1; rc=$?
 checks=$((checks+1)); [ "$rc" = 2 ] && grep -qxF "load: a number is expected after --fuel" "$OUT/far_num.txt" || { bad "a flag that takes a number does not refuse another word (exit $rc)"; head -2 "$OUT/far_num.txt" | cut -c1-200; }
+# a load's exit code is its count of failures and never wraps: 256 refusals exit 255, where the
+# host would keep the low eight bits of 256
+{ echo "(use Init Nat)"; for i in $(seq 0 255); do echo "(axiom a$i () (= 0 1))"; done; } > "$MANY/main.shard"
+"$EVAL" direct v3/tools/load.shard --root "$MANY" $INIT "$MANY/main.shard" > "$OUT/many.txt" 2>&1; rc=$?
+checks=$((checks+1)); [ "$rc" = 255 ] && grep -q "^LOAD: .* refused 256 " "$OUT/many.txt" || { bad "a load of 256 refusals does not exit 255 (exit $rc)"; grep '^LOAD:' "$OUT/many.txt"; }
 # the two byte modules' own files cite nothing of Lean's bytes (docs/LAW.md §6, 68): their
 # directories loaded alone, and no constant of Init their sources name is of Lean's bytes,
 # words, arrays, text or characters

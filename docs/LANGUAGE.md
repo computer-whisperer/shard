@@ -2442,7 +2442,7 @@ PENDING main.t sorry goals=2 [(n : Nat) ⊢ (= n n)] [(n : Nat) ⊢ (= 1 1)]
 | `PENDING NAME measure` | A function defined under a measure, with a descent obligation `NAME.dec_N` not yet proven. |
 
 Pending is not failure. The `LOAD:` line counts it (`pending N`); the load's exit code, the number
-of refusals and errors, does not. What rests on a pending proof is reported, never assumed:
+of refusals and errors and 255 for any number past it, does not. What rests on a pending proof is reported, never assumed:
 
 | Dependent | What happens |
 |---|---|
@@ -2599,7 +2599,7 @@ sidecar read at an older schema or another reconstruction version is rewritten a
 ones, without a search. `prove` prints the load's records, with `PROVED NAME req=S.D.P.E (by …)`
 for each new block, and ends with
 `PROVE: modules … errors 0  proved 11  unsolved 1  sidecars written 1`. The exit code is refusals
-plus errors plus unsolved theorems. An entry is replaced only when its theorem is proven anew;
+plus errors plus unsolved theorems, at most 255. An entry is replaced only when its theorem is proven anew;
 entries of theorems that no longer exist stay in the file.
 
 `--measure` writes nothing. Every proof written in a file is read as usual and the producers
@@ -2845,7 +2845,8 @@ The `INIT:` line stands where the load took theorems of Init by their statements
 "Init's proofs"), and nowhere else; the `FILES:` line where a load given `--proved` took
 theorems of its files so ("A file's proofs taken as checked").
 
-The exit code is `refused` plus `errors`; a pending declaration does not fail a load. Under
+The exit code is `refused` plus `errors`, and 255 where that is more — a process's exit status
+is one byte, of which the host keeps the low eight bits —; a pending declaration does not fail a load. Under
 `--dump`, `--emit` and `--run` a failed load prints its records and the counts and exits 2. A run
 exits 3 out of fuel, 4 stuck, 5 on a link failure, 6 on a refused argument (`RUN: argument 1
 not_a_nat: x`), else as its program.
