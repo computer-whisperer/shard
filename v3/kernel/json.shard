@@ -13,6 +13,7 @@
 (import "util.shard")
 (import "../std/uint")
 (import "../std/bytearray")
+(import "../std/list_init.shard")
 (use Init And Bool Eq False Int List Nat Option Prod absurd congrArg if_neg if_pos
   ne_true_of_eq_false)
 (use Init.Bool false true)
@@ -22,6 +23,7 @@
 (use std.string)
 (use std.uint)
 (use std.bytearray)
+(use std.list_init)
 
 (type Json
   (JNull)
@@ -43,7 +45,7 @@
 ;; the text of the bytes a scan gathered, last first: none where they are no UTF-8 — the text
 ;; module's decision (std/string `String.fromUTF8?`), made where a string or a number ends
 (fn text_of_rev ((acc (List UInt8))) (Option String)
-  (String.fromUTF8? (ByteArray.ofList (rev acc))))
+  (String.fromUTF8? (ByteArray.ofList (List.ofInit (rev acc)))))
 
 ;; one value from the input. The three functions that read a value, an array and an object go
 ;; on from the rest a call of their own returned, so what bounds them is handed down beside the
@@ -53,7 +55,7 @@
 ;; empty so is the input, which is no value, and no input is refused for it.
 ;; `json_parse` reads a run of bytes; `json_parse_bytes` the list of a run's bytes, for a reader
 ;; that parses value after value off one input and goes on from the rest each leaves
-(fn json_parse ((b ByteArray)) JRes (json_parse_bytes (ByteArray.toList b)))
+(fn json_parse ((b ByteArray)) JRes (json_parse_bytes (List.toInit (ByteArray.toList b))))
 (fn json_parse_bytes ((bs (List UInt8))) JRes (parse_value bs bs))
 
 (fn parse_value ((bs0 (List UInt8)) (fuel (List UInt8))) JRes
@@ -72,13 +74,14 @@
               ((some (Prod.mk s rest)) (JRes (JStr s) rest))
               (none JErr))
           (if (bool_or (byte_digit c) (byte_is c 45)) (parse_number bs nil)
-          (match (starts_with_run (ByteArray.toList (String.toUTF8 "true")) bs)
+          (match (starts_with_run (List.toInit (ByteArray.toList (String.toUTF8 "true"))) bs)
             ((some rest) (JRes (JBool true) rest))
             (none
-              (match (starts_with_run (ByteArray.toList (String.toUTF8 "false")) bs)
+              (match (starts_with_run (List.toInit (ByteArray.toList (String.toUTF8 "false"))) bs)
                 ((some rest) (JRes (JBool false) rest))
                 (none
-                  (match (starts_with_run (ByteArray.toList (String.toUTF8 "null")) bs)
+                  (match
+                    (starts_with_run (List.toInit (ByteArray.toList (String.toUTF8 "null"))) bs)
                     ((some rest) (JRes JNull rest))
                     (none JErr))))))))))))))))
 
@@ -279,7 +282,7 @@
     (nil JErr)
     ((cons _ fl)
      (let ((bs (skip_ws bs0)))
-       (match (starts_with_run (ByteArray.toList (String.toUTF8 "]")) bs)
+       (match (starts_with_run (List.toInit (ByteArray.toList (String.toUTF8 "]"))) bs)
          ((some r) (JRes (JArr (rev acc)) r))
          (none
            (match (parse_value bs fuel)
@@ -756,8 +759,8 @@
     (arith (jres_room_at (parse_value bs bs) j rest (List.length bs) h2 (parse_value_room bs bs)))))
 (theorem json_parse_lt
   ((b ByteArray) (j Json) (rest (List UInt8)) (h (= (json_parse b) (JRes j rest))))
-  (< (List.length rest) (List.length (ByteArray.toList b)))
-  (by (exact (json_parse_bytes_lt (ByteArray.toList b) j rest h))))
+  (< (List.length rest) (List.length (List.toInit (ByteArray.toList b))))
+  (by (exact (json_parse_bytes_lt (List.toInit (ByteArray.toList b)) j rest h))))
 
 ;; ---- the fuel ---------------------------------------------------------------
 ;; The parse of an input is its parse at every fuel as long as the input or longer
@@ -1046,9 +1049,11 @@
       (exact (v bs (Nat.le_refl (List.length bs)) h)))
     (exact e)))
 (theorem json_parse_fuel
-  ((b ByteArray) (g (List UInt8)) (h (<= (List.length (ByteArray.toList b)) (List.length g))))
-  (= (json_parse b) (parse_value (ByteArray.toList b) g))
-  (by (exact (json_parse_bytes_fuel (ByteArray.toList b) g h))))
+  ((b ByteArray)
+   (g (List UInt8))
+   (h (<= (List.length (List.toInit (ByteArray.toList b))) (List.length g))))
+  (= (json_parse b) (parse_value (List.toInit (ByteArray.toList b)) g))
+  (by (exact (json_parse_bytes_fuel (List.toInit (ByteArray.toList b)) g h))))
 
 ;; ---- accessors --------------------------------------------------------------
 ;; The tree holds a string, a key and a number's characters as texts. A key is asked for as a
@@ -1066,11 +1071,11 @@
 
 (fn jint ((j Json)) (Option Int)
   (match j
-    ((JNum cs) (parse_int (ByteArray.toList (String.toUTF8 cs))))
+    ((JNum cs) (parse_int (List.toInit (ByteArray.toList (String.toUTF8 cs)))))
     (_ none)))
 
 (fn parse_int ((cs (List UInt8))) (Option Int)
-  (match (starts_with_run (ByteArray.toList (String.toUTF8 "-")) cs)
+  (match (starts_with_run (List.toInit (ByteArray.toList (String.toUTF8 "-"))) cs)
     ((some r)
      (match (parse_nat r 0)
        ((some n) (some (- 0 n)))

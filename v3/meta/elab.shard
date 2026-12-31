@@ -35,6 +35,7 @@
 (import "inhabit.shard")
 (import "../ast/script.shard")
 (import "../std/bytearray")
+(import "../std/list_init.shard")
 (use Init Bool Int List Nat Option Prod)
 (use Init.Bool false true)
 (use Init.List cons nil)
@@ -72,6 +73,7 @@
 (use meta.URes)
 (use std.string)
 (use std.bytearray)
+(use std.list_init)
 
 ;; what elaboration generates beside the term: the owner the names hang under, the next
 ;; matcher's number, the declarations made so far in admission order (already checked into
@@ -479,16 +481,17 @@
 ;; (`String.fromUTF8Nats`; docs/LAW.md §6, 69), at the bytes written and at the evidence
 ;; that they are well-formed UTF-8 — which K has by evaluating a decision of the module's on
 ;; them: `utf8_ascii` where every byte is below 128, a byte a step with nothing kept, else
-;; `utf8_ok`. Which of the two is this function's choice and K's check. The list is built
-;; here, a cell a byte, and not read as a `(list …)`, which counts a level an element
+;; `utf8_ok`. Which of the two is this function's choice and K's check. The list is the
+;; library's (scope.shard text_list), by its identity; it is built here, a cell a byte, and
+;; not read as a `(list …)`, which counts a level an element
 (fn nm_text () Name (n2 (sym "std") (sym "string")))
 (fn text_const ((s String)) Expr (mk_const (Str (nm_text) (sym s)) nil))
 (fn bytes_expr ((bs (List Nat))) Expr
   (measure (struct bs))
   (match bs
-    (nil (mk_app (mk_const (n2 (sym "List") (sym "nil")) (list LZero)) (mk_const (nm_nat) nil)))
+    (nil (mk_app (mk_const (text_nil) nil) (mk_const (nm_nat) nil)))
     ((cons b r)
-     (mk_app_n (mk_const (n2 (sym "List") (sym "cons")) (list LZero))
+     (mk_app_n (mk_const (text_cons) nil)
        (list (mk_const (nm_nat) nil) (mk_lit (LitNat (Int.ofNat b))) (bytes_expr r))))))
 (fn all_ascii ((bs (List Nat))) Bool
   (measure (struct bs))
@@ -499,7 +502,7 @@
   (match (String.fromUTF8? b)
     (none (EErr (sym "bad_string") "a string literal's bytes are not UTF-8"))
     ((some _)
-     (let ((bs (ByteArray.toNats b)) (l (bytes_expr bs)))
+     (let ((bs (List.toInit (ByteArray.toNats b))) (l (bytes_expr bs)))
        (check_expected e
          (mk_app_n (mk_const (Str (Str (nm_text) (sym "String")) (sym "fromUTF8Nats")) nil)
            (list l
@@ -2080,12 +2083,46 @@
     ((some (CtorInfo _ _ _ _ nf _)) (some nf))
     (_ none)))
 
-;; (list a b …): the constructor chain of the expected type's list — an inductive with a
-;; field-less constructor and a two-field one. No expected type, no
-;; literal: the element type is never defaulted
+;; (list a b …): the constructor chain of THE LIST OF THE FILE'S SCOPE — what `List` names
+;; there, Lean's `List` by identity where it names nothing —, which is what the reading of
+;; programs alone and the Rust reader build (classify.shard list_in_scope): the form's cells
+;; are fixed by the source and its scope, never by the type its position expects (docs/LAW.md
+;; rule 24). The expected type must BE that list — an inductive with a field-less constructor
+;; and a two-field one — and gives the element type: no expected type, no literal, and a
+;; position that expects another list is refused, where it had been read as that other
+;; list's cells by this load alone
 (fn list_mismatch ((xw Expr)) ERes
   (EErr (sym "type_mismatch")
     (String.append "a list literal where " (String.append (show_expr xw) " is expected"))))
+(fn list_other ((xw Expr) (k Name)) ERes
+  (EErr (sym "type_mismatch")
+    (String.append "a list literal is the List of the file's scope, "
+      (String.append (show_name k)
+        (String.append ", where "
+          (String.append (show_expr xw)
+            " is expected: the form's cells follow the scope and not the position — open the module of the list expected, or make the one list of the other"))))))
+;; what `List` names in the file's scope as a type: one hit, Lean's by identity where there
+;; is none, nothing where two answer
+(fn list_of_scope ((e El)) (Option Name)
+  (match (resolve (cx_with_etype (el_cx e) true) (n1 (sym "List")))
+    ((RName k _) (some k))
+    (RNone (some (n1 (sym "List"))))
+    (_ none)))
+(fn head_is ((x Expr) (k Name)) Bool
+  (match (get_app_fn x)
+    ((Const _ n _) (name_eq n k))
+    (_ false)))
+;; is the expected type the scope's list? and the refusal where it is not, or is not a list's
+;; shape, or the scope has two
+(fn list_scoped ((e El) (xw Expr)) Bool
+  (match (list_of_scope e)
+    ((some k) (head_is xw k))
+    (none false)))
+(fn list_refusal ((e El) (xw Expr)) ERes
+  (match (list_of_scope e)
+    (none
+      (EErr (sym "no_list") "(list …) needs one List in the file's scope: two answer the name"))
+    ((some k) (if (head_is xw k) (list_mismatch xw) (list_other xw k)))))
 (fn elab_list ((e El) (args (List SExpr)) (expected (Option Expr)) (depth Int)) ERes
   (measure (Int.natAbs depth) 1 0)
   (match expected
@@ -2097,14 +2134,14 @@
        ((Prod.mk e1 xw)
         (match (two_ctors e1 xw)
           ((some (Prod.mk (Prod.mk nl kn) (Prod.mk cs kc)))
-           (if (bool_and (= kn 0) (= kc 2))
+           (if (bool_and (list_scoped e1 xw) (bool_and (= kn 0) (= kc 2)))
              (elab e1
                (list_chain args (cite_full (cx_scope (el_cx e1)) nl)
                  (cite_full (cx_scope (el_cx e1)) cs))
                expected
                depth)
-             (list_mismatch xw)))
-          (none (list_mismatch xw))))))))
+             (list_refusal e1 xw)))
+          (none (list_refusal e1 xw))))))))
 (fn list_chain ((args (List SExpr)) (nl Symbol) (cs Symbol)) SExpr
   (measure (struct args))
   (match args

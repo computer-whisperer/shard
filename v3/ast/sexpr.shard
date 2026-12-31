@@ -18,6 +18,7 @@
 (import "../kernel/sym.shard")
 (import "../std/uint")
 (import "../std/bytearray")
+(import "../std/list_init.shard")
 (use Init Bool Int List Nat Option Prod congrArg if_neg if_pos)
 (use Init.Bool false true)
 (use Init.List cons nil)
@@ -28,6 +29,7 @@
 (use std.string)
 (use std.uint)
 (use std.bytearray)
+(use std.list_init)
 
 (type SExpr
   (SNum Int)  ; a numeral, any sign
@@ -168,7 +170,8 @@
           (if (all_digits (drop_first a)) (SOk (SNum (- 0 (digits_val (drop_first a) 0))) rest)
           (SErr (sym "bad_numeral") cs))
           ;; a symbol is text: bytes that are no UTF-8 name nothing
-          (match (sym_of_bytes? (ByteArray.ofList (if (ends_with_dot a) (drop_last a) a)))
+          (match
+            (sym_of_bytes? (ByteArray.ofList (List.ofInit (if (ends_with_dot a) (drop_last a) a))))
             (none (SErr (sym "bad_symbol") cs))
             ((some x)
              (if (ends_with_dot a)
@@ -206,7 +209,7 @@
   (match cs
     (nil (SErr (sym "unterminated_string") start))
     ((cons c r)
-     (if (byte_is c 34) (SOk (SStr (ByteArray.ofList (rev acc))) r)
+     (if (byte_is c 34) (SOk (SStr (ByteArray.ofList (List.ofInit (rev acc)))) r)
      (if (byte_is c 92)
        (match r
          (nil (SErr (sym "unterminated_string") start))
@@ -379,7 +382,7 @@
 (fn read_offset ((src (List UInt8)) (left (List UInt8))) Int
   (- (Int.ofNat (List.length src)) (List.length left)))
 (fn read_all ((src ByteArray)) RAll
-  (let ((cs (ByteArray.toList src))) (read_all_go cs cs nil (read_budget))))
+  (let ((cs (List.toInit (ByteArray.toList src)))) (read_all_go cs cs nil (read_budget))))
 (fn read_all_go ((src (List UInt8)) (cs (List UInt8)) (acc (List SExpr)) (fuel Int)) RAll
   (measure (Int.natAbs (+ fuel 1)))
   (if (< fuel 0) (RAErr (sym "reader_fuel") (read_offset src cs))
@@ -409,9 +412,11 @@
 ;; as they are, where that is a text; of a token that is no UTF-8 every byte as `\xHH`, which
 ;; reads back as the same bytes (util.shard `hex_of_bytes`)
 (fn shown_str ((b ByteArray)) String
-  (match (String.fromUTF8? (ByteArray.ofList (escape_str (ByteArray.toList b))))
+  (match
+    (String.fromUTF8?
+      (ByteArray.ofList (List.ofInit (escape_str (List.toInit (ByteArray.toList b))))))
     ((some s) s)
-    (none (hex_of_bytes (ByteArray.toList b)))))
+    (none (hex_of_bytes (List.toInit (ByteArray.toList b))))))
 ;; the printable escapes back; other bytes raw
 (fn escape_str ((bs (List UInt8))) (List UInt8)
   (measure (struct bs))

@@ -120,11 +120,13 @@ mod tests {
     // UTF-8 —, and a file that holds one is given the module.
     // ------------------------------------------------------------------
 
-    /// The library's text module, the two modules it stands on — a run of bytes and a byte —
-    /// and the list file their implementations import, as the tree has them: a scratch root
-    /// that holds them is a root with a library.
-    const TEXT_MODULE: [(&str, &str); 7] = [
-        ("std/init_list.shard", include_str!("../../v3/std/init_list.shard")),
+    /// The library's text module, the three modules it stands on — a run of bytes, a byte and
+    /// the library's list — and the file that makes a list of the library's of Lean's and
+    /// back, as the tree has them: a scratch root that holds them is a root with a library.
+    const TEXT_MODULE: [(&str, &str); 9] = [
+        ("std/list/mod.req.shard", include_str!("../../v3/std/list/mod.req.shard")),
+        ("std/list/list.shard", include_str!("../../v3/std/list/list.shard")),
+        ("std/list_init.shard", include_str!("../../v3/std/list_init.shard")),
         ("std/uint/mod.req.shard", include_str!("../../v3/std/uint/mod.req.shard")),
         ("std/uint/uint.shard", include_str!("../../v3/std/uint/uint.shard")),
         ("std/bytearray/mod.req.shard", include_str!("../../v3/std/bytearray/mod.req.shard")),
@@ -135,11 +137,12 @@ mod tests {
 
     /// The value of `call`, a `(List Nat)`, in a toolchain file holding `src` under a root
     /// that holds the text module. `(bytes s)` is there the numbers of a text's bytes: the
-    /// text's run of bytes, which the byte array's module gives as numbers.
+    /// text's run of bytes, which the byte array's module gives as numbers, a list of the
+    /// library's made Lean's for a file that is on Lean's lists.
     fn eval_with_text(src: &str, call: &str) -> ast::Expr {
         let bytes = "(fn bytes ((s std.string.String)) (List Nat) \
-                     (std.bytearray.ByteArray.toNats (std.string.String.toUTF8 s)))";
-        let file = format!("(import \"../std/bytearray\")\n{OPEN}{bytes}\n{src}\n(fn probe () (List Nat) {call})\n");
+                     (std.list_init.List.toInit (std.bytearray.ByteArray.toNats (std.string.String.toUTF8 s))))";
+        let file = format!("(import \"../std/bytearray\")\n(import \"../std/list_init.shard\")\n{OPEN}{bytes}\n{src}\n(fn probe () (List Nat) {call})\n");
         let mut files: Vec<(&str, &str)> = TEXT_MODULE.to_vec();
         files.push(("kernel/t.shard", &file));
         let (root, l) = closure(&files, FACTS);
@@ -432,7 +435,7 @@ mod tests {
     (+ aa bb)))
 "#;
         assert_eq!(eval_str(src, "(add_squares 3 4)"), int(34));
-        has_line(&toolchain(src), "fn add_squares 0 (Int Int) Int (let ((* #1 #1)) (let ((+ #0 (* #1 #1))) (+ #1 #0)))");
+        has_line(&toolchain(src), "fn kernel.t.add_squares 0 (Int Int) Int (let ((* #1 #1)) (let ((+ #0 (* #1 #1))) (+ #1 #0)))");
     }
 
     /// A dotted citation names an identity, in full or from the file's own
@@ -454,7 +457,7 @@ mod tests {
         assert_eq!(eval::eval(&m, &ast::Expr::Call("lib.go".into(), vec![])).unwrap(), int(6));
         assert_eq!(
             plain::out::dump(&l.t),
-            "fn go 0 () Int (top (push 5 (Stack.mk 1)))\nfn push 0 (Int Stack) Stack (match #0 ((Stack.mk _) (Stack.mk (+ #0 #2))))\nfn top 0 (Stack) Int (match #0 ((Stack.mk _) #0))\ntype Stack 0 (Stack.mk Int)\n"
+            "fn lib.go 0 () Int (lib.top (lib.push 5 (lib.Stack.mk 1)))\nfn lib.push 0 (Int lib.Stack) lib.Stack (match #0 ((lib.Stack.mk _) (lib.Stack.mk (+ #0 #2))))\nfn lib.top 0 (lib.Stack) Int (match #0 ((lib.Stack.mk _) #0))\ntype lib.Stack 0 (lib.Stack.mk Int)\n"
         );
     }
 
@@ -474,7 +477,7 @@ mod tests {
         assert_eq!(f.params[1], f.ret);
         assert!(matches!(f.ret, ast::Type::TVar(_)));
         assert_eq!(eval_str(src, "(first (cons 7 nil) 0)"), int(7));
-        has_line(&l, "fn first 1 ((List ?0) ?0) ?0 (match #1 (List.nil #0) ((List.cons _ _) #1))");
+        has_line(&l, "fn kernel.t.first 1 ((List ?0) ?0) ?0 (match #1 (List.nil #0) ((List.cons _ _) #1))");
         has_line(&l, "type List 1 (List.nil) (List.cons ?0 (List ?0))");
     }
 
@@ -687,11 +690,11 @@ mod tests {
         assert!(l.t.unread.is_empty(), "{:?}", l.t.unread);
         assert_eq!(
             plain::out::dump(&l.t),
-            "fn empty 0 () Stack (Stack.mk 0)
-fn go 0 () Int (top (push 5 (push 2 (empty))))
-fn push 0 (Int Stack) Stack (match #0 ((Stack.mk _) (Stack.mk (+ #0 #2))))
-fn top 0 (Stack) Int (match #0 ((Stack.mk _) #0))
-type Stack 0 (Stack.mk Int)
+            "fn app.go 0 () Int (lib.top (lib.push 5 (lib.push 2 (lib.empty))))
+fn lib.empty 0 () lib.Stack (lib.Stack.mk 0)
+fn lib.push 0 (Int lib.Stack) lib.Stack (match #0 ((lib.Stack.mk _) (lib.Stack.mk (+ #0 #2))))
+fn lib.top 0 (lib.Stack) Int (match #0 ((lib.Stack.mk _) #0))
+type lib.Stack 0 (lib.Stack.mk Int)
 "
         );
         let m = plain::out::module(&l.t);
@@ -712,11 +715,11 @@ type Stack 0 (Stack.mk Int)
         assert!(l.t.unread.is_empty(), "{:?}", l.t.unread);
         assert_eq!(
             plain::out::dump(&l.t),
-            "fn Pos.of 0 (Nat) Pos (Pos.mk #0)
-fn Pos.val 0 (Pos) Nat (match #0 ((Pos.mk _) #0))
-fn back 0 () Nat (Pos.val (three))
-fn three 0 () Pos (Pos.of 3)
-type Pos 0 (Pos.mk Nat)
+            "fn app.back 0 () Nat (lib.Pos.val (app.three))
+fn app.three 0 () lib.Pos (lib.Pos.of 3)
+fn lib.Pos.of 0 (Nat) lib.Pos (lib.Pos.mk #0)
+fn lib.Pos.val 0 (lib.Pos) Nat (match #0 ((lib.Pos.mk _) #0))
+type lib.Pos 0 (lib.Pos.mk Nat)
 "
         );
         let m = plain::out::module(&l.t);
@@ -736,10 +739,10 @@ type Pos 0 (Pos.mk Nat)
         assert!(l.t.unread.is_empty(), "{:?}", l.t.unread);
         assert_eq!(
             plain::out::dump(&l.t),
-            "fn B.get 0 (B) Nat (match #0 ((B.mk _ _) #0))
-fn c 0 (B) Nat (B.get #0)
-type A 0 (A.mk Nat)
-type B 0 (B.mk A Nat)
+            "fn app.c 0 (lib.B) Nat (lib.B.get #0)
+fn lib.B.get 0 (lib.B) Nat (match #0 ((lib.B.mk _ _) #0))
+type lib.A 0 (lib.A.mk Nat)
+type lib.B 0 (lib.B.mk lib.A Nat)
 "
         );
     }
@@ -765,10 +768,10 @@ type B 0 (B.mk A Nat)
         assert!(l.t.unread.is_empty(), "{:?}", l.t.unread);
         assert_eq!(
             plain::out::dump(&l.t),
-            "fn go 0 () Int (top (push 5 (Stack.Mk (Int.ediv 7 2))))
-fn push 0 (Int Stack) Stack (match #0 ((Stack.Mk _) (Stack.Mk (+ #0 #2))))
-fn top 0 (Stack) Int (match #0 ((Stack.Mk _) #0))
-type Stack 0 (Stack.Mk Int)
+            "fn a.app.go 0 () Int (a.app.top (a.lib.push 5 (a.lib.Stack.Mk (Int.ediv 7 2))))
+fn a.app.top 0 (a.lib.Stack) Int (match #0 ((a.lib.Stack.Mk _) #0))
+fn a.lib.push 0 (Int a.lib.Stack) a.lib.Stack (match #0 ((a.lib.Stack.Mk _) (a.lib.Stack.Mk (+ #0 #2))))
+type a.lib.Stack 0 (a.lib.Stack.Mk Int)
 "
         );
         let m = plain::out::module(&l.t);
@@ -813,12 +816,12 @@ type Stack 0 (Stack.Mk Int)
         assert!(l.t.unread.is_empty(), "{:?}", l.t.unread);
         let dump = plain::out::dump(&l.t);
         for line in [
-            "fn pred 0 (Nat) Nat (Nat.sub #0 1)",
-            "fn half 0 (Int) Int (Int.ediv #0 2)",
-            "fn small 0 (Nat) Bool (if (< #0 10) (Bool.true) (Bool.false))",
-            "fn firsts 0 ((List Nat)) (List Nat) (match #0 (List.nil (List.nil)) ((List.cons _ _) (List.cons (pred #1) (firsts #0))))",
-            "fn index 0 (Fin) Nat #0",
-            "fn clamp 0 (Nat) Fin #0",
+            "fn app.pred 0 (Nat) Nat (Nat.sub #0 1)",
+            "fn app.half 0 (Int) Int (Int.ediv #0 2)",
+            "fn app.small 0 (Nat) Bool (if (< #0 10) (Bool.true) (Bool.false))",
+            "fn app.firsts 0 ((List Nat)) (List Nat) (match #0 (List.nil (List.nil)) ((List.cons _ _) (List.cons (app.pred #1) (app.firsts #0))))",
+            "fn app.index 0 (Fin) Nat #0",
+            "fn app.clamp 0 (Nat) Fin #0",
             "type Bool 0 (Bool.false) (Bool.true)",
             "type List 1 (List.nil) (List.cons ?0 (List ?0))",
         ] {
@@ -848,15 +851,15 @@ type Stack 0 (Stack.Mk Int)
 "#;
         let (root, l) = closure(&[("app.shard", app)], "");
         assert!(l.t.unread.is_empty(), "{:?}", l.t.unread);
-        assert_eq!(plain::out::dump(&l.t), "fn all 0 ((L Int)) (L Int) (app_each.of.app_inc_0 #0)
-fn app_each.of.app_inc_0 0 ((L Int)) (L Int) (match #0 (L.N (L.N)) ((L.C _ _) (L.C (inc #1) (app_each.of.app_inc_0 #0))))
-fn app_each.of.app_shift_lam_1_1 0 (Int (L Int)) (L Int) (match #0 (L.N (L.N)) ((L.C _ _) (L.C (shift.lam_1 #3 #1) (app_each.of.app_shift_lam_1_1 #3 #0))))
-fn go 0 () Int (+ (head (all (L.C 1 (L.N)))) (head (shift 10 (L.C 5 (L.N)))))
-fn head 0 ((L Int)) Int (match #0 (L.N 0) ((L.C _ _) #1))
-fn inc 0 (Int) Int (+ #0 1)
-fn shift 0 (Int (L Int)) (L Int) (app_each.of.app_shift_lam_1_1 #1 #0)
-fn shift.lam_1 0 (Int Int) Int (+ #0 #1)
-type L 1 (L.N) (L.C ?0 (L ?0))
+        assert_eq!(plain::out::dump(&l.t), "fn app.all 0 ((app.L Int)) (app.L Int) (app.app_each.of.app_inc_0 #0)
+fn app.app_each.of.app_inc_0 0 ((app.L Int)) (app.L Int) (match #0 (app.L.N (app.L.N)) ((app.L.C _ _) (app.L.C (app.inc #1) (app.app_each.of.app_inc_0 #0))))
+fn app.app_each.of.app_shift_lam_1_1 0 (Int (app.L Int)) (app.L Int) (match #0 (app.L.N (app.L.N)) ((app.L.C _ _) (app.L.C (app.shift.lam_1 #3 #1) (app.app_each.of.app_shift_lam_1_1 #3 #0))))
+fn app.go 0 () Int (+ (app.head (app.all (app.L.C 1 (app.L.N)))) (app.head (app.shift 10 (app.L.C 5 (app.L.N)))))
+fn app.head 0 ((app.L Int)) Int (match #0 (app.L.N 0) ((app.L.C _ _) #1))
+fn app.inc 0 (Int) Int (+ #0 1)
+fn app.shift 0 (Int (app.L Int)) (app.L Int) (app.app_each.of.app_shift_lam_1_1 #1 #0)
+fn app.shift.lam_1 0 (Int Int) Int (+ #0 #1)
+type app.L 1 (app.L.N) (app.L.C ?0 (app.L ?0))
 ");
         let m = plain::out::module(&l.t);
         let call = ast::Expr::Call("app.go".into(), vec![]);
@@ -878,9 +881,9 @@ type L 1 (L.N) (L.C ?0 (L ?0))
 "#;
         let (root, l) = closure(&[("app.shard", app)], "");
         assert!(l.t.unread.is_empty(), "{:?}", l.t.unread);
-        assert_eq!(plain::out::dump(&l.t), "fn app_pick_Int.of.app_go_lam_1_0 0 (Int Int) Int (if (< #0 0) #1 (go.lam_1 #0))
-fn go 0 (Int) Int (app_pick_Int.of.app_go_lam_1_0 (- 1 2) #0)
-fn go.lam_1 0 (Int) Int (+ #0 1)
+        assert_eq!(plain::out::dump(&l.t), "fn app.app_pick_Int.of.app_go_lam_1_0 0 (Int Int) Int (if (< #0 0) #1 (app.go.lam_1 #0))
+fn app.go 0 (Int) Int (app.app_pick_Int.of.app_go_lam_1_0 (- 1 2) #0)
+fn app.go.lam_1 0 (Int) Int (+ #0 1)
 ");
         let m = plain::out::module(&l.t);
         let neg = ast::Expr::Call("app.go".into(), vec![ast::Expr::IntLit((-5).into())]);
@@ -909,15 +912,15 @@ fn go.lam_1 0 (Int) Int (+ #0 1)
 "#;
         let (root, l) = closure(&[("app.shard", app)], "");
         assert!(l.t.unread.is_empty(), "{:?}", l.t.unread);
-        assert_eq!(plain::out::dump(&l.t), "fn app_mk_Int.of.app_idf_0 0 (Int) (L Int) (L.N)
-fn app_pick2_Int.of.app_idf_0 0 (Int Int Int) Int (if (< (idf #0) 0) #2 #1)
-fn bound 0 (Int) Int (let ((- 1 2)) (app_pick2_Int.of.app_idf_0 #0 #0 #1))
-fn expected 0 (Int) Int (app_pick2_Int.of.app_idf_0 (- 1 2) 7 #0)
-fn idf 0 (Int) Int #0
-fn made 0 (Int) (L Int) (app_mk_Int.of.app_idf_0 #0)
-fn paired 1 (?0) (P ?0 Int) (let ((P.MkP #0 (- 1 2))) #0)
-type L 1 (L.N) (L.C ?0 (L ?0))
-type P 2 (P.MkP ?0 ?1)
+        assert_eq!(plain::out::dump(&l.t), "fn app.app_mk_Int.of.app_idf_0 0 (Int) (app.L Int) (app.L.N)
+fn app.app_pick2_Int.of.app_idf_0 0 (Int Int Int) Int (if (< (app.idf #0) 0) #2 #1)
+fn app.bound 0 (Int) Int (let ((- 1 2)) (app.app_pick2_Int.of.app_idf_0 #0 #0 #1))
+fn app.expected 0 (Int) Int (app.app_pick2_Int.of.app_idf_0 (- 1 2) 7 #0)
+fn app.idf 0 (Int) Int #0
+fn app.made 0 (Int) (app.L Int) (app.app_mk_Int.of.app_idf_0 #0)
+fn app.paired 1 (?0) (app.P ?0 Int) (let ((app.P.MkP #0 (- 1 2))) #0)
+type app.L 1 (app.L.N) (app.L.C ?0 (app.L ?0))
+type app.P 2 (app.P.MkP ?0 ?1)
 ");
         let m = plain::out::module(&l.t);
         let at = |f: &str, x: i64| eval::eval(&m, &ast::Expr::Call(f.into(), vec![ast::Expr::IntLit(x.into())])).unwrap();
@@ -953,8 +956,8 @@ type P 2 (P.MkP ?0 ?1)
         let (root, l) = closure(&[("app.shard", app)], "");
         assert_eq!(l.t.unread.len(), 1);
         assert_eq!((l.t.unread[0].0.as_str(), l.t.unread[0].1.0), ("app", "derive"));
-        assert_eq!(plain::out::dump(&l.t), "fn inc 0 (Int) Int (+ #0 1)
-type Coin 0 (Coin.H) (Coin.T)
+        assert_eq!(plain::out::dump(&l.t), "fn app.inc 0 (Int) Int (+ #0 1)
+type app.Coin 0 (app.Coin.H) (app.Coin.T)
 ");
         let _ = std::fs::remove_dir_all(root);
     }
@@ -994,17 +997,17 @@ type Coin 0 (Coin.H) (Coin.T)
         let (root, l) = closure(&[("a/lib.shard", lib), ("a/app.shard", app)], "");
         assert!(l.t.unread.is_empty(), "{:?}", l.t.unread);
         for line in [
-            "type Span 0 (Span.mk Nat Nat)",
-            "type Box 1 (Box.mk ?0 Nat)",
-            "type Ev 0 (Ev.mk Nat)",
-            "fn span 0 (Nat) Span (Span.mk #0 #0)",
-            "fn wide 0 (Span Nat) Span (Span.mk (match #1 ((Span.mk _ _) #1)) #0)",
-            "fn width 0 (Span) Nat (Nat.sub (match #0 ((Span.mk _ _) #0)) (match #0 ((Span.mk _ _) #1)))",
-            "fn ends 0 (Span) Nat (match #0 ((Span.mk _ _) (+ #1 #0)))",
-            "fn boxed 0 (Int) (Box Int) (Box.mk #0 2)",
-            "fn unbox 1 ((Box ?0)) ?0 (match #0 ((Box.mk _ _) #1))",
-            "fn of 0 (Nat) Ev (Ev.mk #0)",
-            "fn ev_up 0 (Ev) Ev (match #0 ((Ev.mk _) (Ev.mk (+ #0 2))))",
+            "type a.app.Span 0 (a.app.Span.mk Nat Nat)",
+            "type a.app.Box 1 (a.app.Box.mk ?0 Nat)",
+            "type a.lib.Ev 0 (a.lib.Ev.mk Nat)",
+            "fn a.app.span 0 (Nat) a.app.Span (a.app.Span.mk #0 #0)",
+            "fn a.app.wide 0 (a.app.Span Nat) a.app.Span (a.app.Span.mk (match #1 ((a.app.Span.mk _ _) #1)) #0)",
+            "fn a.app.width 0 (a.app.Span) Nat (Nat.sub (match #0 ((a.app.Span.mk _ _) #0)) (match #0 ((a.app.Span.mk _ _) #1)))",
+            "fn a.app.ends 0 (a.app.Span) Nat (match #0 ((a.app.Span.mk _ _) (+ #1 #0)))",
+            "fn a.app.boxed 0 (Int) (a.app.Box Int) (a.app.Box.mk #0 2)",
+            "fn a.app.unbox 1 ((a.app.Box ?0)) ?0 (match #0 ((a.app.Box.mk _ _) #1))",
+            "fn a.app.of 0 (Nat) a.lib.Ev (a.lib.Ev.mk #0)",
+            "fn a.lib.ev_up 0 (a.lib.Ev) a.lib.Ev (match #0 ((a.lib.Ev.mk _) (a.lib.Ev.mk (+ #0 2))))",
         ] {
             has_line(&l, line);
         }
@@ -1034,7 +1037,7 @@ type Coin 0 (Coin.H) (Coin.T)
 "#;
         let (root, l) = closure(&[("app.shard", app)], "");
         assert!(l.t.unread.is_empty(), "{:?}", l.t.unread);
-        assert_eq!(plain::out::dump(&l.t), "fn inc 0 (Int) Int (+ #0 1)\ntype In 0 (In.mk Nat)\n");
+        assert_eq!(plain::out::dump(&l.t), "fn app.inc 0 (Int) Int (+ #0 1)\ntype app.In 0 (app.In.mk Nat)\n");
         let _ = std::fs::remove_dir_all(root);
     }
 
@@ -1049,7 +1052,7 @@ type Coin 0 (Coin.H) (Coin.T)
 "#;
         let (root, l) = closure(&[("app.shard", app)], "");
         assert!(l.t.unread.is_empty(), "{:?}", l.t.unread);
-        assert_eq!(plain::out::dump(&l.t), "fn q_n 0 (Q) Nat (match #0 ((Q.mk _) #0))\ntype Q 0 (Q.mk Nat)\n");
+        assert_eq!(plain::out::dump(&l.t), "fn app.q_n 0 (app.Q) Nat (match #0 ((app.Q.mk _) #0))\ntype app.Q 0 (app.Q.mk Nat)\n");
         let _ = std::fs::remove_dir_all(root);
     }
 
@@ -1081,7 +1084,7 @@ type Coin 0 (Coin.H) (Coin.T)
         for f in ["app.ga", "app.gh", "app.gs"] {
             assert_eq!(why(f).len(), 1, "{f}: {:?}", l.t.unread);
         }
-        assert_eq!(plain::out::dump(&l.t), "fn inc 0 (Int) Int (+ #0 1)\ntype Fact 0 (Fact.F)\n");
+        assert_eq!(plain::out::dump(&l.t), "fn app.inc 0 (Int) Int (+ #0 1)\ntype app.Fact 0 (app.Fact.F)\n");
         let _ = std::fs::remove_dir_all(root);
     }
 
@@ -1098,8 +1101,8 @@ type Coin 0 (Coin.H) (Coin.T)
         let (root, l) = closure(&[("app.shard", &app)], "");
         assert!(started.elapsed().as_secs() < 5, "{:?}", started.elapsed());
         assert!(l.t.unread.is_empty(), "{:?}", l.t.unread);
-        has_line(&l, "type S20 0 (S20.mk S19 S19)");
-        has_line(&l, "type S0 0 (S0.mk Nat)");
+        has_line(&l, "type app.S20 0 (app.S20.mk app.S19 app.S19)");
+        has_line(&l, "type app.S0 0 (app.S0.mk Nat)");
         let _ = std::fs::remove_dir_all(root);
     }
 
@@ -1119,7 +1122,7 @@ type Coin 0 (Coin.H) (Coin.T)
         let (root, l) = closure(&[("app.shard", app)], "");
         let of_pix: Vec<&str> = l.t.unread.iter().filter(|(n, _)| n == "app.Pix").map(|(_, u)| u.0).collect();
         assert_eq!(of_pix, ["structure_field"], "{:?}", l.t.unread);
-        assert_eq!(plain::out::dump(&l.t), "fn inc 0 (Int) Int (+ #0 1)\n");
+        assert_eq!(plain::out::dump(&l.t), "fn app.inc 0 (Int) Int (+ #0 1)\n");
         let _ = std::fs::remove_dir_all(root);
     }
 
@@ -1174,17 +1177,17 @@ type Coin 0 (Coin.H) (Coin.T)
             "{:?}",
             l.t.unread
         );
-        has_line(&l, "fn get 0 (S) Nat (match #0 ((S.mk _) #0))");
-        has_line(&l, "fn at 0 (Nat) Nat #0");
+        has_line(&l, "fn app.get 0 (app.S) Nat (match #0 ((app.S.mk _) #0))");
+        has_line(&l, "fn app.at 0 (Nat) Nat #0");
         // a type with no reading opens no constructor's name: `wmk.of` is the function
-        has_line(&l, "fn opened 0 () Nat (wmk.of 3)");
+        has_line(&l, "fn app.opened 0 () Nat (app.wmk.of 3)");
         let _ = std::fs::remove_dir_all(root);
         // a structure named with a universe list implements no `sig type` of its view
         let view = "(sig type S)\n(sig fn get ((s S)) Init.Nat)\n";
         let imp = "(structure S.{u} () (a Init.Nat))\n(fn get ((s S)) Init.Nat (S.a s))\n";
         let main = "(import \"lib\")\n(fn q ((s lib.S)) Init.Nat (lib.get s))\n";
         let (root, l) = closure(&[("lib/mod.req.shard", view), ("lib/lib.shard", imp), ("main.shard", main)], FACTS);
-        assert!(plain::out::dump(&l.t).contains("sigtype S 0"), "{}", plain::out::dump(&l.t));
+        assert!(plain::out::dump(&l.t).contains("sigtype lib.S 0"), "{}", plain::out::dump(&l.t));
         let _ = std::fs::remove_dir_all(root);
         for (bad, why) in [
             ("\u{feff}(fn q () Init.Nat 5)\n", "unknown_form"),

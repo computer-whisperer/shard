@@ -12,16 +12,21 @@
 ;;; Below the externs, the calls as a program writes them: a text is the library's `String`
 ;;; (std/string) and a run of bytes its `ByteArray` (std/bytearray). The run is made of the
 ;;; host's list, and the list of a run, by the byte array's own two functions
-;;; (`ByteArray.ofNats`, `ByteArray.toNats`), whose laws a proof about a program cites. A
-;;; file's CONTENT is a run of bytes: it is input not yet read, and what reads it says where
-;;; it is text.
+;;; (`ByteArray.ofNats`, `ByteArray.toNats`), whose laws a proof about a program cites. Those
+;;; two are stated over the library's list (std/list) and the host's list is Init's, so each
+;;; call below makes the one of the other, a cell a cell (`List.ofInit`, `List.toInit`;
+;;; std/list_init.shard). Every list THIS file hands or takes is Init's, as the externs' are:
+;;; a command line's arguments are a list of the host's. A file's CONTENT is a run of bytes:
+;;; it is input not yet read, and what reads it says where it is text.
 
 (import "string")
 (import "bytearray")
+(import "list_init.shard")
 (use Init Bool Int List Nat Option Prod)
 (use Init.List cons nil)
 (use Init.Option none some)
 (use std.bytearray)
+(use std.list_init)
 (use std.string)
 (type World (World Nat))
 
@@ -42,7 +47,7 @@
   (measure (struct as))
   (match as
     (nil nil)
-    ((cons a r) (cons (ByteArray.ofNats a) (runs_of r)))))
+    ((cons a r) (cons (ByteArray.ofNats (List.ofInit a)) (runs_of r)))))
 (fn args_bytes ((w World)) (Prod (List ByteArray) World)
   (match (get_args w)
     ((Prod.mk args w1) (Prod.mk (runs_of args) w1))))
@@ -65,26 +70,30 @@
   (match (args_bytes w)
     ((Prod.mk args w1) (Prod.mk (texts_of_runs? args) w1))))
 ;; a text, and a run of bytes, to standard output
-(fn print ((s String) (w World)) World (write (ByteArray.toNats (String.toUTF8 s)) w))
-(fn print_line ((s String) (w World)) World (write_line (ByteArray.toNats (String.toUTF8 s)) w))
-(fn write_bytes ((b ByteArray) (w World)) World (write (ByteArray.toNats b) w))
+(fn print ((s String) (w World)) World (write (List.toInit (ByteArray.toNats (String.toUTF8 s))) w))
+(fn print_line ((s String) (w World)) World
+  (write_line (List.toInit (ByteArray.toNats (String.toUTF8 s))) w))
+(fn write_bytes ((b ByteArray) (w World)) World (write (List.toInit (ByteArray.toNats b)) w))
 ;; what a read handed back, as a run
 (fn held_run ((r (Option (List Nat)))) (Option ByteArray)
   (match r
-    ((some bs) (some (ByteArray.ofNats bs)))
+    ((some bs) (some (ByteArray.ofNats (List.ofInit bs))))
     (none none)))
 ;; a file named by a text: read whole, read by range, written whole
 (fn read_file_at ((path String) (w World)) (Prod (Option ByteArray) World)
-  (match (read_file (ByteArray.toNats (String.toUTF8 path)) w)
+  (match (read_file (List.toInit (ByteArray.toNats (String.toUTF8 path))) w)
     ((Prod.mk r w1) (Prod.mk (held_run r) w1))))
 (fn read_range_at ((path String) (off Int) (n Int) (w World)) (Prod (Option ByteArray) World)
-  (match (read_range (ByteArray.toNats (String.toUTF8 path)) off n w)
+  (match (read_range (List.toInit (ByteArray.toNats (String.toUTF8 path))) off n w)
     ((Prod.mk r w1) (Prod.mk (held_run r) w1))))
 (fn write_file_at ((path String) (b ByteArray) (w World)) (Prod Bool World)
-  (write_file (ByteArray.toNats (String.toUTF8 path)) (ByteArray.toNats b) w))
+  (write_file (List.toInit (ByteArray.toNats (String.toUTF8 path)))
+    (List.toInit (ByteArray.toNats b))
+    w))
 ;; a run of bytes and a newline to standard output
-(fn write_bytes_line ((b ByteArray) (w World)) World (write_line (ByteArray.toNats b) w))
+(fn write_bytes_line ((b ByteArray) (w World)) World
+  (write_line (List.toInit (ByteArray.toNats b)) w))
 ;; a file named by a run of bytes, whatever the bytes: read whole
 (fn read_file_at_bytes ((path ByteArray) (w World)) (Prod (Option ByteArray) World)
-  (match (read_file (ByteArray.toNats path) w)
+  (match (read_file (List.toInit (ByteArray.toNats path)) w)
     ((Prod.mk r w1) (Prod.mk (held_run r) w1))))

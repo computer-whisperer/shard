@@ -28,7 +28,7 @@
 #   v3/build.sh --keep   after the loader's binary is built: the kept checks of the toolchain's
 #                        two views and of the library's text, with the run of bytes and the byte
 #                        it stands on, made or found standing by one load on that binary (KEPT
-#                        CHECKS, below); exit 0 = the five records stand
+#                        CHECKS, below); exit 0 = the six records stand
 #   v3/build.sh --stamp NAME   the stamp v3/bin/NAME would carry now (empty: never emitted)
 #   v3/build.sh --list   the inventory: NAME SRC
 #   v3/build.sh --shim   the engine shim v3/bin/eval (--all writes it last): the bootstrap's
@@ -100,15 +100,15 @@
 # stand, so a record is read only by the loader that wrote it, and the records of other loaders
 # are removed when a new directory is made. A build that rests on a kept check is a checked
 # build and is stamped as one; its OK line says what became of each check (`kept checks:
-# std/string used, std/bytearray used, std/uint used, kernel/k used, meta used`). `--no-kept` asks for the load that checks everything itself; the
+# std/string used, std/bytearray used, std/uint used, std/list used, kernel/k used, meta used`). `--no-kept` asks for the load that checks everything itself; the
 # roots of the inventory keep and use none, and so does CI's check of the toolchain's sources
 # (kernel/test/toolchain_check.sh).
 # Builds started at the same moment each find no record, and each makes them itself: nothing
-# is saved. `--keep` makes them first — one load of the five directories alone, no program
+# is saved. `--keep` makes them first — one load of the six directories alone, no program
 # built —, and CI's native job runs it before the compile step's builds start (v3/native.sh).
 #
 # THE STAMP: sha256 over the root's closure sources (the emit's `sources` list),
-# the toolchain's sources — v3/kernel/*.shard v3/ast/*.shard v3/meta/*.shard v3/meta/prog/*.shard, the back end among them, the loader's command v3/tools/load.shard, k/*.shard, k's view, and of the library what those call: v3/std/init_list.shard, the host file v3/std/host.shard, v3/std/string/*.shard and, under the text, v3/std/bytearray/*.shard and v3/std/uint/*.shard —,
+# the toolchain's sources — v3/kernel/*.shard v3/ast/*.shard v3/meta/*.shard v3/meta/prog/*.shard, the back end among them, the loader's command v3/tools/load.shard, k/*.shard, k's view, and of the library what those call: v3/std/init_list.shard, the crossing between the two lists v3/std/list_init.shard, the host file v3/std/host.shard, v3/std/string/*.shard and, under the text, v3/std/bytearray/*.shard, v3/std/uint/*.shard and v3/std/list/*.shard —,
 # the runtime (v3/kernel/rt.h) and the compiler's flags — v3/bin/NAME.stamp beside the binary;
 # the tie and the shim refuse a stale one. A stamp covers every file that can enter the binary:
 # the `sources` list names a view by its mod.req.shard alone, never the implementation behind
@@ -151,7 +151,7 @@ stamp_files() {
   if [ -s "v3/bin/emit/$1/extra" ]; then
     while IFS= read -r d; do find "$d" -name '*.shard' | LC_ALL=C sort; done < "v3/bin/emit/$1/extra"
   fi
-  printf '%s\n' v3/kernel/*.shard v3/ast/*.shard v3/meta/*.shard v3/meta/prog/*.shard v3/tools/load.shard v3/kernel/k/*.shard v3/std/init_list.shard v3/std/host.shard v3/std/string/*.shard v3/std/bytearray/*.shard v3/std/uint/*.shard v3/kernel/init.facts v3/kernel/rt.h
+  printf '%s\n' v3/kernel/*.shard v3/ast/*.shard v3/meta/*.shard v3/meta/prog/*.shard v3/tools/load.shard v3/kernel/k/*.shard v3/std/init_list.shard v3/std/list_init.shard v3/std/host.shard v3/std/string/*.shard v3/std/bytearray/*.shard v3/std/uint/*.shard v3/std/list/*.shard v3/kernel/init.facts v3/kernel/rt.h
 }
 # the stamp of NAME from its emitted sources list; empty when never emitted
 stamp_of() {
@@ -295,7 +295,7 @@ build_one() {
   # reach (its REACH lines, paths from the root; the library's under v3) and any named
   { for x in "$@"; do echo "${x%/}"; done
     sed -n 's/^REACH //p' "$log" | while IFS= read -r x; do case $x in std/*) echo "v3/$x";; *) echo "$root/$x";; esac; done
-  } | while IFS= read -r x; do case $x in v3/kernel/k|v3/std/string|v3/std/bytearray|v3/std/uint) ;; *) [ -d "$x" ] && echo "$x";; esac; done | LC_ALL=C sort -u > "$emit/extra"
+  } | while IFS= read -r x; do case $x in v3/kernel/k|v3/std/string|v3/std/bytearray|v3/std/uint|v3/std/list) ;; *) [ -d "$x" ] && echo "$x";; esac; done | LC_ALL=C sort -u > "$emit/extra"
   entry=$(sed -n 's/^EMIT: .* entry=\([^ ]*\).*/\1/p' "$log" | tail -1)
   [ -n "$entry" ] && [ -s "$emit/$entry" ] || { echo "FAIL: $name: no entry file after the emit"; tail -2 "$log" | cut -c1-200; return 1; }
   s=$(date +%s)
@@ -371,17 +371,17 @@ case ${1:-} in
     engine=${V3_ALL_ENGINE:-native}; [ "$src" = v3/tools/load.shard ] && engine=bootstrap
     build_one "$engine" "$name" "$src" "v3/bin/$name" v3;;
   --tie-one) tie_one "$2" "$3";;   # NAME SRC (the --tie worker)
-  --keep)   # the five directories loaded alone with --kept: each record made or found
+  --keep)   # the six directories loaded alone with --kept: each record made or found
     ensure_index || exit 1
     loader_current || { echo "v3/build.sh --keep: v3/bin/load is missing or stale (v3/build.sh --all)"; exit 1; }
     read -r EXPORT INDEX < <(v3/kernel/test/init_index.sh --current 2>/dev/null) && [ -n "${INDEX:-}" ] || { echo "v3/build.sh --keep: no Init index (v3/export.sh, kernel/test/init_index.sh)"; exit 1; }
     kd=$(kept_dir); log=$(mktemp); trap 'rm -f "$log"' EXIT
     s=$(date +%s)
-    v3/bin/load --root v3 --init "$EXPORT" --init-index "$INDEX" --kept "$kd" v3/std/string v3/std/bytearray v3/std/uint v3/kernel/k v3/meta > "$log" 2>&1; rc=$?
+    v3/bin/load --root v3 --init "$EXPORT" --init-index "$INDEX" --kept "$kd" v3/std/string v3/std/bytearray v3/std/uint v3/std/list v3/kernel/k v3/meta > "$log" 2>&1; rc=$?
     kept=$(sed -n 's/^KEPT \([^ ]*\) \([a-z]*\).*/\1 \2/p' "$log" | paste -sd, - | sed 's/,/, /g')
     # a record stands where the loader used one or wrote one after its check (`checked`); it
     # says `unkept` of a directory it will not keep and `failed` of one its check refused
-    if [ "$rc" = 0 ] && [ "$(grep -c -E '^KEPT [^ ]+ (used|checked)' "$log")" = 5 ]; then
+    if [ "$rc" = 0 ] && [ "$(grep -c -E '^KEPT [^ ]+ (used|checked)' "$log")" = 6 ]; then
       echo "v3/build.sh --keep: $kept, in $(secs $s) s ($kd)"; exit 0
     fi
     echo "FAIL: --keep: the load exits $rc${kept:+; $kept}"; grep -m3 -E '^(KEPT|REFUSE|ERROR|READ-ERROR|LOAD-ERROR|IMPL REFUSE|IMPL-ERROR) ' "$log" | cut -c1-300

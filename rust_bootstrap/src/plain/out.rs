@@ -5,42 +5,26 @@
 
 use crate::ast;
 
-use super::{Decl, ETy, Lit, Pat, Tables, Tm, last_component};
+use super::{Decl, ETy, Lit, Pat, Tables, Tm};
 
 /// A constructor prints under its type: the last two components of its identity
 /// (dump.shard dm_ctor) — Init has several constructors named `mk`.
 fn ctor_name(n: &str) -> &str {
-    match n.rmatch_indices('.').nth(1) {
-        Some((i, _)) => &n[i + 1..],
-        None => n,
-    }
+    n
 }
 
 /// A head prints as its identity beyond the module it was declared in.
-fn head(t: &Tables, n: &str) -> String {
-    match t.module_of(n) {
-        None => last_component(n).to_string(),
-        Some(m) => {
-            let mc: Vec<&str> = if m.is_empty() { Vec::new() } else { m.split('.').collect() };
-            let nc: Vec<&str> = n.split('.').collect();
-            let mut k = 0;
-            // the last component always prints: a function named like its file in a sealed
-            // directory (`meta.elab` in the module `meta.elab`) is `elab` (dump.shard dm_drop_common)
-            while k < mc.len() && k + 1 < nc.len() && mc[k] == nc[k] {
-                k += 1;
-            }
-            nc[k..].join(".")
-        }
-    }
+fn head(_t: &Tables, n: &str) -> String {
+    n.to_string()
 }
 
 fn ty(t: &ETy, order: &[usize]) -> String {
     match t {
         ETy::Var(i) => format!("?{}", order.iter().position(|x| x == i).unwrap_or(*i)),
-        ETy::Con(n, args) if args.is_empty() => last_component(n).to_string(),
+        ETy::Con(n, args) if args.is_empty() => n.to_string(),
         ETy::Con(n, args) => {
             let inner: Vec<String> = args.iter().map(|a| ty(a, order)).collect();
-            format!("({} {})", last_component(n), inner.join(" "))
+            format!("({} {})", n, inner.join(" "))
         }
     }
 }
@@ -126,7 +110,7 @@ pub fn dump(t: &Tables) -> String {
     for n in &t.order {
         match &t.decls[n] {
             Decl::Ind { name, nparams, ctors } => {
-                let mut s = format!("type {} {}", last_component(name), nparams);
+                let mut s = format!("type {} {}", name, nparams);
                 for (c, fts) in ctors {
                     s.push_str(&format!(" ({}", ctor_name(c)));
                     for ft in fts {
@@ -147,7 +131,7 @@ pub fn dump(t: &Tables) -> String {
             Decl::Sig { name, params, ret, .. } => {
                 lines.push(format!("sig {} {}", head(t, name), signature(params, ret)));
             }
-            Decl::SigType { name, arity } => lines.push(format!("sigtype {} {}", last_component(name), arity)),
+            Decl::SigType { name, arity } => lines.push(format!("sigtype {} {}", name, arity)),
         }
     }
     lines.sort();

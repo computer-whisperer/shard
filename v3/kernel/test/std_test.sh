@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # v3/kernel/test/std_test.sh — the library's gate: every file under v3/std, its modules'
-# directories (v3/std/string, v3/std/uint, v3/std/bytearray, each checked against its view),
+# directories (v3/std/string, v3/std/uint, v3/std/bytearray, v3/std/list, each checked against
+# its view),
 # the modules' examples and the files that tie them to Lean's (v3/std/tie/string.shard, with the
 # two files beside it that run Lean's text functions, tie/char.shard and tie/bytes.shard) loaded
 # in ONE process, Init on demand shared across them, and linked.
@@ -62,11 +63,10 @@ s=$(date +%s)
 "$EVAL" direct v3/tools/load.shard --root v3 $INIT --link "${FILES[@]}" "$TIE" "$TIEC" "$TIEB" "$TIEL" "$MOD" "$BYTES" "$LISTS" v3/std/string v3/std/uint v3/std/bytearray v3/std/list > "$OUT/load.txt" 2>&1; rc=$?
 e=$(date +%s)
 checks=$((checks+1)); [ "$rc" = 0 ] || { bad "the std root did not load (exit $rc)"; grep -E 'REFUSE|READ-ERROR|ERROR|POLICY|PENDING' "$OUT/load.txt" | head -5 | cut -c1-300; }
-# the files, the ties' seven, the three examples and the four modules — and the list file twice
-# more, in two modules' own checks: the text's view and the byte array's are first read by
-# std/derive.shard, before the list file is, and each implementation, checked in a fork from
-# there, imports it for itself (IMPL MODULE std.init_list)
-checks=$((checks+1)); grep -q "^LOAD: modules $((n+16)) .* refused 0  pending 0 .* errors 0$" "$OUT/load.txt" || { bad "not every one of the $n files, the ties' seven, the three examples and the four modules loaded clean"; grep '^LOAD:' "$OUT/load.txt"; }
+# the files, the ties' seven, the three examples and the four modules: no implementation
+# imports a file for itself (the text's and the byte array's are consumers of the list's view,
+# and the list file of Init's functions is none of theirs)
+checks=$((checks+1)); grep -q "^LOAD: modules $((n+14)) .* refused 0  pending 0 .* errors 0$" "$OUT/load.txt" || { bad "not every one of the $n files, the ties' seven, the three examples and the four modules loaded clean"; grep '^LOAD:' "$OUT/load.txt"; }
 # std/facts.shard: division and multiplication at Int, shifts, the bitwise low bits and recurrences
 for t in mod_lo mod_hi ediv_mod_id div_unique mod_unique mul_comm mul_assoc mul_dist bshl_z bshl_s bshr_z bshr_s land_low lor_low lxor_low band_rec bor_rec bxor_rec; do
   checks=$((checks+1)); held std.facts.$t || bad "std/facts.shard: $t not accepted under Lean's axioms alone"
@@ -170,10 +170,11 @@ for t in utf8_ok_sound utf8_append utf8_ok_complete utf8_two_range utf8_three_ra
 done
 checks=$((checks+1)); [ "$(grep -c '^DISCHARGE std\.string\.' "$OUT/load.txt")" = 98 ] || bad "std/string: $(grep -c '^DISCHARGE std\.string\.' "$OUT/load.txt") discharges, not the 98 held by name here: a parameter of the view is not held"
 # the text's implementation is a consumer of the byte array's view (a text is a run of the
-# library's bytes): its proofs rest on that view's parameters too, which the link leaves
+# library's bytes) and of the list's (what it states of a text's bytes is stated over the
+# library's list): its proofs rest on those views' parameters too, which the link leaves
 # under no theorem
-other=$(grep '^IMPL ACCEPT std\.string\.' "$OUT/load.txt" | sed -E 's/.* axioms=([^ ]*).*/\1/' | tr ',' '\n' | grep -v '^$' | grep -vx -e propext -e Quot.sound -e Classical.choice | grep -v -e '^std\.bytearray\.ByteArray$' -e '^std\.bytearray\.ByteArray\.' | sort -u | paste -sd' ')
-checks=$((checks+1)); [ -z "$other" ] && [ "$(grep -c '^IMPL ACCEPT std\.string\.' "$OUT/load.txt")" -ge 100 ] || bad "std/string: the implementation's proofs rest on more than Lean's axioms and the byte array's view ($other), or its records are not there"
+other=$(grep '^IMPL ACCEPT std\.string\.' "$OUT/load.txt" | sed -E 's/.* axioms=([^ ]*).*/\1/' | tr ',' '\n' | grep -v '^$' | grep -vx -e propext -e Quot.sound -e Classical.choice | grep -v -e '^std\.bytearray\.ByteArray$' -e '^std\.bytearray\.ByteArray\.' -e '^std\.list\.List\.' | sort -u | paste -sd' ')
+checks=$((checks+1)); [ -z "$other" ] && [ "$(grep -c '^IMPL ACCEPT std\.string\.' "$OUT/load.txt")" -ge 100 ] || bad "std/string: the implementation's proofs rest on more than Lean's axioms, the byte array's view and the list's ($other), or its records are not there"
 for t in hello_bytes number_size read_back equal_self; do
   checks=$((checks+1)); grep -qE "^LINK examples\.string\.module_main\.$t axioms=[^ ]* params=$" "$OUT/load.txt" || bad "the text module's example: $t is not linked on no parameter"
 done
@@ -221,10 +222,11 @@ done
 checks=$((checks+1)); [ "$(grep -c '^DISCHARGE std\.bytearray\.' "$OUT/load.txt")" = 31 ] || bad "std/bytearray: $(grep -c '^DISCHARGE std\.bytearray\.' "$OUT/load.txt") discharges, not the 31 held by name here: a parameter of the view is not held"
 other=$(grep '^IMPL ACCEPT std\.uint\.' "$OUT/load.txt" | sed -E 's/.* axioms=([^ ]*).*/\1/' | tr ',' '\n' | grep -v '^$' | grep -vx -e propext -e Quot.sound -e Classical.choice | sort -u | paste -sd' ')
 checks=$((checks+1)); [ -z "$other" ] && [ "$(grep -c '^IMPL ACCEPT std\.uint\.' "$OUT/load.txt")" -ge 20 ] || bad "std/uint: the implementation's proofs rest on more than Lean's axioms ($other), or its records are not there"
-# the byte array's implementation is a consumer of the byte's view: its proofs rest on that
-# view's parameters too, which the link leaves under no theorem
-other=$(grep '^IMPL ACCEPT std\.bytearray\.' "$OUT/load.txt" | sed -E 's/.* axioms=([^ ]*).*/\1/' | tr ',' '\n' | grep -v '^$' | grep -vx -e propext -e Quot.sound -e Classical.choice | grep -v '^std\.uint\.UInt8\.' | sort -u | paste -sd' ')
-checks=$((checks+1)); [ -z "$other" ] && [ "$(grep -c '^IMPL ACCEPT std\.bytearray\.' "$OUT/load.txt")" -ge 70 ] || bad "std/bytearray: the implementation's proofs rest on more than Lean's axioms and the byte's view ($other), or its records are not there"
+# the byte array's implementation is a consumer of the byte's view and of the list's (a run
+# is known by the library's list of its bytes): its proofs rest on those views' parameters
+# too, which the link leaves under no theorem
+other=$(grep '^IMPL ACCEPT std\.bytearray\.' "$OUT/load.txt" | sed -E 's/.* axioms=([^ ]*).*/\1/' | tr ',' '\n' | grep -v '^$' | grep -vx -e propext -e Quot.sound -e Classical.choice | grep -v -e '^std\.uint\.UInt8\.' -e '^std\.list\.List\.' | sort -u | paste -sd' ')
+checks=$((checks+1)); [ -z "$other" ] && [ "$(grep -c '^IMPL ACCEPT std\.bytearray\.' "$OUT/load.txt")" -ge 70 ] || bad "std/bytearray: the implementation's proofs rest on more than Lean's axioms, the byte's view and the list's ($other), or its records are not there"
 for t in push_size empty_append ofNat_small size_ofNats shout_list main; do
   checks=$((checks+1)); grep -qE "^LINK examples\.bytes\.bytes_main\.$t axioms=[^ ]* params=$" "$OUT/load.txt" || bad "the bytes example: $t is not linked on no parameter"
 done
@@ -249,10 +251,10 @@ done
 for t in length append reverse take drop 'get?' 'head?' replicate; do
   checks=$((checks+1)); grep -qxF "DISCHARGE std.list.List.$t defined" "$OUT/load.txt" || bad "std/list: List.$t is not a definition of the implementation"
 done
-for t in length_nil length_cons nil_append cons_append append_nil append_assoc length_append reverse_nil reverse_cons length_reverse reverse_append reverse_reverse take_zero take_nil take_succ_cons length_take drop_zero drop_nil drop_succ_cons length_drop take_append_drop 'get?_nil' 'get?_cons_zero' 'get?_cons_succ' 'head?_nil' 'head?_cons' replicate_zero replicate_succ length_replicate length_map map_append; do
+for t in length_nil length_cons nil_append cons_append append_nil append_assoc length_append reverse_nil reverse_cons length_reverse reverse_append reverse_reverse take_zero take_nil take_succ_cons length_take drop_zero drop_nil drop_succ_cons length_drop take_append_drop take_of_length_le drop_drop map_take map_drop 'get?_nil' 'get?_cons_zero' 'get?_cons_succ' 'head?_nil' 'head?_cons' replicate_zero replicate_succ length_replicate length_map map_append; do
   checks=$((checks+1)); grep -qxF "DISCHARGE std.list.List.$t proved" "$OUT/load.txt" || bad "std/list: List.$t is not proved"
 done
-checks=$((checks+1)); [ "$(grep -c '^DISCHARGE std\.list\.List\.' "$OUT/load.txt")" = 39 ] || bad "std/list: $(grep -c '^DISCHARGE std\.list\.List\.' "$OUT/load.txt") discharges, not the 39 held by name here: a parameter of the view is not held"
+checks=$((checks+1)); [ "$(grep -c '^DISCHARGE std\.list\.List\.' "$OUT/load.txt")" = 43 ] || bad "std/list: $(grep -c '^DISCHARGE std\.list\.List\.' "$OUT/load.txt") discharges, not the 43 held by name here: a parameter of the view is not held"
 for t in map filter foldl foldr any all; do
   checks=$((checks+1)); grep -q "^TEMPLATE std\.list\.List\.$t static=" "$OUT/load.txt" || bad "std/list: List.$t, stated in full in the view, is not a template"
 done
@@ -264,10 +266,22 @@ done
 for t in map_inc sum_three sum_foldr; do
   checks=$((checks+1)); held "examples.list.list_main.$t" || bad "the list example: $t, of the functions the view states in full, is not accepted under Lean's axioms alone"
 done
-# std/tie/list.shard: the module is Lean's. The two types of a list are each the other's; a
-# function the view states in full is Lean's of that name by computing with it, on no
-# parameter; a signature is Lean's by its laws, linked on no parameter of the view
-for t in List.ofInit_toInit List.toInit_ofInit List.toInit_map List.toInit_filter List.foldl_toInit List.foldr_toInit List.any_toInit List.all_toInit; do
+# std/list_init.shard: the two types of a list are each the other's — the conversions a file
+# on Lean's lists crosses to the library's by, and the host file to its externs —, each a
+# definition K computes, on no parameter, with a loop as its program by a `realize`
+for t in List.ofInit_toInit List.toInit_ofInit List.toInit_nil List.toInit_cons List.ofInit_nil List.ofInit_cons; do
+  checks=$((checks+1)); held "std.list_init.$t" || bad "std/list_init.shard: $t not accepted under Lean's axioms alone"
+done
+for t in List.toInit List.ofInit; do
+  checks=$((checks+1)); grep -q "^REALIZE std\.list_init\.$t supplied equations=" "$OUT/load.txt" || bad "std/list_init.shard: $t does not run as its loop"
+done
+for t in toInit_loop ofInit_loop; do
+  checks=$((checks+1)); linked "std.list_init.$t" || bad "std/list_init.shard: $t, the loop's equation, is not linked on no parameter under Lean's axioms alone"
+done
+# std/tie/list.shard: the module is Lean's. A function the view states in full is Lean's of
+# that name by computing with it, on no parameter; a signature is Lean's by its laws, linked
+# on no parameter of the view
+for t in List.toInit_map List.toInit_filter List.foldl_toInit List.foldr_toInit List.any_toInit List.all_toInit; do
   checks=$((checks+1)); held "std.tie.list.$t" || bad "std/tie/list.shard: $t not accepted under Lean's axioms alone"
 done
 for t in List.length_toInit List.toInit_append List.toInit_reverse List.toInit_take List.toInit_drop 'List.get?_toInit' 'List.head?_toInit' List.toInit_replicate; do
@@ -281,11 +295,11 @@ lean=$(grep -E 'List|Array' "$OUT/list.facts" 2>/dev/null | head -3 | paste -sd'
 checks=$((checks+1)); [ -z "$lean" ] || bad "the list module's own files cite Lean's lists: $lean"
 # the module's own files cite nothing of Lean's text (docs/LAW.md §6, 61): its directory loaded
 # alone, and no constant of Init its sources name — the rows the loader prints of them — is of
-# Lean's text, bytes, words or characters
+# Lean's text, bytes, words or characters, nor of Lean's lists: its lists are the library's
 "$EVAL" direct v3/tools/load.shard --root v3 $INIT --facts "$OUT/text.facts" v3/std/string > "$OUT/alone.txt" 2>&1; rc=$?
-checks=$((checks+1)); [ "$rc" = 0 ] && grep -q "^LOAD: modules 4 .* refused 0  pending 0 .* errors 0$" "$OUT/alone.txt" && [ "$(grep -c . "$OUT/text.facts" 2>/dev/null)" -ge 100 ] || { bad "the text module's directory did not load alone (exit $rc), or the rows of what it cites of Init are not there"; grep '^LOAD:' "$OUT/alone.txt"; }
-lean=$(grep -E 'String|Array|UInt8|UInt16|UInt32|UInt64|Char|BitVec' "$OUT/text.facts" 2>/dev/null | head -3 | paste -sd' ')
-checks=$((checks+1)); [ -z "$lean" ] || bad "the text module's own files cite Lean's text: $lean"
+checks=$((checks+1)); [ "$rc" = 0 ] && grep -q "^LOAD: modules 4 .* refused 0  pending 0 .* errors 0$" "$OUT/alone.txt" && [ "$(grep -c . "$OUT/text.facts" 2>/dev/null)" -ge 60 ] || { bad "the text module's directory did not load alone (exit $rc), or the rows of what it cites of Init are not there"; grep '^LOAD:' "$OUT/alone.txt"; }
+lean=$(grep -E 'String|Array|UInt8|UInt16|UInt32|UInt64|Char|BitVec|List' "$OUT/text.facts" 2>/dev/null | head -3 | paste -sd' ')
+checks=$((checks+1)); [ -z "$lean" ] || bad "the text module's own files cite Lean's text or Lean's lists: $lean"
 # and run (v3/examples/string):
 # the library's own text: a text of bytes written out and of the last scalar value's; bytes
 # that are none — a byte that goes on with none before it, a character written too long, a
@@ -302,7 +316,7 @@ checks=$((checks+1)); [ "$rc" = 0 ] && cmp -s "$OUT/module.want" "$OUT/module.go
 # it; the first character of an empty text and of another; the classes; two characters
 # compared. What the example proves of them is linked on no parameter
 CHARS=v3/examples/string/chars_main.shard
-"$EVAL" direct v3/tools/load.shard --root v3 $INIT --link "$CHARS" v3/std/string v3/std/bytearray v3/std/uint > "$OUT/chars.txt" 2>&1; rc=$?
+"$EVAL" direct v3/tools/load.shard --root v3 $INIT --link "$CHARS" v3/std/string v3/std/bytearray v3/std/uint v3/std/list > "$OUT/chars.txt" 2>&1; rc=$?
 checks=$((checks+1)); [ "$rc" = 0 ] || { bad "the characters' example does not load and link (exit $rc)"; grep -E 'REFUSE|ERROR|PENDING' "$OUT/chars.txt" | head -4 | cut -c1-200; }
 for t in singleton_bytes front_of_list same_chars main; do
   checks=$((checks+1)); grep -qE "^LINK examples\.string\.chars_main\.$t axioms=[^ ]* params=$" "$OUT/chars.txt" || bad "the characters' example: $t is not linked on no parameter"
@@ -316,7 +330,7 @@ checks=$((checks+1)); [ "$rc" = 0 ] && cmp -s "$OUT/chars.want" "$OUT/chars.got"
 # texts joined are the empty literal, a number written is read back — is linked on no
 # parameter
 FUNCS=v3/examples/string/funcs_main.shard
-"$EVAL" direct v3/tools/load.shard --root v3 $INIT --link "$FUNCS" v3/std/string v3/std/bytearray v3/std/uint > "$OUT/funcs.txt" 2>&1; rc=$?
+"$EVAL" direct v3/tools/load.shard --root v3 $INIT --link "$FUNCS" v3/std/string v3/std/bytearray v3/std/uint v3/std/list > "$OUT/funcs.txt" 2>&1; rc=$?
 checks=$((checks+1)); [ "$rc" = 0 ] || { bad "the functions' example does not load and link (exit $rc)"; grep -E 'REFUSE|ERROR|PENDING' "$OUT/funcs.txt" | head -4 | cut -c1-200; }
 for t in empty_join join_one read_back replace_split main; do
   checks=$((checks+1)); grep -qE "^LINK examples\.string\.funcs_main\.$t axioms=[^ ]* params=$" "$OUT/funcs.txt" || bad "the functions' example: $t is not linked on no parameter"
@@ -329,7 +343,7 @@ checks=$((checks+1)); [ "$rc" = 0 ] && cmp -s "$OUT/funcs.want" "$OUT/funcs.got"
 # text; what the two prove of a literal is linked on no parameter; and the example writes
 # what it should
 LIT=v3/examples/string/literal_main.shard
-"$EVAL" direct v3/tools/load.shard --root v3 $INIT --link "$LIT" v3/examples/string/banner v3/std/string v3/std/bytearray v3/std/uint > "$OUT/literal.txt" 2>&1; rc=$?
+"$EVAL" direct v3/tools/load.shard --root v3 $INIT --link "$LIT" v3/examples/string/banner v3/std/string v3/std/bytearray v3/std/uint v3/std/list > "$OUT/literal.txt" 2>&1; rc=$?
 checks=$((checks+1)); [ "$rc" = 0 ] && grep -q "^LOAD: modules 8 .* refused 0  pending 0 .* errors 0$" "$OUT/literal.txt" || { bad "the literal example does not load clean (exit $rc)"; grep -m3 -E '^(REFUSE|ERROR|READ-ERROR|LOAD-ERROR|PENDING|IMPL-ERROR|IMPL REFUSE) ' "$OUT/literal.txt" | cut -c1-300; }
 checks=$((checks+1)); grep -qE '^ACCEPT examples\.string\.literal_main\.greet .* params=std\.string\.String,std\.string\.String\.append,std\.string\.String\.fromUTF8Nats,std\.string\.utf8_ascii_sound$' "$OUT/literal.txt" || bad "the literal example: a literal is not the text module's function from bytes with the evidence of its decision"
 checks=$((checks+1)); grep -qE '^ACCEPT examples\.string\.literal_main\.kind .*std\.string\.utf8_ok_sound' "$OUT/literal.txt" || bad "the literal example: a literal with a character of two bytes does not rest on the decision of well-formed UTF-8"
@@ -347,7 +361,7 @@ checks=$((checks+1)); [ "$rc" = 0 ] && cmp -s "$OUT/literal.want" "$OUT/literal.
 # checked and linked; and without the option, or with one that names a directory holding no
 # library, the load names the file it did not find, where it looked for it
 FAR=v3/pins/readings/far_text
-"$EVAL" direct v3/tools/load.shard --root $FAR $INIT --std-root v3 --link $FAR/main.shard v3/std/string v3/std/bytearray v3/std/uint > "$OUT/far.txt" 2>&1; rc=$?
+"$EVAL" direct v3/tools/load.shard --root $FAR $INIT --std-root v3 --link $FAR/main.shard v3/std/string v3/std/bytearray v3/std/uint v3/std/list > "$OUT/far.txt" 2>&1; rc=$?
 checks=$((checks+1)); [ "$rc" = 0 ] && grep -q "refused 0  pending 0 .* errors 0$" "$OUT/far.txt" || { bad "a root that holds no library does not load clean under the library's root (exit $rc)"; grep -m3 -E '^(REFUSE|ERROR|READ-ERROR|LOAD-ERROR|PENDING|IMPL-ERROR|IMPL REFUSE) ' "$OUT/far.txt" | cut -c1-300; }
 checks=$((checks+1)); grep -q '^MODULE std\.string file=std/string/mod\.req\.shard ' "$OUT/far.txt" && grep -q '^MODULE std\.host file=std/host\.shard ' "$OUT/far.txt" || bad "under the library's root a library module does not bear the name and the path every load gives it"
 for t in greet afar_size main; do
@@ -381,9 +395,9 @@ checks=$((checks+1)); [ "$rc" = 255 ] && grep -q "^LOAD: .* refused 256 " "$OUT/
 # directories loaded alone, and no constant of Init their sources name is of Lean's bytes,
 # words, arrays, text or characters
 "$EVAL" direct v3/tools/load.shard --root v3 $INIT --facts "$OUT/bytes.facts" v3/std/bytearray v3/std/uint > "$OUT/bytes_alone.txt" 2>&1; rc=$?
-checks=$((checks+1)); [ "$rc" = 0 ] && grep -q "^LOAD: modules 3 .* refused 0  pending 0 .* errors 0$" "$OUT/bytes_alone.txt" && [ "$(grep -c . "$OUT/bytes.facts" 2>/dev/null)" -ge 50 ] || { bad "the byte modules' directories did not load alone (exit $rc), or the rows of what they cite of Init are not there"; grep '^LOAD:' "$OUT/bytes_alone.txt"; }
-lean=$(grep -E 'String|Array|UInt8|UInt16|UInt32|UInt64|Char|BitVec' "$OUT/bytes.facts" 2>/dev/null | head -3 | paste -sd' ')
-checks=$((checks+1)); [ -z "$lean" ] || bad "the byte modules' own files cite Lean's bytes: $lean"
+checks=$((checks+1)); [ "$rc" = 0 ] && grep -q "^LOAD: modules 3 .* refused 0  pending 0 .* errors 0$" "$OUT/bytes_alone.txt" && [ "$(grep -c . "$OUT/bytes.facts" 2>/dev/null)" -ge 30 ] || { bad "the byte modules' directories did not load alone (exit $rc), or the rows of what they cite of Init are not there"; grep '^LOAD:' "$OUT/bytes_alone.txt"; }
+lean=$(grep -E 'String|Array|UInt8|UInt16|UInt32|UInt64|Char|BitVec|List' "$OUT/bytes.facts" 2>/dev/null | head -3 | paste -sd' ')
+checks=$((checks+1)); [ -z "$lean" ] || bad "the byte modules' own files cite Lean's bytes or Lean's lists: $lean"
 # and run (v3/examples/bytes): a run of bytes made of numbers, each modulo 256, and of a text's
 # bytes; its size; a byte put after one and two joined; a piece cut out, to the end where it
 # stops past it, and none where it stops before it starts; the byte at an index and past the

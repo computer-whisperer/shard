@@ -21,14 +21,14 @@
 # it lacks, fails the gate. After a change of the toolchain's citations of Init, or of the
 # pinned export, the line this test prints says how to write the file again.
 #
-# The text is a PROJECTION (dump.shard's header): names print as
-# their last component and a constructor, a call and an extern print alike,
-# so the tie is evidence only where the projection is injective — each
-# closure is checked here for one declaration per short name among the
-# heads (fn, extern, sig), among the types, among the constructors, and no
-# constructor named like a head. A closure that fails the check fails the
-# gate before its dumps are compared: byte agreement over an ambiguous
-# name would say nothing about which declaration either reader resolved.
+# The text prints EVERY NAME IN FULL (dump.shard's header): its module's path and its own, so
+# Init's `List.cons` and the library's `std.list.List.cons`, which stand in every closure
+# here, are two names, and a call prints the identity each reader resolved it to. A
+# constructor, a call and an extern print alike, so each closure is still checked here for
+# one declaration per name among the heads (fn, extern, sig), among the types, among the
+# constructors, and no constructor named like a head. A closure that fails the check fails
+# the gate before its dumps are compared: byte agreement over an ambiguous name would say
+# nothing about which declaration either reader resolved.
 #
 # The bootstrap links every view it loads to its implementation, and so does the loader where
 # a program leaves the load: a dump prints every program, so the implementation behind each
@@ -62,7 +62,7 @@ one() {
           for (n in t) if (t[n]>1) printf "type %s x%d; ", n, t[n]
           for (n in k) if (k[n]>1) printf "ctor %s x%d; ", n, k[n]
           for (n in k) if (n in h) printf "ctor and head %s; ", n }' "$a")
-  [ -z "$dups" ] || { echo "parity_test: $entry: the projection is not injective — $dups" > "$d/$i.res"; return; }
+  [ -z "$dups" ] || { echo "parity_test: $entry: two declarations print one name — $dups" > "$d/$i.res"; return; }
   # no directory is named for a view the closure consumes — K's, the facilities', the library's
   # text —: a dump prints every program, and the loader links the implementation behind each
   # view by itself (LINKED BY REACH), as the reader links every view it reads
@@ -88,5 +88,5 @@ if [ "$failed" -eq 0 ] && ! cmp -s "$f" "$TABLE"; then
 fi
 e=$(date +%s)
 echo "parity_test: $n closures, $decls declarations, $failed differ, in $((e-s)) s"
-[ "$failed" -eq 0 ] && echo "parity_test: byte-identical, every closure's projection injective; the table of Init's facts is K's ($(wc -l < "$TABLE") lines)"
+[ "$failed" -eq 0 ] && echo "parity_test: byte-identical, one declaration a name in every closure; the table of Init's facts is K's ($(wc -l < "$TABLE") lines)"
 exit $failed

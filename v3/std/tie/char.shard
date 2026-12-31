@@ -8,7 +8,12 @@
 ;;; (`String.toByteArray_toInit_ofNats`). A text's bytes are a run of bytes of the library's
 ;;; (v3/std/bytearray), and the view states a text's characters of that run's numbers,
 ;;; `(std.bytearray.ByteArray.toNats (String.toUTF8 s))`: the one name of the library's bytes
-;;; here, written in full, `UInt8` written bare being Lean's.
+;;; here, written in full, `UInt8` written bare being Lean's. A list of characters and the
+;;; numbers of a character's bytes are lists of the library's in the view (v3/std/list), and
+;;; Lean's functions take lists of Lean's: where a statement has both, the library's list is
+;;; taken to Lean's by `List.toInit` (v3/std/list_init.shard), and list.shard beside this file
+;;; carries the list's functions across. `List`, `cons` and `nil` written bare are LEAN's
+;;; here; the library's are written in full, `std.list.List.cons`.
 ;;;
 ;;; What it proves:
 ;;;   Char.isScalar_eq          the library's definition of a scalar value is Lean's
@@ -19,10 +24,13 @@
 ;;;   Char.isWhitespace_toInit, Char.isUpper_toInit, Char.isLower_toInit, Char.isAlpha_toInit,
 ;;;   Char.isDigit_toInit, Char.isAlphanum_toInit   each class test is Lean's of that name
 ;;;   Char.utf8EncodeChar_toInit   the bytes Lean encodes a character to are the library's numbers
-;;;                             for it, each as a byte; `Char.toNats_utf8EncodeChar_toInit`, the
-;;;                             other way round: those bytes' numbers are the library's
+;;;                             for it, their list taken to Lean's, each as a byte;
+;;;                             `Char.toNats_utf8EncodeChar_toInit`, the other way round: those
+;;;                             bytes' numbers are the library's, their list taken to Lean's
 ;;;   String.toInit_ofList      the text of a list of characters is Lean's `String.ofList` of the
-;;;                             list of Lean's; `String.toList_toInit`, a text's characters
+;;;                             list taken to Lean's, each character taken to Lean's;
+;;;                             `String.toList_toInit`, a text's characters, taken so, are its
+;;;                             `String`'s
 ;;;   String.toInit_singleton, String.toInit_push, String.map_toInit_front?   Lean's functions of
 ;;;                             those names
 ;;;
@@ -34,20 +42,29 @@
 ;;; `dec_char`). Lean's encoding takes the bits of a first byte as the remainder of a quotient
 ;;; by a power of 64, the library's as the quotient by 64 again: below a range's bound the
 ;;; remainder is the quotient (`lead2`, `lead3`, `lead4`), and the bound of the last range is the
-;;; evidence a character holds. The bytes of a list follow a character at a time
-;;; (`utf8Encode_map_toInit`), and the rest from Lean's own lemmas of `String.ofList`,
-;;; `String.toList`, `String.singleton`, `String.push` and `String.front?`.
+;;; evidence a character holds; the library's numbers of a character are a list written out,
+;;; which K takes to Lean's list by computing the list file's map (`utf8_enc`). The bytes of a
+;;; list follow a character at a time, by induction on the library's list
+;;; (`utf8Encode_map_toInit`: `List.toInit_cons`, and `List.toInit_append` for the bytes
+;;; joined), and the rest from Lean's own lemmas of `String.ofList`, `String.toList`,
+;;; `String.singleton`, `String.push` and `String.front?`, the first character through the
+;;; list's tie (`List.head?_toInit`).
 
 (import "../string")
 (import "../bytearray")
+(import "../list")
+(import "../list_init.shard")
 (import "string.shard")
+(import "list.shard")
 (import "init_string.shard")
 (import "init_bytes.shard")
 (use Init And Bool Decidable Eq Iff List Nat Not Option UInt8 congrArg eq_false_of_ne_true if_neg
   if_pos instDecidableAnd)
 (use std.string)
+(use std.list_init)
 (use std.tie.init_bytes)
 (use std.tie.string)
+(use std.tie.list)
 (use Init.List cons nil)
 (use Init.Bool true false)
 
@@ -195,9 +212,9 @@
 (theorem scalar_lt ((n Nat) (h (Char.isScalar n))) (< n 1114112)
   (by (cases h ((inl (a) (arith a)) (inr (b) (exact (And.right b)))))))
 ;; Lean's encoding of a number below the last scalar value, its tests of the ranges and its
-;; bytes written out, is the library's list of numbers, each as a byte
+;; bytes written out, is the library's list of numbers, taken to Lean's list, each as a byte
 (theorem utf8_enc ((v Nat) (hv (< v 1114112)))
-  (= (Bytes.listOfNats (Char.utf8 v))
+  (= (Bytes.listOfNats (List.toInit (Char.utf8 v)))
     (if (<= v 127) (cons (UInt8.ofNat v) nil)
     (if (<= v 2047)
       (cons (UInt8.ofNat (+ (Nat.mod (Nat.div v 64) 32) 192))
@@ -231,74 +248,96 @@
                    (rw (Nat.add_comm (Nat.mod (Nat.div v 64) 64) 128))
                    (rw (Nat.add_comm (Nat.mod v 64) 128))
                    rfl)))))))))))
-;; a character's bytes, as Lean encodes it, are the library's numbers for it, each as a byte
+;; a character's bytes, as Lean encodes it, are the library's numbers for it, their list taken
+;; to Lean's, each as a byte
 (theorem Char.utf8EncodeChar_toInit ((c Char))
-  (= (Init.String.utf8EncodeChar (Char.toInit c)) (Bytes.listOfNats (Char.utf8 (Char.val c))))
+  (= (Init.String.utf8EncodeChar (Char.toInit c))
+    (Bytes.listOfNats (List.toInit (Char.utf8 (Char.val c)))))
   (exact (Eq.symm (utf8_enc (Char.val c) (scalar_lt (Char.val c) (Char.valid c))))))
 ;; the numbers are well-formed UTF-8, a text of the one character holding them; so each is a
-;; byte, and Lean's bytes, as numbers, are the library's
+;; byte, and Lean's bytes, as numbers, are the library's, their list taken to Lean's
 (theorem Char.utf8_valid ((c Char)) (Utf8 (Char.utf8 (Char.val c)))
   (by
     (have e
-      (= (std.bytearray.ByteArray.toNats (String.toUTF8 (String.ofList (cons c nil))))
+      (=
+        (std.bytearray.ByteArray.toNats
+          (String.toUTF8 (String.ofList (std.list.List.cons c std.list.List.nil))))
         (Char.utf8 (Char.val c)))
-      (rw (String.toUTF8_ofList (cons c nil)))
-      (show (= (List.append (Char.utf8 (Char.val c)) nil) (Char.utf8 (Char.val c))))
-      (exact (List.append_nil (Char.utf8 (Char.val c)))))
+      (rw (String.toUTF8_ofList (std.list.List.cons c std.list.List.nil)))
+      (show
+        (= (std.list.List.append (Char.utf8 (Char.val c)) std.list.List.nil)
+          (Char.utf8 (Char.val c))))
+      (exact (std.list.List.append_nil Nat (Char.utf8 (Char.val c)))))
     (rw (<- e))
-    (exact (String.valid (String.ofList (cons c nil))))))
+    (exact (String.valid (String.ofList (std.list.List.cons c std.list.List.nil))))))
 (theorem Char.toNats_utf8EncodeChar_toInit ((c Char))
-  (= (Bytes.listToNats (Init.String.utf8EncodeChar (Char.toInit c))) (Char.utf8 (Char.val c)))
+  (= (Bytes.listToNats (Init.String.utf8EncodeChar (Char.toInit c)))
+    (List.toInit (Char.utf8 (Char.val c))))
   (by
     (rw (Char.utf8EncodeChar_toInit c))
     (exact (toNats_ofNats_of_utf8 (Char.utf8 (Char.val c)) (Char.utf8_valid c)))))
 
 ;; ---- a text's characters are Lean's ---------------------------------------------------------------
-;; the bytes of a list of characters, a character at a time
-(theorem utf8Encode_map_toInit ((cs (List Char)))
-  (= (List.utf8Encode (List.map Char.toInit cs)) (Bytes.ofNats (String.utf8Encode cs)))
+;; the bytes of a list of characters, a character at a time: the list is the library's, and
+;; Lean's function takes it as a list of Lean's, each character taken to Lean's
+(theorem utf8Encode_map_toInit ((cs (std.list.List Char)))
+  (= (List.utf8Encode (List.map Char.toInit (List.toInit cs)))
+    (Bytes.ofNats (List.toInit (String.utf8Encode cs))))
   (by
     (induction cs
-      ((nil () (exact std.tie.init_string.utf8Encode_nil_eq))
-       (cons (c r ih)
+      ((nil () (rw String.utf8Encode.eq_1) (rw List.toInit_nil) (rw List.toInit_nil)
+         (exact std.tie.init_string.utf8Encode_nil_eq))
+       (cons (c r ih) (rw String.utf8Encode.eq_2) (rw List.toInit_cons) (rw List.toInit_append)
          (show
-           (= (List.utf8Encode (cons (Char.toInit c) (List.map Char.toInit r)))
-             (Bytes.ofNats (List.append (Char.utf8 (Char.val c)) (String.utf8Encode r)))))
-         (rw (std.tie.init_string.utf8Encode_cons_eq (Char.toInit c) (List.map Char.toInit r)))
+           (= (List.utf8Encode (cons (Char.toInit c) (List.map Char.toInit (List.toInit r))))
+             (Bytes.ofNats
+               (List.append (List.toInit (Char.utf8 (Char.val c)))
+                 (List.toInit (String.utf8Encode r))))))
+         (rw
+           (std.tie.init_string.utf8Encode_cons_eq (Char.toInit c)
+             (List.map Char.toInit (List.toInit r))))
          (rw ih)
-         (rw (ofNats_append_bytes (Char.utf8 (Char.val c)) (String.utf8Encode r)))
+         (rw
+           (ofNats_append_bytes (List.toInit (Char.utf8 (Char.val c)))
+             (List.toInit (String.utf8Encode r))))
          (rw (std.tie.init_string.toByteArray_eq (Init.String.utf8EncodeChar (Char.toInit c))))
          (rw (Char.utf8EncodeChar_toInit c))
          rfl)))))
-;; the text of a list of characters is Lean's of the list of Lean's
-(theorem String.toInit_ofList ((cs (List Char)))
-  (= (String.toInit (String.ofList cs)) (Init.String.ofList (List.map Char.toInit cs)))
+;; the text of a list of characters is Lean's of the list taken to Lean's, each character
+;; taken to Lean's
+(theorem String.toInit_ofList ((cs (std.list.List Char)))
+  (= (String.toInit (String.ofList cs)) (Init.String.ofList (List.map Char.toInit (List.toInit cs))))
   (by
     (apply
       (Iff.mp
         (@Init.String.toByteArray_inj (String.toInit (String.ofList cs))
-          (Init.String.ofList (List.map Char.toInit cs))))
+          (Init.String.ofList (List.map Char.toInit (List.toInit cs)))))
       ((rw (String.toByteArray_toInit_ofNats (String.ofList cs)))
        (rw (String.toUTF8_ofList cs))
-       (rw (@Init.String.toByteArray_ofList (List.map Char.toInit cs)))
+       (rw (@Init.String.toByteArray_ofList (List.map Char.toInit (List.toInit cs))))
        (exact (Eq.symm (utf8Encode_map_toInit cs)))))))
-;; and a text's characters, each taken to Lean's, are the characters of its `String`
+;; and a text's characters, their list taken to Lean's and each taken to Lean's, are the
+;; characters of its `String`
 (theorem String.toList_toInit ((s String))
-  (= (Init.String.toList (String.toInit s)) (List.map Char.toInit (String.toList s)))
+  (= (Init.String.toList (String.toInit s)) (List.map Char.toInit (List.toInit (String.toList s))))
   (by
-    (have e (= (String.toInit s) (Init.String.ofList (List.map Char.toInit (String.toList s))))
+    (have e
+      (= (String.toInit s)
+        (Init.String.ofList (List.map Char.toInit (List.toInit (String.toList s)))))
       (rw (<- (String.toInit_ofList (String.toList s))))
       (rw (String.ofList_toList s))
       rfl)
     (rw e)
-    (exact (@Init.String.toList_ofList (List.map Char.toInit (String.toList s))))))
+    (exact (@Init.String.toList_ofList (List.map Char.toInit (List.toInit (String.toList s)))))))
 
 ;; ---- one character as a text, a character put after a text, a text's first character -------------
 (theorem String.toInit_singleton ((c Char))
   (= (String.toInit (String.singleton c)) (Init.String.singleton (Char.toInit c)))
   (by
     (rw (String.singleton_is c))
-    (rw (String.toInit_ofList (cons c nil)))
+    (rw (String.toInit_ofList (std.list.List.cons c std.list.List.nil)))
+    (rw List.toInit_cons)
+    (rw List.toInit_nil)
     (rw (@Init.String.singleton_eq_ofList (Char.toInit c)))
     rfl))
 (theorem String.toInit_push ((s String) (c Char))
@@ -312,6 +351,7 @@
   (= (Option.map Char.toInit (String.front? s)) (Init.String.front? (String.toInit s)))
   (by
     (rw (String.front?_is s))
+    (rw (List.head?_toInit (String.toList s)))
     (rw (@Init.String.front?_eq (String.toInit s)))
     (rw (String.toList_toInit s))
-    (exact (Eq.symm (@List.head?_map Char Init.Char Char.toInit (String.toList s))))))
+    (exact (Eq.symm (@List.head?_map Char Init.Char Char.toInit (List.toInit (String.toList s)))))))

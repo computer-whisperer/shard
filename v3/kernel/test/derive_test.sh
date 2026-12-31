@@ -25,7 +25,7 @@ want() {   # NAME TEXT PATTERN
 }
 
 out=$(load v3/std/derive.shard)
-want library "$out" 'runnable 0  refused 0  pending 0  realized 0  defined 15  errors 0'
+want library "$out" 'runnable 0  refused 0  pending 0  realized 2  defined 25  errors 0'
 checks=$((checks+1))
 n=$(echo "$out" | grep '^DERIVE ' | grep -vc ' cap=idx ')   # a constructor index is its own record
 [ "$n" -eq 12 ] || { echo "derive_test: the library registers $n procedures, not 12"; fail=$((fail+1)); }
@@ -55,7 +55,7 @@ if [ "$rc" -ne 0 ] || ! cmp -s "$got" "$exp"; then
   echo "derive_test: the example's output is not the expected lines (exit $rc)"; diff "$got" "$exp" | head -8; fail=$((fail+1))
 fi
 out=$(load v3/examples/derive/derive_main.shard)
-want example "$out" 'refused 0  pending 0  realized 0 '
+want example "$out" 'refused 0  pending 0  realized 2 '
 want example "$out" 'DERIVE examples.derive.derive_main.Hand.decEq type=examples.derive.derive_main.Hand cap=eq policy=structural fields=std.string.String.decEq,examples.derive.derive_main.List_Card.decEq,examples.derive.derive_main.Option_Card.decEq,instDecidableEqBool,Int.decEq'
 want example "$out" 'ACCEPT examples.derive.derive_main.sorted '
 want example "$out" 'ACCEPT examples.derive.derive_main.truth_is '

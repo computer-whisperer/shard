@@ -40,6 +40,7 @@
 (import "../ast/base.shard")
 (import "../ast/records.shard")
 (import "../std/bytearray")
+(import "../std/list_init.shard")
 (use Init Bool Eq Int List Nat Not Option Prod absurd congrArg if_pos ne_true_of_eq_false)
 (use Init.Bool false true)
 (use Init.List cons nil)
@@ -120,6 +121,7 @@
 (use std.host)
 (use std.string)
 (use std.bytearray)
+(use std.list_init)
 
 ;; ---- paths ---------------------------------------------------------------------------
 ;; normalized: empty and `.` components dropped, `..` pops; None if `..` would climb above the start
@@ -136,9 +138,10 @@
          ((cons _ a2) (norm_parts r a2)))
        (norm_parts r (cons p acc))))))))
 ;; a path's components on `/`, normalized
-(fn parts_of ((p String)) (Option (List String)) (norm_parts (String.splitOn p "/") nil))
+(fn parts_of ((p String)) (Option (List String))
+  (norm_parts (List.toInit (String.splitOn p "/")) nil))
 ;; the path of its components
-(fn join_path ((parts (List String))) String (String.intercalate "/" parts))
+(fn join_path ((parts (List String))) String (String.intercalate "/" (List.ofInit parts)))
 (fn dir_of ((parts (List String))) (List String)
   (measure (struct parts))
   (match parts
@@ -2848,8 +2851,8 @@
 (fn both_of ((es ESt) (k Name) (d EDecl) (lifted (List Lifted)) (res CRes)) (List Rec)
   (match res
     ((CErr e m) (list (RBoth k (sym "unread") (String.append (sym_str e) (String.append ": " m)))))
-    ((COk d2) (cons (both_cmp k (dm_decl es d) (dm_decl es d2)) (both_lifted es lifted nil)))
-    ((COkT d2 ls _) (cons (both_cmp k (dm_decl es d) (dm_decl es d2)) (both_lifted es lifted ls)))))
+    ((COk d2) (cons (both_cmp k (dm_decl d) (dm_decl d2)) (both_lifted es lifted nil)))
+    ((COkT d2 ls _) (cons (both_cmp k (dm_decl d) (dm_decl d2)) (both_lifted es lifted ls)))))
 ;; a supplied realize is compared as a fn is: the classifier's reading of its body under the
 ;; realized constant's identity, in the state the typed route began in
 (fn both_realized ((l2 Load) (l1 Load) (sc Scope) (s SExpr) (d EDecl) (lifted (List Lifted))) Load
@@ -2870,10 +2873,10 @@
     ((cons (Lifted n prog _) r)
      (cons
        (match (edecl_named n plain)
-         ((some d2) (both_cmp n (dm_decl es prog) (dm_decl es d2)))
+         ((some d2) (both_cmp n (dm_decl prog) (dm_decl d2)))
          (none
            (RBoth n (sym "differs")
-             (String.append "typed: " (String.append (dm_decl es prog) " | plain: no such lambda")))))
+             (String.append "typed: " (String.append (dm_decl prog) " | plain: no such lambda")))))
        (both_lifted es r (edecls_without n plain))))))
 (fn both_plain_only ((es ESt) (plain (List EDecl))) (List Rec)
   (measure (struct plain))
@@ -2882,7 +2885,7 @@
     ((cons d r)
      (cons
        (RBoth (edecl_name d) (sym "differs")
-         (String.append "typed: no such lambda | plain: " (dm_decl es d)))
+         (String.append "typed: no such lambda | plain: " (dm_decl d)))
        (both_plain_only es r)))))
 (fn edecl_named ((n Name) (ds (List EDecl))) (Option EDecl)
   (measure (struct ds))
@@ -4112,20 +4115,20 @@
   none)))))))))))))))))))
 ;; the message's words: maximal runs without a space, a parenthesis, a colon, a comma, a
 ;; semicolon or a quote
-(fn msg_words ((m String)) (List String) (msg_tokens (String.toList m) nil nil))
+(fn msg_words ((m String)) (List String) (msg_tokens (List.toInit (String.toList m)) nil nil))
 (fn msg_tokens ((m (List Char)) (cur (List Char)) (acc (List String))) (List String)
   (measure (struct m))
   (match m
     (nil
       (match cur
         (nil (rev acc))
-        (_ (rev (cons (String.ofList (rev cur)) acc)))))
+        (_ (rev (cons (String.ofList (List.ofInit (rev cur))) acc)))))
     ((cons c r)
      (if (msg_separator (Char.val c))
        (msg_tokens r nil
          (match cur
            (nil acc)
-           (_ (cons (String.ofList (rev cur)) acc))))
+           (_ (cons (String.ofList (List.ofInit (rev cur))) acc))))
        (msg_tokens r (cons c cur) acc)))))
 (fn msg_separator ((c Nat)) Bool
   (bool_or (= c 32)
@@ -4361,7 +4364,8 @@
     (nil false)
     ((cons p r)
      (match
-       (starts_with_run (ByteArray.toList (String.toUTF8 p)) (ByteArray.toList (String.toUTF8 s)))
+       (starts_with_run (List.toInit (ByteArray.toList (String.toUTF8 p)))
+         (List.toInit (ByteArray.toList (String.toUTF8 s))))
        ((some _) true)
        (none (init_under_any s r))))))
 ;; the prefixes resolution puts above a token here: the file's identity, the opened ones
@@ -7380,7 +7384,7 @@
   (bool_and (name_eq (edecl_name x) (edecl_name y))
     (bool_and
       (name_eq (entry_module (es_tbl a) (edecl_name x)) (entry_module (es_tbl b) (edecl_name y)))
-      (if (= (dm_decl a x) (dm_decl b y)) true false))))
+      (if (= (dm_decl x) (dm_decl y)) true false))))
 (fn holes_same ((xs (List (Prod Name (List Name)))) (ys (List (Prod Name (List Name))))) Bool
   (measure (struct xs))
   (match xs
@@ -7927,7 +7931,7 @@
   (Prod (Prod Load (Option (List String))) World)
   (if (String.startsWith p "/")
     (Prod.mk (Prod.mk (ld_rec l0 (RLoadErr (fx_file f) (sym "absolute_import") p)) none) w)
-    (match (norm_parts (append (dir_of (Fx.parts f)) (String.splitOn p "/")) nil)
+    (match (norm_parts (append (dir_of (Fx.parts f)) (List.toInit (String.splitOn p "/"))) nil)
       (none
         (Prod.mk (Prod.mk (ld_rec l0 (RLoadErr (fx_file f) (sym "import_outside_root") p)) none) w))
       ((some rel)

@@ -271,12 +271,16 @@ partial 9 11 2 0 v3/pins/readings/box_eq v3/pins/readings/box_eq/main.shard v3/p
 # and is not given the text module
 complete v3 v3/pins/readings/big_literal.shard
 UNCHECKED=--unchecked complete v3 v3/pins/readings/big_literal.shard
-# a literal is the text module's function at Init's List cells BY IDENTITY: a file with a type
-# `List` of its own and a function of its own under the module's dotted name reads its
-# literal as every file does, in the load that checks, in the reading of programs alone and
-# in the reader — the last two had resolved both spellings through the file's scope
+# a literal is the text module's function at the cells of the library's list (std/list) BY
+# IDENTITY: a file with a type `List` of its own and a function of its own under the module's
+# dotted name reads its literal as every file does, in the load that checks, in the reading
+# of programs alone and in the reader — the last two had resolved both spellings through the
+# file's scope; and so does a file that opens Lean's `List` and runs Lean's list functions
+# beside its literal
 complete v3 v3/pins/readings/own_list_text.shard
 UNCHECKED=--unchecked complete v3 v3/pins/readings/own_list_text.shard
+complete v3 v3/pins/readings/lean_list_text.shard
+UNCHECKED=--unchecked complete v3 v3/pins/readings/lean_list_text.shard
 # the language's tokens, read by the reader's own reader of source text (plain/sexpr.rs, the
 # twin of ast/sexpr.shard): a string's escapes, a byte from 128 up, and the words another
 # reader of s-expressions takes for a quote, a list, a number or a boolean
@@ -323,7 +327,7 @@ else echo "plain_test: comment.shard: the two readings differ (the reader exits 
 # the fixture's control `proof_captures` — a lambda whose proof names a local its program does
 # not — is three lines the two readings give differently (readings_test.sh (2); OPEN.md §1):
 # the loader's dump is the typed route's, the reader's the reading without elaboration
-partial 195 208 8 3 v3 v3/pins/readings/main.shard
+partial 200 213 8 3 v3 v3/pins/readings/main.shard
 
 # the run: one line of the differential's inputs per argument
 checks=$((checks+1))

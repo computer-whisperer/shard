@@ -30,6 +30,7 @@
 ;;;     → BIN tools.shardfmt.shardfmt_bin.shardfmt entry tools.shardfmt.shardfmt.main externs 4 trusts 9 requires 2/2
 
 (import "shardfmt.shard")
+(import "../../std/list_init.shard")
 (trusts get_args_reads get_args_output read_file_reads read_file_output write_reads write_output
   exit_reads exit_output exit_exit)
 (use Init Bool Eq Int List Nat Option Prod if_pos)
@@ -39,6 +40,7 @@
 (use tools.shardfmt.reads)
 (use std.bytearray)
 (use std.host World args_bytes exit get_args read_file read_file_at_bytes runs_of write write_bytes)
+(use std.list_init)
 (use Init.Bool)
 (use Init.List)
 (use Init.Option)
@@ -114,7 +116,7 @@
               (match r
                 (none false)
                 ((some src)
-                 (match (fmt (ByteArray.ofNats src))
+                 (match (fmt (ByteArray.ofNats (List.ofInit src)))
                    (none false)
                    ((some out)
                     (match outs
@@ -122,7 +124,7 @@
                       ((cons o more_o)
                        (match more_o
                          ((cons _ _) false)
-                         (nil (same_nats o (ByteArray.toNats out))))))))))))))
+                         (nil (same_nats o (List.toInit (ByteArray.toNats out)))))))))))))))
        true))))
 
 ;; the comparison holds of a chunk and itself
@@ -160,7 +162,7 @@
 ;; `out`, and `out` is the one chunk written
 (theorem wrote_ok ((path (List Nat)) (w World) (src (List Nat)) (w2 World) (out ByteArray))
   (-> (= (read_file path w) (Prod.mk (some src) w2))
-    (-> (= (fmt (ByteArray.ofNats src)) (some out))
+    (-> (= (fmt (ByteArray.ofNats (List.ofInit src))) (some out))
       (-> (= (w_reads w) nil)
         (-> (= (w_output w) nil)
           (=
@@ -199,24 +201,27 @@
     (intro h1 h2)
     (rw run_fmt.eq_1)
     (rw read_file_at_bytes.eq_1)
-    (cases (read_file (ByteArray.toNats path) w) hr
+    (cases (read_file (List.toInit (ByteArray.toNats path)) w) hr
       ((Prod.mk (r w2) (reduce)
          (cases r
            ((none () (reduce) (apply exit2_ok))
             (some (src) (reduce)
-              (cases (fmt (ByteArray.ofNats src)) hf
+              (cases (fmt (ByteArray.ofNats (List.ofInit src))) hf
                 ((none () (reduce) (apply refuse_ok))
                  (some (out) (reduce)
                    (cases check
                      ((false () (reduce)
-                        (exact (wrote_ok (ByteArray.toNats path) w src w2 out hr hf h1 h2)))
+                        (exact
+                          (wrote_ok (List.toInit (ByteArray.toNats path)) w src w2 out hr hf h1 h2)))
                       (true () (reduce)
                         (cases
-                          (same_bytes (ByteArray.toList out)
-                            (ByteArray.toList (ByteArray.ofNats src)))
+                          (same_bytes (List.toInit (ByteArray.toList out))
+                            (List.toInit (ByteArray.toList (ByteArray.ofNats (List.ofInit src)))))
                           ((false () (reduce) (apply exit1_ok))
                            (true () (reduce)
-                             (exact (wrote_ok (ByteArray.toNats path) w src w2 out hr hf h1 h2)))))))))))))))))))
+                             (exact
+                               (wrote_ok (List.toInit (ByteArray.toNats path)) w src w2 out hr hf h1
+                                 h2)))))))))))))))))))
 
 ;; ---- the requirements' second: main ------------------------------------------------------------
 (theorem fmt_main_contract ((w World))

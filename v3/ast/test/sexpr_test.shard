@@ -15,6 +15,7 @@
 (import "../sexpr.shard")
 (import "../../kernel/test/case_kit.shard")
 (import "../../std/bytearray")
+(import "../../std/list_init.shard")
 (use Init Bool Int List Nat Prod)
 (use Init.Bool false true)
 (use Init.List cons nil)
@@ -31,11 +32,12 @@
 (use std.host)
 (use std.string)
 (use std.bytearray)
+(use std.list_init)
 
 
 ;; read one tree from S text and print it back
 (fn rt ((src ByteArray)) String
-  (match (read_expr (ByteArray.toList src) (read_budget))
+  (match (read_expr (List.toInit (ByteArray.toList src)) (read_budget))
     ((SOk x _) (show_sexpr x))
     (SEnd "<end>")
     ((SErr e _) (String.append "ERR " (sym_str e)))))
@@ -57,8 +59,8 @@
     (_ false)))
 ;; the bytes of the string token a text reads as, each its number
 (fn bytes_of ((src ByteArray)) (List Nat)
-  (match (read_expr (ByteArray.toList src) (read_budget))
-    ((SOk (SStr bs) _) (ByteArray.toNats bs))
+  (match (read_expr (List.toInit (ByteArray.toList src)) (read_budget))
+    ((SOk (SStr bs) _) (List.toInit (ByteArray.toNats bs)))
     (_ (list 999))))
 
 (fn cases () (List Case)
@@ -95,9 +97,9 @@
     (Case "a numeral-led atom that is not a numeral"
       (String.beq (rt (String.toUTF8 "7x")) "ERR bad_numeral"))
     (Case "a symbol whose bytes are no UTF-8 names nothing"
-      (String.beq (rt (ByteArray.ofNats (list 97 255 98))) "ERR bad_symbol"))
+      (String.beq (rt (ByteArray.ofNats (List.ofInit (list 97 255 98)))) "ERR bad_symbol"))
     (Case "and one cut short in a character, before a universe list too"
-      (String.beq (rt (ByteArray.ofNats (list 97 206 46 123 48 125))) "ERR bad_symbol"))
+      (String.beq (rt (ByteArray.ofNats (List.ofInit (list 97 206 46 123 48 125)))) "ERR bad_symbol"))
     (Case "a symbol of characters past ASCII reads"
       (String.beq (rt (String.toUTF8 "α₁")) "α₁"))
     (Case "unexpected close" (String.beq (rt (String.toUTF8 ")")) "ERR unexpected_close"))
@@ -118,7 +120,8 @@
     (Case "read_all: the error offset (byte 6)"
       (err_at (String.toUTF8 "(a b) )") (sym "unexpected_close") 6))
     (Case "size_sexpr"
-      (match (read_expr (ByteArray.toList (String.toUTF8 "(a (b c) d)")) (read_budget))
+      (match
+        (read_expr (List.toInit (ByteArray.toList (String.toUTF8 "(a (b c) d)"))) (read_budget))
         ((SOk x _) (= (size_sexpr x) 6))
         (_ false)))))
 
@@ -129,7 +132,7 @@
     ((some bs) bs)
     (none "<none>")))
 (fn one ((src ByteArray)) SExpr
-  (match (read_expr (ByteArray.toList src) (read_budget))
+  (match (read_expr (List.toInit (ByteArray.toList src)) (read_budget))
     ((SOk x _) x)
     (_ (SStr (String.toUTF8 "unread")))))
 (fn unwritten ((t SExpr)) Bool
@@ -149,10 +152,10 @@
       (String.beq (wr (one (String.toUTF8 "( f  List.{u 0} \"a\\n\" -7 ( ) ; c\n x' )")))
         "(f List.{u 0} \"a\\n\" -7 () x')"))
     (Case "written: a string of any bytes, read back byte for byte"
-      (same (str_back (ByteArray.ofNats (list 0 34 92 10 9 13 59 40 255)))
+      (same (str_back (ByteArray.ofNats (List.ofInit (list 0 34 92 10 9 13 59 40 255))))
         (list 0 34 92 10 9 13 59 40 255)))
     (Case "written: a string that is no UTF-8 has every byte as an escape"
-      (String.beq (wr (SStr (ByteArray.ofNats (list 97 255)))) "\"\\x61\\xff\""))
+      (String.beq (wr (SStr (ByteArray.ofNats (List.ofInit (list 97 255))))) "\"\\x61\\xff\""))
     (Case "written: a string that is UTF-8 keeps its characters, the five escapes written back"
       (String.beq (wr (SStr (String.toUTF8 "a\u{e9}\n\""))) "\"a\u{e9}\\n\\\"\""))
     (Case "not written: a symbol holding a space" (unwritten (named "a b")))
@@ -171,7 +174,7 @@
     (Case "not written: a universe list that holds such a symbol"
       (unwritten (SSymU (sym "List") (list (named "0")))))
     (Case "written: a string made of numbers holds each modulo 256, and is read back so"
-      (same (str_back (ByteArray.ofNats (list 97 256))) (list 97 0)))
+      (same (str_back (ByteArray.ofNats (List.ofInit (list 97 256)))) (list 97 0)))
     (Case "the same tree: a symbol is not the string of its bytes"
       (bool_not (sexpr_eq (named "a") (SStr (String.toUTF8 "a")))))
     (Case "the same tree: a list is not its prefix"

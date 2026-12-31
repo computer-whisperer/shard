@@ -70,11 +70,11 @@ checks=$((checks+1)); [ "$rc" = 42 ] || bad "the reading of programs alone, whic
 for u in "" --unchecked; do
   load $u --dump "$P/clean.shard" > "$OUT/d1.txt" 2>&1; r1=$?
   load $u --dump "$P/clean.shard" "$P/good" "$P/inner" > "$OUT/d2.txt" 2>&1; r2=$?
-  checks=$((checks+1)); [ "$r1" = 0 ] && [ "$r2" = 0 ] && cmp -s "$OUT/d1.txt" "$OUT/d2.txt" && grep -q '^fn plus ' "$OUT/d1.txt" && grep -q '^fn twice ' "$OUT/d1.txt" && ! grep -q '^sig ' "$OUT/d1.txt" || { bad "dump ${u:-checked}: not the text of the load with the directories named (exit $r1, $r2)"; diff "$OUT/d1.txt" "$OUT/d2.txt" | head -4 | cut -c1-200; }
+  checks=$((checks+1)); [ "$r1" = 0 ] && [ "$r2" = 0 ] && cmp -s "$OUT/d1.txt" "$OUT/d2.txt" && grep -q '^fn pins\.reach\.inner\.plus ' "$OUT/d1.txt" && grep -q '^fn pins\.reach\.good\.twice ' "$OUT/d1.txt" && ! grep -q '^sig ' "$OUT/d1.txt" || { bad "dump ${u:-checked}: not the text of the load with the directories named (exit $r1, $r2)"; diff "$OUT/d1.txt" "$OUT/d2.txt" | head -4 | cut -c1-200; }
 done
 mkdir -p "$OUT/emit" "$OUT/emit1" "$OUT/emit2"
 load --emit "$OUT/emit" "$P/clean.shard" > "$OUT/emit.txt" 2>&1; rc=$?
-checks=$((checks+1)); [ "$rc" = 0 ] && [ "$(grep '^REACH ' "$OUT/emit.txt" | tr '\n' ' ')" = "REACH std/uint REACH std/bytearray REACH std/string REACH pins/reach/good REACH pins/reach/inner " ] && grep -q '^EMIT: ' "$OUT/emit.txt" || { bad "the emit does not say the directories it linked — the library's three under the host file's functions, then the pin's two, the consumed one after (exit $rc)"; grep -E '^(REACH|EMIT|LOAD)' "$OUT/emit.txt" | head -5 | cut -c1-240; }
+checks=$((checks+1)); [ "$rc" = 0 ] && [ "$(grep '^REACH ' "$OUT/emit.txt" | tr '\n' ' ')" = "REACH std/uint REACH std/list REACH std/bytearray REACH std/string REACH pins/reach/good REACH pins/reach/inner " ] && grep -q '^EMIT: ' "$OUT/emit.txt" || { bad "the emit does not say the directories it linked — the library's four under the host file's functions, then the pin's two, the consumed one after (exit $rc)"; grep -E '^(REACH|EMIT|LOAD)' "$OUT/emit.txt" | head -5 | cut -c1-240; }
 # ---- a load that keeps checks: the kept check, made once and used after ------------------------
 load --kept "$KEPT" --emit "$OUT/emit1" "$P/clean.shard" > "$OUT/k1.txt" 2>&1; rc=$?
 checks=$((checks+1)); [ "$rc" = 0 ] && grep -q '^KEPT pins/reach/good checked: no record' "$OUT/k1.txt" && grep -q '^KEPT pins/reach/inner checked: no record' "$OUT/k1.txt" || { bad "the first load that keeps checks did not check and keep the two (exit $rc)"; grep -E '^(REACH|KEPT|EMIT|LOAD)' "$OUT/k1.txt" | head -6 | cut -c1-240; }

@@ -31,7 +31,7 @@ secs() { echo $(( $(date +%s) - $1 )); }
 
 # ---- the load -------------------------------------------------------------------------------
 s=$(date +%s); load "${FILES[@]}" > "$OUT/load.txt" 2>&1; rc=$?; t_load=$(secs $s)
-checks=$((checks+1)); [ "$rc" = 0 ] && grep -q "^LOAD: modules 10 .* refused 0  pending 0 .* errors 0$" "$OUT/load.txt" || { bad "the examples do not load clean (exit $rc)"; grep -E 'ERROR|REFUSE|PENDING|^LOAD:' "$OUT/load.txt" | head -5 | cut -c1-300; }
+checks=$((checks+1)); [ "$rc" = 0 ] && grep -q "^LOAD: modules 12 .* refused 0  pending 0 .* errors 0$" "$OUT/load.txt" || { bad "the examples do not load clean (exit $rc)"; grep -E 'ERROR|REFUSE|PENDING|^LOAD:' "$OUT/load.txt" | head -5 | cut -c1-300; }
 # the six templates of std/init_list, the package template, and no program of their own
 for t in "List.map static=f" "List.filter static=p" "List.foldl static=f" "List.foldr static=f" "List.any static=p" "List.all static=p" "examples.template.package.fold_m static=m" "examples.template.package.scale_all static=m"; do
   checks=$((checks+1)); grep -q "^TEMPLATE $t " "$OUT/load.txt" || bad "missing record: TEMPLATE $t"

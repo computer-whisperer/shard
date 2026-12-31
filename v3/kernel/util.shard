@@ -12,6 +12,7 @@
 (import "../std/string")
 (import "../std/bytearray")
 (import "../std/uint")
+(import "../std/list_init.shard")
 (use Init Bool Int List Nat Option Ordering Prod congrArg)
 (use Init.Bool false true)
 (use Init.List cons nil)
@@ -19,6 +20,7 @@
 (use std.string)
 (use std.bytearray)
 (use std.uint)
+(use std.list_init)
 
 ;; ---- lists ------------------------------------------------------------
 
@@ -148,7 +150,7 @@
 ;; ---- text---------------------------------------------------------------
 ;; A text is the library's `String` (std/string), whose bytes are a run of the library's
 ;; (std/bytearray): `(text_nats s)` is the numbers of a text's bytes
-(fn text_nats ((s String)) (List Nat) (ByteArray.toNats (String.toUTF8 s)))
+(fn text_nats ((s String)) (List Nat) (List.toInit (ByteArray.toNats (String.toUTF8 s))))
 
 (fn int_list_eq ((a (List Int)) (b (List Int))) Bool
   (measure (struct a))
@@ -255,9 +257,12 @@
     (arith)))
 ;; a literal's bytes as the list of a run, for a proof that needs them: the bytes of the
 ;; numbers written, by what the two views state of a text made of numbers and of a run made of
-;; them — a proof cites this and K computes the rest; no step computes through a module (LAW 18)
-(theorem run_lit ((bs (List Nat)) (h (Utf8 bs)))
-  (= (ByteArray.toList (String.toUTF8 (String.fromUTF8Nats bs h))) (List.map UInt8.ofNat bs))
+;; them — a proof cites this and K computes the rest; no step computes through a module (LAW 18).
+;; The numbers of a literal are the library's list; this file's lists are Init's, and K
+;; computes the one made the other (std/list_init.shard)
+(theorem run_lit ((bs (std.list.List Nat)) (h (Utf8 bs)))
+  (= (List.toInit (ByteArray.toList (String.toUTF8 (String.fromUTF8Nats bs h))))
+    (List.toInit (std.list.List.map UInt8.ofNat bs)))
   (by
     (rw (<- (ByteArray.ofNats_toNats (String.toUTF8 (String.fromUTF8Nats bs h)))))
     (rw (String.toUTF8_fromUTF8Nats bs h))
@@ -309,7 +314,7 @@
 (fn shown_run ((b ByteArray)) String
   (match (String.fromUTF8? b)
     ((some s) s)
-    (none (hex_of_bytes (ByteArray.toList b)))))
+    (none (hex_of_bytes (List.toInit (ByteArray.toList b))))))
 ;; A run and a list of integers, each a byte's number, for what holds bytes so — the cells
 ;; the evaluator's wire reads and builds (meta/ev.shard), the compile step's driver, a tactic
 ;; library —: `run_of_ints` is the run of such a list — an integer that is no byte is taken
@@ -320,10 +325,12 @@
   (match is
     (nil acc)
     ((cons i r) (run_of_ints_go r (cons (UInt8.ofNat (Int.natAbs i)) acc)))))
-(fn run_of_ints ((is (List Int))) ByteArray (ByteArray.ofList (rev (run_of_ints_go is nil))))
+(fn run_of_ints ((is (List Int))) ByteArray
+  (ByteArray.ofList (List.ofInit (rev (run_of_ints_go is nil)))))
 (fn ints_of_run_go ((bs (List UInt8)) (acc (List Int))) (List Int)
   (measure (struct bs))
   (match bs
     (nil acc)
     ((cons b r) (ints_of_run_go r (cons (Int.ofNat (UInt8.toNat b)) acc)))))
-(fn ints_of_run ((b ByteArray)) (List Int) (rev (ints_of_run_go (ByteArray.toList b) nil)))
+(fn ints_of_run ((b ByteArray)) (List Int)
+  (rev (ints_of_run_go (List.toInit (ByteArray.toList b)) nil)))

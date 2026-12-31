@@ -1,0 +1,113 @@
+;;; v3/std/list_init.shard — the library's list and Lean's `List`, each made of the other. Two
+;;; lists of one shape and two types (docs/LAW.md rule 19): where a value crosses from code on
+;;; the one to code on the other it is made again, a cell a cell, by `List.toInit` and
+;;; `List.ofInit`. Who crosses: the host file, whose externs hand and take Init's plain data
+;;; (std/host.shard), and a file that is still on Init's lists and calls a function of the
+;;; library's whose view states a list — a call written `(List.toInit (ByteArray.toList b))` or
+;;; `(ByteArray.ofList (List.ofInit l))` until that file moves to the library's list (v3/std/list)
+;;; and the call goes.
+;;;
+;;; Each is DEFINED as its two equations read — `nil` to `nil`, a `cons` to a `cons` —, so K
+;;; computes it on a list written out and each is the other's inverse by induction; and each
+;;; RUNS as a loop that keeps no frame for an element, so a file of megabytes crosses on an
+;;; engine whose stack is small: the cells gathered last first onto what is carried, the list
+;;; turned by the library's `List.reverse` before or after. The loop is the definition's
+;;; program by a `realize`, its equation proven here. The file that ties the list module to
+;;; Lean's (std/tie/list.shard) states Lean's functions through these two.
+(import "list")
+(use std.list)
+(use std.list.List cons nil)
+
+;; ---- the library's list as Lean's ---------------------------------------------------------------
+(def List.toInit ((a Type) (xs (List a))) (Init.List a)
+  (measure (struct xs))
+  (match xs
+    (nil Init.List.nil)
+    ((cons x r) (Init.List.cons x (List.toInit r)))))
+(theorem List.toInit_nil ((a Type implicit)) (= (List.toInit (@List.nil a)) Init.List.nil) (by rfl))
+(theorem List.toInit_cons ((a Type implicit) (x a) (xs (List a)))
+  (= (List.toInit (cons x xs)) (Init.List.cons x (List.toInit xs)))
+  (by rfl))
+;; the program: the library's cells put onto a list of Lean's, the first cell last, from the
+;; list turned
+(fn li_onto ((a Type) (xs (List a)) (acc (Init.List a))) (Init.List a)
+  (measure (struct xs))
+  (match xs
+    (nil acc)
+    ((cons x r) (li_onto r (Init.List.cons x acc)))))
+;; two lists joined go onto `acc` as the second onto what the first makes of it
+(theorem li_onto_append ((a Type implicit) (xs (List a)))
+  (forall ((ys (List a)) (acc (Init.List a)))
+    (= (li_onto (List.append xs ys) acc) (li_onto ys (li_onto xs acc))))
+  (by
+    (induction xs
+      ((nil () (intro ys acc) (rw List.nil_append) rfl)
+       (cons (x r ih) (intro ys acc) (rw List.cons_append) (exact (ih ys (Init.List.cons x acc))))))))
+(theorem toInit_loop ((a Type) (xs (List a)))
+  (= (List.toInit xs) (li_onto (List.reverse xs) Init.List.nil))
+  (by
+    (induction xs
+      ((nil () (rw List.reverse_nil) rfl)
+       (cons (x r ih) (rw List.reverse_cons)
+         (rw (li_onto_append (List.reverse r) (cons x nil) (@Init.List.nil a)))
+         (rw (<- ih))
+         rfl)))))
+(realize List.toInit ((a Type) (xs (List a))) (Init.List a)
+  (li_onto (List.reverse xs) Init.List.nil)
+  (equations toInit_loop))
+
+;; ---- Lean's list as the library's ---------------------------------------------------------------
+(def List.ofInit ((a Type) (l (Init.List a))) (List a)
+  (measure (struct l))
+  (match l
+    (Init.List.nil nil)
+    ((Init.List.cons x r) (cons x (List.ofInit r)))))
+(theorem List.ofInit_nil ((a Type implicit)) (= (List.ofInit (@Init.List.nil a)) List.nil) (by rfl))
+(theorem List.ofInit_cons ((a Type implicit) (x a) (l (Init.List a)))
+  (= (List.ofInit (Init.List.cons x l)) (cons x (List.ofInit l)))
+  (by rfl))
+;; the program: Lean's cells put onto a list of the library's, the first cell last, and that
+;; turned
+(fn il_onto ((a Type) (l (Init.List a)) (acc (List a))) (List a)
+  (measure (struct l))
+  (match l
+    (Init.List.nil acc)
+    ((Init.List.cons x r) (il_onto r (cons x acc)))))
+;; what goes onto `acc` is what goes onto nothing, joined to `acc`
+(theorem il_onto_acc ((a Type implicit) (l (Init.List a)))
+  (forall ((acc (List a))) (= (il_onto l acc) (List.append (il_onto l nil) acc)))
+  (by
+    (induction l
+      ((nil () (intro acc) (rw il_onto.eq_1) (rw il_onto.eq_1) (rw List.nil_append) rfl)
+       (cons (x r ih) (intro acc) (rw il_onto.eq_2) (rw il_onto.eq_2) (rw (ih (cons x acc)))
+         (rw (ih (cons x nil)))
+         (rw List.append_assoc)
+         (rw List.cons_append)
+         (rw List.nil_append)
+         rfl)))))
+(theorem ofInit_loop ((a Type) (l (Init.List a))) (= (List.ofInit l) (List.reverse (il_onto l nil)))
+  (by
+    (induction l
+      ((nil () (rw il_onto.eq_1) (rw List.reverse_nil) rfl)
+       (cons (x r ih) (rw il_onto.eq_2) (rw (il_onto_acc r (cons x nil))) (rw List.reverse_append)
+         (rw (<- ih))
+         (rw List.reverse_cons)
+         (rw List.reverse_nil)
+         (rw List.nil_append)
+         (rw List.cons_append)
+         (rw List.nil_append)
+         rfl)))))
+(realize List.ofInit ((a Type) (l (Init.List a))) (List a)
+  (List.reverse (il_onto l nil))
+  (equations ofInit_loop))
+
+;; ---- each is the other's inverse ----------------------------------------------------------------
+(theorem List.ofInit_toInit ((a Type implicit) (xs (List a))) (= (List.ofInit (List.toInit xs)) xs)
+  (by
+    (induction xs
+      ((nil () rfl) (cons (x r ih) (rw List.toInit_cons) (rw List.ofInit_cons) (rw ih) rfl)))))
+(theorem List.toInit_ofInit ((a Type implicit) (l (Init.List a)))
+  (= (List.toInit (List.ofInit l)) l)
+  (by
+    (induction l
+      ((nil () rfl) (cons (x r ih) (rw List.ofInit_cons) (rw List.toInit_cons) (rw ih) rfl)))))

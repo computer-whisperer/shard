@@ -21,20 +21,24 @@
 ;;; with the separator between each two are the text, by induction on that count: where the
 ;;; search answers a place the separator's bytes begin the bytes from it; of a character,
 ;;; that its decision's yes is the definition's and back, and that two characters of one
-;;; number are one; that a loop's list of one character is Lean's `List.replicate`; and of a
-;;; text's characters, which a decoder reads off the bytes a byte a step: that a scalar
+;;; number are one; that a loop's list of one character is the list's `List.replicate`; and
+;;; of a text's characters, which a decoder reads off the bytes a byte a step: that a scalar
 ;;; value's bytes are a character's, by the number's range; that the decoder gives a number
 ;;; back from its bytes, so the characters back from theirs; and that the bytes of what it
 ;;; decodes are the bytes it read, by the definition's recursor — the arithmetic of sixty-four
-;;; is `arith` over a quotient and a remainder. The lists' programs are std/init_list.shard's.
+;;; is `arith` over a quotient and a remainder. The list is the library's (v3/std/list), known
+;;; by its view: its type is stated in full, so a function here matches on a list and a proof
+;;; takes one apart; `List.append`, `List.drop`, `List.take`, `List.length`, `List.head?` and
+;;; `List.replicate` are signatures, never opened, and what a proof needs of one is a law of
+;;; that view, cited.
 
-(import "../init_list.shard")
-(use Init And Bool Decidable Eq False Int List Nat Not Option Or Ordering absurd dif_neg dif_pos
+(use Init And Bool Decidable Eq False Int Nat Not Option Or Ordering absurd dif_neg dif_pos
   eq_false_of_ne_true if_neg if_pos instDecidableEqBool)
-(use Init.List cons nil)
 (use Init.Bool true false)
 (use Init.Option none some)
 (use std.bytearray)
+(use std.list)
+(use std.list.List cons nil)
 
 ;; ---- the definition's tests and its decision as programs --------------------------------------
 (realize utf8_one ((a Nat)) Bool (Nat.ble a 127))
@@ -80,12 +84,29 @@
   (by (cases x ((false () (intro h) (exact h)) (true () (intro h) rfl)))))
 (theorem and_r ((x Bool) (y Bool)) (-> (= (Bool.and x y) true) (= y true))
   (by (cases x ((false () (intro h) (exact (Bool.noConfusion h))) (true () (intro h) (exact h))))))
+;; what is left of a list after its first element, its first two and its first three, by the
+;; list's laws of `List.drop`
+(theorem drop_1 ((b Nat) (r (List Nat))) (= (List.drop 1 (cons b r)) r)
+  (by (show (= (List.drop (+ 0 1) (cons b r)) r)) (rw List.drop_succ_cons) (rw List.drop_zero) rfl))
+(theorem drop_2 ((b Nat) (c Nat) (r (List Nat))) (= (List.drop 2 (cons b (cons c r))) r)
+  (by
+    (show (= (List.drop (+ 1 1) (cons b (cons c r))) r))
+    (rw List.drop_succ_cons)
+    (rw (drop_1 c r))
+    rfl))
+(theorem drop_3 ((b Nat) (c Nat) (d Nat) (r (List Nat)))
+  (= (List.drop 3 (cons b (cons c (cons d r)))) r)
+  (by
+    (show (= (List.drop (+ 2 1) (cons b (cons c (cons d r)))) r))
+    (rw List.drop_succ_cons)
+    (rw (drop_2 c d r))
+    rfl))
 (theorem two_step ((a Nat) (r (List Nat)))
   (-> (= (utf8_lead2 a r) true) (-> (Utf8 (List.drop 1 r)) (Utf8 (cons a r))))
   (by
     (cases r
       ((nil () (intro e) (exact (Bool.noConfusion e)))
-       (cons (b r2) (intro e hr)
+       (cons (b r2) (rw (drop_1 b r2)) (intro e hr)
          (exact
            (Utf8.two a b r2 (and_l (utf8_two a) (utf8_cont b) e)
              (and_r (utf8_two a) (utf8_cont b) e)
@@ -98,7 +119,7 @@
        (cons (b r2)
          (cases r2
            ((nil () (intro e) (exact (Bool.noConfusion e)))
-            (cons (c r3) (intro e hr)
+            (cons (c r3) (rw (drop_2 b c r3)) (intro e hr)
               (exact
                 (Utf8.three a b c r3 (and_l (utf8_three a b) (utf8_cont c) e)
                   (and_r (utf8_three a b) (utf8_cont c) e)
@@ -114,7 +135,7 @@
             (cons (c r3)
               (cases r3
                 ((nil () (intro e) (exact (Bool.noConfusion e)))
-                 (cons (d r4) (intro e hr)
+                 (cons (d r4) (rw (drop_3 b c d r4)) (intro e hr)
                    (exact
                      (Utf8.four a b c d r4
                        (and_l (utf8_four a b) (Bool.and (utf8_cont c) (utf8_cont d)) e)
@@ -127,12 +148,17 @@
   (forall ((k Nat)) (-> (= (utf8_go k bs) true) (Utf8 (List.drop k bs))))
   (by
     (induction bs
-      ((nil () (intro k h) (rw (@List.drop_nil Nat k)) (exact Utf8.nil))
+      ((nil () (intro k h) (rw List.drop_nil) (exact Utf8.nil))
        (cons (a r ih) (intro k)
          (cases k
-           ((zero () (rw (utf8_go.eq_2 Nat.zero a r)) (reduce)
+           ((zero () (show (-> (= (utf8_go 0 (cons a r)) true) (Utf8 (List.drop 0 (cons a r)))))
+              (rw List.drop_zero)
+              (rw (utf8_go.eq_2 0 a r))
+              (reduce)
               (cases (utf8_one a) e1
-                ((true () (reduce) (intro h) (exact (Utf8.one a r e1 (ih 0 h))))
+                ((true () (reduce) (intro h)
+                   (have hr (Utf8 r) (rw (<- (List.drop_zero Nat r))) (exact (ih 0 h)))
+                   (exact (Utf8.one a r e1 hr)))
                  (false () (reduce)
                    (cases (utf8_lead2 a r) e2
                      ((true () (reduce) (intro h) (exact (two_step a r e2 (ih 1 h))))
@@ -143,18 +169,75 @@
                              (cases (utf8_lead4 a r) e4
                                ((true () (reduce) (intro h) (exact (four_step a r e4 (ih 3 h))))
                                 (false () (reduce) (intro h) (exact (Bool.noConfusion h)))))))))))))))
-            (succ (j) (show (-> (= (utf8_go j r) true) (Utf8 (List.drop j r)))) (exact (ih j))))))))))
-(fulfills utf8_ok_sound (exact (utf8_go_sound bs 0 h)))
+            (succ (j) (show (-> (= (utf8_go j r) true) (Utf8 (List.drop (+ j 1) (cons a r)))))
+              (rw List.drop_succ_cons)
+              (exact (ih j))))))))))
+(fulfills utf8_ok_sound (by (rw (<- (List.drop_zero Nat bs))) (exact (utf8_go_sound bs 0 h))))
+;; a rule of the definition at bytes joined to others, by the list's laws of `List.append`:
+;; no bytes joined to others are the others, and a character's bytes before bytes joined to
+;; others stand before the two joined
+(theorem app_nil ((ys (List Nat)) (hy (Utf8 ys))) (Utf8 (List.append nil ys))
+  (by (rw List.nil_append) (exact hy)))
+(theorem app_one
+  ((a Nat) (r (List Nat)) (ys (List Nat)) (h1 (= (utf8_one a) true)) (ih (Utf8 (List.append r ys))))
+  (Utf8 (List.append (cons a r) ys))
+  (by (rw List.cons_append) (exact (Utf8.one a (List.append r ys) h1 ih))))
+(theorem app_two
+  ((a Nat)
+   (b Nat)
+   (r (List Nat))
+   (ys (List Nat))
+   (h1 (= (utf8_two a) true))
+   (h2 (= (utf8_cont b) true))
+   (ih (Utf8 (List.append r ys))))
+  (Utf8 (List.append (cons a (cons b r)) ys))
+  (by
+    (rw List.cons_append)
+    (rw List.cons_append)
+    (exact (Utf8.two a b (List.append r ys) h1 h2 ih))))
+(theorem app_three
+  ((a Nat)
+   (b Nat)
+   (c Nat)
+   (r (List Nat))
+   (ys (List Nat))
+   (h1 (= (utf8_three a b) true))
+   (h2 (= (utf8_cont c) true))
+   (ih (Utf8 (List.append r ys))))
+  (Utf8 (List.append (cons a (cons b (cons c r))) ys))
+  (by
+    (rw List.cons_append)
+    (rw List.cons_append)
+    (rw List.cons_append)
+    (exact (Utf8.three a b c (List.append r ys) h1 h2 ih))))
+(theorem app_four
+  ((a Nat)
+   (b Nat)
+   (c Nat)
+   (d Nat)
+   (r (List Nat))
+   (ys (List Nat))
+   (h1 (= (utf8_four a b) true))
+   (h2 (= (utf8_cont c) true))
+   (h3 (= (utf8_cont d) true))
+   (ih (Utf8 (List.append r ys))))
+  (Utf8 (List.append (cons a (cons b (cons c (cons d r)))) ys))
+  (by
+    (rw List.cons_append)
+    (rw List.cons_append)
+    (rw List.cons_append)
+    (rw List.cons_append)
+    (exact (Utf8.four a b c d (List.append r ys) h1 h2 h3 ih))))
 (fulfills utf8_append
   (exact
-    (@Utf8.rec (fun ((zs (List Nat)) (_ (Utf8 zs))) (Utf8 (List.append zs ys))) hy
+    (@Utf8.rec (fun ((zs (List Nat)) (_ (Utf8 zs))) (Utf8 (List.append zs ys))) (app_nil ys hy)
       (fun
         ((a Nat)
          (r (List Nat))
          (h1 (= (utf8_one a) true))
          (hr (Utf8 r))
          (ih (Utf8 (List.append r ys))))
-        (Utf8.one a (List.append r ys) h1 ih))
+        (app_one a r ys h1 ih))
       (fun
         ((a Nat)
          (b Nat)
@@ -163,7 +246,7 @@
          (h2 (= (utf8_cont b) true))
          (hr (Utf8 r))
          (ih (Utf8 (List.append r ys))))
-        (Utf8.two a b (List.append r ys) h1 h2 ih))
+        (app_two a b r ys h1 h2 ih))
       (fun
         ((a Nat)
          (b Nat)
@@ -173,7 +256,7 @@
          (h2 (= (utf8_cont c) true))
          (hr (Utf8 r))
          (ih (Utf8 (List.append r ys))))
-        (Utf8.three a b c (List.append r ys) h1 h2 ih))
+        (app_three a b c r ys h1 h2 ih))
       (fun
         ((a Nat)
          (b Nat)
@@ -185,7 +268,7 @@
          (h3 (= (utf8_cont d) true))
          (hr (Utf8 r))
          (ih (Utf8 (List.append r ys))))
-        (Utf8.four a b c d (List.append r ys) h1 h2 h3 ih))
+        (app_four a b c d r ys h1 h2 h3 ih))
       xs
       hx)))
 
@@ -682,13 +765,13 @@
   (exact (str_ext s t (ByteArray.ext_nats (String.toByteArray s) (String.toByteArray t) h))))
 (fn String.fromUTF8? ((b ByteArray)) (Option String)
   (dif h (= (utf8_ok (ByteArray.toNats b)) true)
-    (some (String.mk b (utf8_go_sound (ByteArray.toNats b) 0 h)))
+    (some (String.mk b (utf8_ok_sound (ByteArray.toNats b) h)))
     none))
 (fulfills String.fromUTF8?_some
   (by
     (cases (instDecidableEqBool (utf8_ok (ByteArray.toNats b)) true)
       ((isTrue (hb)
-         (have e2 (= (some (String.mk b (utf8_go_sound (ByteArray.toNats b) 0 hb))) (some s))
+         (have e2 (= (some (String.mk b (utf8_ok_sound (ByteArray.toNats b) hb))) (some s))
            (rw (<- h))
            (unfold String.fromUTF8?)
            (rw (dif_pos hb))
@@ -861,18 +944,18 @@
     (= (String.toDigitsCore fuel n ds) (List.append (String.toDigitsCore fuel n nil) ds)))
   (by
     (induction fuel
-      ((zero () (intro n ds) rfl)
+      ((zero () (intro n ds) (show (= ds (List.append nil ds))) (rw List.nil_append) rfl)
        (succ (f ih) (intro n ds) (rw (String.toDigitsCore.eq_2 n ds f))
          (rw (String.toDigitsCore.eq_2 n nil f))
          (cases (Nat.decEq (Nat.div n 10) 0)
-           ((isTrue (e) (rw (if_pos e)) (rw (if_pos e)) rfl)
+           ((isTrue (e) (rw (if_pos e)) (rw (if_pos e)) (rw List.cons_append) (rw List.nil_append)
+              rfl)
             (isFalse (ne) (rw (if_neg ne)) (rw (if_neg ne))
               (rw (ih (Nat.div n 10) (cons (+ 48 (Nat.mod n 10)) ds)))
               (rw (ih (Nat.div n 10) (cons (+ 48 (Nat.mod n 10)) nil)))
-              (rw
-                (@List.append_assoc Nat (String.toDigitsCore f (Nat.div n 10) nil)
-                  (cons (+ 48 (Nat.mod n 10)) nil)
-                  ds))
+              (rw List.append_assoc)
+              (rw List.cons_append)
+              (rw List.nil_append)
               rfl))))))))
 ;; where digits read as a number, the bytes after them are read on from that number
 (theorem digits_val_append ((xs (List Nat)))
@@ -883,12 +966,9 @@
     (induction xs
       ((nil () (intro acc v ys h) (have h2 (= (some acc) (some v)) (exact h))
          (rw (Option.some.inj h2))
+         (rw List.nil_append)
          rfl)
-       (cons (b r ih) (intro acc v ys)
-         (show
-           (-> (= (String.digitsVal acc (cons b r)) (some v))
-             (= (String.digitsVal acc (cons b (List.append r ys))) (String.digitsVal v ys))))
-         (rw (String.digitsVal.eq_2 acc b r))
+       (cons (b r ih) (intro acc v ys) (rw List.cons_append) (rw (String.digitsVal.eq_2 acc b r))
          (rw (String.digitsVal.eq_2 acc b (List.append r ys)))
          (cases (Bool.and (Nat.ble 48 b) (Nat.ble b 57))
            ((true () (reduce) (intro h) (exact (ih (+ (* 10 acc) (- b 48)) v ys h)))
@@ -937,7 +1017,7 @@
 (theorem nat_of_snoc ((ys (List Nat)) (d Nat))
   (= (String.natOfDigits (List.append ys (cons d nil)))
     (String.digitsVal 0 (List.append ys (cons d nil))))
-  (by (cases ys ((nil () rfl) (cons (y r) rfl)))))
+  (by (cases ys ((nil () (rw List.nil_append) rfl) (cons (y r) (rw List.cons_append) rfl)))))
 (theorem nat_of_core ((f Nat) (n Nat))
   (= (String.natOfDigits (String.toDigitsCore (Nat.succ f) n nil))
     (String.digitsVal 0 (String.toDigitsCore (Nat.succ f) n nil)))
@@ -1083,6 +1163,7 @@
          (show (= (ByteArray.toNats (String.toUTF8 a)) (List.take n (nats s))))
          (rw (String.fromUTF8?_some (ByteArray.extract (String.toByteArray s) 0 n) a e2))
          (rw (ByteArray.toNats_extract (String.toByteArray s) 0 n))
+         (rw List.drop_zero)
          rfl)
        (isFalse (nle)
          (have e2 (= (@none String) (some a))
@@ -1112,9 +1193,8 @@
                 r
                 e2))
             (rw (ByteArray.toNats_extract (String.toByteArray s) n (String.utf8ByteSize s)))
-            (apply
-              (@List.take_of_length_le Nat (- (String.utf8ByteSize s) n) (List.drop n (nats s)))
-              ((rw (@List.length_drop Nat n (nats s)))
+            (apply (List.take_of_length_le Nat (- (String.utf8ByteSize s) n) (List.drop n (nats s)))
+              ((rw List.length_drop)
                (rw (nats_length s))
                (exact (Nat.le_refl (- (String.utf8ByteSize s) n))))))))
        (isFalse (nle)
@@ -1129,7 +1209,7 @@
   (< (List.length (nats r)) (List.length (nats s)))
   (by
     (cases (drop?_bytes s n r e)
-      ((intro (le e3) (rw e3) (rw (@List.length_drop Nat n (nats s)))
+      ((intro (le e3) (rw e3) (rw List.length_drop)
          (exact (Nat.sub_lt (Nat.lt_of_lt_of_le hn le) hn)))))))
 ;; the offset of the first place from `i` on where the bytes `p` stand, `b` the bytes from `i`
 (fn find_go ((p (List Nat)) (b (List Nat)) (i Nat)) (Option Nat)
@@ -1165,12 +1245,14 @@
            ((true () (reduce) (intro h) (have h2 (= (some i) (some j)) (exact h))
               (rw (<- (Option.some.inj h2)))
               (rw (Nat.sub_self i))
+              (rw List.drop_zero)
               (exact (And.intro (Nat.le_refl i) e)))
             (false () (reduce) (intro h)
               (cases (ih (+ i 1) j h)
                 ((intro (le pre) (have le2 (<= i j) (arith))
-                   (have k (= (- j i) (Nat.succ (- j (+ i 1)))) (arith))
+                   (have k (= (- j i) (+ (- j (+ i 1)) 1)) (arith))
                    (rw k)
+                   (rw List.drop_succ_cons)
                    (exact (And.intro le2 pre)))))))))))))
 ;; bytes that begin others are the first of them
 (theorem prefix_split ((p (List Nat)))
@@ -1178,11 +1260,11 @@
     (-> (= (String.isPrefixOf p b) true) (= (List.append p (List.drop (List.length p) b)) b)))
   (by
     (induction p
-      ((nil () (intro b h) rfl)
+      ((nil () (intro b h) (rw List.length_nil) (rw List.drop_zero) (rw List.nil_append) rfl)
        (cons (x t ih) (intro b)
          (cases b
            ((nil () (intro h) (exact (Bool.noConfusion h)))
-            (cons (y u)
+            (cons (y u) (rw List.length_cons) (rw List.drop_succ_cons) (rw List.cons_append)
               (show
                 (-> (= (if (Nat.beq x y) (String.isPrefixOf t u) false) true)
                   (= (cons x (List.append t (List.drop (List.length t) u))) (cons y u))))
@@ -1198,10 +1280,21 @@
   (= (String.intercalate sep (cons a xs))
     (String.append a (String.append sep (String.intercalate sep xs))))
   (by (cases xs ((nil () (exact (absurd (Eq.refl (@nil String)) h))) (cons (t r) rfl)))))
+;; a list with a first element is not the empty one: the list's type is stated in full, and
+;; a function that answers by the constructor tells the two apart
+(def is_nil ((a Type) (xs (List a))) Bool
+  (match xs
+    (nil true)
+    ((cons _ _) false)))
+(theorem cons_ne_nil ((a Type implicit) (x a) (xs (List a))) (Not (= (cons x xs) nil))
+  (by
+    (intro e)
+    (have h (= false true) (show (= (is_nil a (cons x xs)) true)) (rw e) rfl)
+    (exact (Bool.noConfusion h))))
 ;; the text alone is one piece, and it is the text
 (theorem split_one ((sep String) (s String))
   (And (Not (= (cons s nil) nil)) (= (String.intercalate sep (cons s nil)) s))
-  (exact (And.intro (@List.cons_ne_nil String s nil) (String.intercalate.eq_2 sep s))))
+  (exact (And.intro (cons_ne_nil s nil) (String.intercalate.eq_2 sep s))))
 ;; the pieces of a split are some, and with the separator between each two they are the text:
 ;; by the count of the text's bytes, which the split's own recursion goes by. Where the split
 ;; cuts, the bytes before the place, the separator's and the bytes after it are the text's
@@ -1225,8 +1318,7 @@
                             (apply drop?_lt ((exact hd)) ((arith (Nat.pos_of_ne_zero h0)))))
                           (cases (ih r lt)
                             ((intro (ne eq)
-                               (apply And.intro
-                                 ((exact (@List.cons_ne_nil String a (String.splitOn r sep))))
+                               (apply And.intro ((exact (cons_ne_nil a (String.splitOn r sep))))
                                  ((rw (inter_cons sep a (String.splitOn r sep) ne))
                                   (rw eq)
                                   (apply str_ext_nats
@@ -1240,9 +1332,9 @@
                                        (= (String.isPrefixOf (nats sep) (List.drop i (nats s))) true)
                                        (exact (And.right (find_go_at (nats sep) (nats s) 0 i hf))))
                                      (rw
-                                       (<- (@List.drop_drop Nat (List.length (nats sep)) i (nats s))))
+                                       (<- (List.drop_drop Nat (List.length (nats sep)) i (nats s))))
                                      (rw (prefix_split (nats sep) (List.drop i (nats s)) pre))
-                                     (exact (@List.take_append_drop Nat i (nats s)))))))))))))))))))))))))
+                                     (exact (List.take_append_drop Nat i (nats s)))))))))))))))))))))))))
 (fulfills String.intercalate_splitOn (exact (And.right (split_law sep s))))
 ;; a text with `new` at each place the split cuts it at `old`
 (fn String.replace ((s String) (old String) (new String)) String
@@ -1674,9 +1766,9 @@
     (have a2 (<= (+ 192 (/ n 64)) 223) (arith (dm64 n) (ml64 n)))
     (have k (= (+ (* (- (+ 192 (/ n 64)) 192) 64) (- (+ 128 (mod n 64)) 128)) n) (arith (dm64 n)))
     (rw (enc_two n h1 h2))
-    (show
-      (= (chars_go 0 0 (cons (+ 192 (/ n 64)) (cons (+ 128 (mod n 64)) bs)))
-        (push_val n (chars_go 0 0 bs))))
+    (rw List.cons_append)
+    (rw List.cons_append)
+    (rw List.nil_append)
     (rw (dec_two (+ 192 (/ n 64)) (+ 128 (mod n 64)) bs a1 a2))
     (rw k)
     rfl))
@@ -1693,12 +1785,10 @@
         n)
       (arith (dm64 n) (dm64 (/ n 64))))
     (rw (enc_three n h1 h2))
-    (show
-      (=
-        (chars_go 0 0
-          (cons (+ 224 (/ (/ n 64) 64))
-            (cons (+ 128 (mod (/ n 64) 64)) (cons (+ 128 (mod n 64)) bs))))
-        (push_val n (chars_go 0 0 bs))))
+    (rw List.cons_append)
+    (rw List.cons_append)
+    (rw List.cons_append)
+    (rw List.nil_append)
     (rw (dec_three (+ 224 (/ (/ n 64) 64)) (+ 128 (mod (/ n 64) 64)) (+ 128 (mod n 64)) bs a1 a2))
     (rw k)
     rfl))
@@ -1721,13 +1811,11 @@
         n)
       (arith (dm64 n) (dm64 (/ n 64)) (dm64 (/ (/ n 64) 64))))
     (rw (enc_four n h1))
-    (show
-      (=
-        (chars_go 0 0
-          (cons (+ 240 (/ (/ (/ n 64) 64) 64))
-            (cons (+ 128 (mod (/ (/ n 64) 64) 64))
-              (cons (+ 128 (mod (/ n 64) 64)) (cons (+ 128 (mod n 64)) bs)))))
-        (push_val n (chars_go 0 0 bs))))
+    (rw List.cons_append)
+    (rw List.cons_append)
+    (rw List.cons_append)
+    (rw List.cons_append)
+    (rw List.nil_append)
     (rw
       (dec_four (+ 240 (/ (/ (/ n 64) 64) 64)) (+ 128 (mod (/ (/ n 64) 64) 64))
         (+ 128 (mod (/ n 64) 64))
@@ -1740,7 +1828,8 @@
   (= (chars_go 0 0 (List.append (Char.utf8 n) bs)) (push_val n (chars_go 0 0 bs)))
   (by
     (cases (Nat.decLe n 127)
-      ((isTrue (h1) (rw (enc_one n h1)) (exact (dec_one n bs h1)))
+      ((isTrue (h1) (rw (enc_one n h1)) (rw List.cons_append) (rw List.nil_append)
+         (exact (dec_one n bs h1)))
        (isFalse (n1) (have g1 (< 127 n) (arith))
          (cases (Nat.decLe n 2047)
            ((isTrue (h2) (exact (enc_dec_two n bs g1 h2)))
@@ -1940,6 +2029,8 @@
     (rw (enc_push a (chars_go 0 0 r) s))
     (rw ih)
     (rw (enc_one a a1))
+    (rw List.cons_append)
+    (rw List.nil_append)
     rfl))
 (theorem round_two
   ((a Nat)
@@ -1960,6 +2051,9 @@
     (rw (enc_push (+ (* (- a 192) 64) (- b 128)) (chars_go 0 0 r) s))
     (rw ih)
     (rw (val_two a b a1 a2 b1 b2))
+    (rw List.cons_append)
+    (rw List.cons_append)
+    (rw List.nil_append)
     rfl))
 (theorem round_three
   ((a Nat)
@@ -1986,6 +2080,10 @@
     (rw (enc_push (+ (* (+ (* (- a 224) 64) (- b 128)) 64) (- c 128)) (chars_go 0 0 r) s))
     (rw ih)
     (rw (val_three a b c a1 a2 b1 b2 c1 c2 m))
+    (rw List.cons_append)
+    (rw List.cons_append)
+    (rw List.cons_append)
+    (rw List.nil_append)
     rfl))
 (theorem round_four
   ((a Nat)
@@ -2019,6 +2117,11 @@
         s))
     (rw ih)
     (rw (val_four a b c d a1 b1 b2 c1 c2 d1 d2 m))
+    (rw List.cons_append)
+    (rw List.cons_append)
+    (rw List.cons_append)
+    (rw List.cons_append)
+    (rw List.nil_append)
     rfl))
 (theorem enc_of_dec ((bs (List Nat)) (h (Utf8 bs))) (= (String.utf8Encode (chars_go 0 0 bs)) bs)
   (exact
@@ -2084,9 +2187,12 @@
     (nil none)
     ((cons c _) (some c))))
 (fulfills String.front?_is
-  (by (unfold String.front?) (cases (String.toList s) ((nil () rfl) (cons (c r) rfl)))))
+  (by
+    (unfold String.front?)
+    (cases (String.toList s)
+      ((nil () (rw List.head?_nil) rfl) (cons (c r) (rw List.head?_cons) rfl)))))
 ;; a character a number of times: a loop that counts down and puts the character before what
-;; it has made, which is Lean's list of that many
+;; it has made, which is the list's `List.replicate` of that many
 (fn rep_go ((n Nat) (c Char) (acc (List Char))) (List Char)
   (measure n)
   (if (= n 0) acc (rep_go (- n 1) c (cons c acc))))
@@ -2098,11 +2204,21 @@
       (cons c (List.append (List.replicate m c) acc))))
   (by
     (induction m
-      ((zero () (intro acc) rfl)
+      ((zero () (intro acc)
+         (show
+           (= (List.append (List.replicate 0 c) (cons c acc))
+             (cons c (List.append (List.replicate 0 c) acc))))
+         (rw List.replicate_zero)
+         (rw List.nil_append)
+         (rw List.nil_append)
+         rfl)
        (succ (k ih) (intro acc)
          (show
-           (= (cons c (List.append (List.replicate k c) (cons c acc)))
-             (cons c (cons c (List.append (List.replicate k c) acc)))))
+           (= (List.append (List.replicate (+ k 1) c) (cons c acc))
+             (cons c (List.append (List.replicate (+ k 1) c) acc))))
+         (rw List.replicate_succ)
+         (rw List.cons_append)
+         (rw List.cons_append)
          (rw (ih acc))
          rfl)))))
 ;; so the loop answers that many of the character, and then what it began with
@@ -2110,16 +2226,21 @@
   (forall ((acc (List Char))) (= (rep_go n c acc) (List.append (List.replicate n c) acc)))
   (by
     (induction n
-      ((zero () (intro acc) (rw rep_go.eq_1) rfl)
+      ((zero () (intro acc) (rw rep_go.eq_1) (show (= acc (List.append (List.replicate 0 c) acc)))
+         (rw List.replicate_zero)
+         (rw List.nil_append)
+         rfl)
        (succ (m ih) (intro acc) (rw rep_go.eq_1)
-         (show (= (rep_go m c (cons c acc)) (List.append (List.replicate (Nat.succ m) c) acc)))
+         (show (= (rep_go m c (cons c acc)) (List.append (List.replicate (+ m 1) c) acc)))
          (rw (ih (cons c acc)))
          (rw (rep_shift c m acc))
+         (rw List.replicate_succ)
+         (rw List.cons_append)
          rfl)))))
 (fn String.replicate ((n Nat) (c Char)) String (String.ofList (rep_go n c nil)))
 (fulfills String.replicate_is
   (by
     (show (= (String.ofList (rep_go n c nil)) (String.ofList (List.replicate n c))))
     (rw (rep_go_is c n nil))
-    (rw (@List.append_nil Char (List.replicate n c)))
+    (rw List.append_nil)
     rfl))

@@ -40,7 +40,8 @@ if ! echo "$out" | grep -q 'runnable 0  refused 0  pending 0  realized 10  defin
 fi
 # a RUNNABLE callee added to a body changes the call and nothing else in the program
 dump=$("$EVAL" direct v3/tools/load.shard --root v3 $INIT --dump v3/pins/loader/route_callee/main.shard 2>&1)
-a=$(echo "$dump" | sed -n 's/^fn a //p'); b=$(echo "$dump" | sed -n 's/^fn b //p' | sed 's/(down #1)/#1/')
+R='pins\.loader\.route_callee\.main'
+a=$(echo "$dump" | sed -n "s/^fn $R\.a //p"); b=$(echo "$dump" | sed -n "s/^fn $R\.b //p" | sed "s/($R\.down #1)/#1/")
 if [ -z "$a" ] || [ "$a" != "$b" ]; then echo "define_test: route_callee: b's program is not a's with the call"; echo "$dump" | grep '^fn ' | head -4; fail=$((fail+1)); fi
 # the discharged measure's account — three DISCHARGE records, nothing PENDING,
 # and the theorem that rested on count.dec_1 rests on nothing after
@@ -74,10 +75,12 @@ for pat in '^REALIZE UInt8.toNat supplied equations=std.tie.init_bytes.UInt8.toN
   if ! echo "$out" | grep -q -- "$pat"; then echo "define_test: v3/std/tie/init_bytes.shard lacks '$pat'"; echo "$out" | grep -E '^(REALIZE|DEFINE|RUNNABLE|REFUSE|READ-ERROR|LOAD:)' | head -8; fail=$((fail+1)); fi
 done
 # the host: seven externs on plain data, the calls over the library's types defined, nothing
-# refused
+# refused; the two conversions between the library's list and the host's, each run as its
+# loop (std/list_init.shard), are the two realized
 check v3/std/host.shard \
   'RUNNABLE extern std.host.get_args' \
-  'runnable 7  refused 0  pending 0  realized 0  defined 20  errors 0'
+  'REALIZE std.list_init.List.toInit supplied' \
+  'runnable 7  refused 0  pending 0  realized 2  defined 30  errors 0'
 # a registry row never speaks for a native declaration that bears its name: the driver
 # refuses the native `Bool.or` by name wherever it loads
 # (`name_taken` on the record); a Decidable value is the type's cells off an `if`'s condition

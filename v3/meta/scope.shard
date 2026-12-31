@@ -10,6 +10,7 @@
 (import "../ast/sexpr.shard")
 (import "../kernel/k")
 (import "../std/bytearray")
+(import "../std/list_init.shard")
 (use Init Bool Int List Nat Option Prod)
 (use Init.Bool false true)
 (use Init.List cons nil)
@@ -28,6 +29,7 @@
 (use ast.sexpr.SExpr)
 (use std.string)
 (use std.bytearray)
+(use std.list_init)
 
 ;; the scope the loader builds (loader.shard): the module's own path
 ;; (Anon for a scratch file: declared names stay bare), the opened prefixes in
@@ -145,7 +147,8 @@
 ;; ---- names ---------------------------------------------------------------------------
 ;; a text's components on `.`, each a component of the name; a component of digits alone is
 ;; a number; none where a component is empty
-(fn name_of_text ((s String)) (Option Name) (name_of_comps (String.splitOn s ".") Anon))
+(fn name_of_text ((s String)) (Option Name)
+  (name_of_comps (List.toInit (String.splitOn s ".")) Anon))
 (fn name_of_comps ((cs (List String)) (acc Name)) (Option Name)
   (measure (struct cs))
   (match cs
@@ -261,6 +264,13 @@
 ;; text module's own files, which are never given it — a literal is refused (`no_text`). No
 ;; file can bear the name: the module `shard` is the system's own
 (fn text_marker () Name (n2 (sym "shard") (sym "string")))
+;; THE LIST A LITERAL'S BYTES ARE WRITTEN OUT AS: the library's `List` (v3/std/list), BY ITS
+;; IDENTITY, with its two constructors — the list the text module's function from numbers
+;; takes. The text module's view imports the list's, so the type is in every reading that was
+;; given the text module
+(fn text_list () Name (Str (n2 (sym "std") (sym "list")) (sym "List")))
+(fn text_nil () Name (Str (text_list) (sym "nil")))
+(fn text_cons () Name (Str (text_list) (sym "cons")))
 (fn sc_text ((sc Scope)) Bool
   (match (sc_vis sc)
     ((VisAll _) false)
@@ -288,7 +298,7 @@
 (fn char_scalar ((b ByteArray)) (Option Int)
   (match (String.fromUTF8? b)
     ((some _)
-     (match (ByteArray.toNats b)
+     (match (List.toInit (ByteArray.toNats b))
        (nil none)
        ((cons a r)
         (if (<= a 127) (char_alone a r)

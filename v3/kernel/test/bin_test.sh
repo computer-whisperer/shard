@@ -128,8 +128,8 @@ checks=$((checks+1)); grep -qx "BIN $BIN entry examples.calc.calc_main.main exte
 checks=$((checks+1)); grep -qx "UNMET examples.calc.calc_bin.main_reads" "$OUT/unmet.txt" || { bad "the sorry variant is not UNMET main_reads"; grep '^UNMET' "$OUT/unmet.txt" | cut -c1-200; }
 # a write duplicated in the program: UNTHREADED, the load fails (the requirements over it left
 # sorry — the point is the threading verdict on the bin's closure)
-sed 's/^    ((Print cs) (write_bytes_line (ByteArray.ofList (bytes_of cs)) w))$/    ((Print cs) (match (write_bytes_line (ByteArray.ofList (bytes_of cs)) w) (_ (write_bytes_line (ByteArray.ofList (bytes_of cs)) w))))/' v3/examples/calc/calc_main.shard > "$ROOT/examples/calc/calc_main.shard"
-grep -q '(_ (write_bytes_line (ByteArray.ofList (bytes_of cs)) w))))' "$ROOT/examples/calc/calc_main.shard" || bad "the duplicated-write variant was not written"
+sed 's/^    ((Print cs) (write_bytes_line (ByteArray.ofList (List.ofInit (bytes_of cs))) w))$/    ((Print cs) (match (write_bytes_line (ByteArray.ofList (List.ofInit (bytes_of cs))) w) (_ (write_bytes_line (ByteArray.ofList (List.ofInit (bytes_of cs))) w))))/' v3/examples/calc/calc_main.shard > "$ROOT/examples/calc/calc_main.shard"
+grep -q '(_ (write_bytes_line (ByteArray.ofList (List.ofInit (bytes_of cs))) w))))' "$ROOT/examples/calc/calc_main.shard" || bad "the duplicated-write variant was not written"
 cat > "$ROOT/examples/calc/calc_bin.shard" <<'EOF'
 (import "calc_main.shard")
 (use Init Eq)

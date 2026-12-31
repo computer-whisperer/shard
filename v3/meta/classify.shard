@@ -16,6 +16,7 @@
 (import "etable.shard")
 (import "erase.shard")
 (import "../std/bytearray")
+(import "../std/list_init.shard")
 (use Init Bool Eq Int List Nat Option Prod absurd congrArg ne_true_of_eq_false)
 (use Init.Bool false true)
 (use Init.List cons nil)
@@ -55,6 +56,7 @@
 (use ast.sexpr.SExpr)
 (use std.string)
 (use std.bytearray)
+(use std.list_init)
 
 ;; ---- pre-registration ----------------------------------------------------------------
 ;; a file's E heads — name, kind, arity, a type's constructors — before any body. A `realize`
@@ -1895,25 +1897,30 @@
      (match (read_ets_list r args nil)
        ((Prod.mk (some (Prod.mk e m)) _) (TErr e m))
        ((Prod.mk none ts) (TOk (cons_chain cons_id nil_id ts)))))))
-;; a string literal, the library's text (scope.shard sc_text; docs/LAW.md §6, 61): the call of the text module's function from bytes written out as numbers at the bytes written,
-;; Init's List cells of numbers — what the erasure gives of the term the elaborator builds
-;; (elab.shard elab_text), whose evidence is no part of a program. BY IDENTITY, as that term
-;; has them: the module's function and Init's `List`, whatever the file's scope makes of the
-;; two spellings — a file's own type `List`, or a function of its own under the module's
-;; dotted name, changes nothing of what its literals are. The function's written binders are
-;; the bytes and their evidence
+;; a string literal, the library's text (scope.shard sc_text; docs/LAW.md §6, 61): the call of
+;; the text module's function from bytes written out as numbers at the bytes written, the
+;; library's list's cells of numbers (scope.shard text_list) — what the erasure gives of the
+;; term the elaborator builds (elab.shard elab_text), whose evidence is no part of a program.
+;; BY IDENTITY, as that term has them: the text module's function and the list module's
+;; `List`, whatever the file's scope makes of the two spellings — a file's own type `List`,
+;; Lean's `List` opened, or a function of its own under the module's dotted name, changes
+;; nothing of what its literals are. The function's written binders are the bytes and their
+;; evidence
 (fn read_etext ((r Rd) (b ByteArray)) TRes
   (match (String.fromUTF8? b)
     (none (TErr (sym "bad_string") "a string literal's bytes are not UTF-8"))
     ((some _)
-     (match (es_info (rd_es r) (n1 (sym "List")))
+     (match (es_info (rd_es r) (text_list))
        ((some (EIInd _ (cons nil_id (cons cons_id nil))))
         (if (text_fn_info (es_info (rd_es r) (text_fn_id)))
           (TOk
-            (ECall (text_fn_id) (list (cons_chain cons_id nil_id (nat_lits (ByteArray.toNats b))))))
+            (ECall (text_fn_id)
+              (list (cons_chain cons_id nil_id (nat_lits (List.toInit (ByteArray.toNats b)))))))
           (TErr (sym "no_text")
             "a string literal is the library's text, and std.string.String.fromUTF8Nats is not in sight")))
-       (_ (TErr (sym "no_list") "a string literal needs Init's List"))))))
+       (_
+         (TErr (sym "no_list")
+           "a string literal's bytes are the library's list, and std.list.List is not in sight"))))))
 (fn text_fn_id () Name
   (Str (Str (n2 (sym "std") (sym "string")) (sym "String")) (sym "fromUTF8Nats")))
 ;; a character literal, the library's character (elab.shard elab_char): the structure's

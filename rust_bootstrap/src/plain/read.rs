@@ -778,21 +778,22 @@ fn read_all(cx: &Cx, r: &Rd, args: &[&Value]) -> R<Vec<Tm>> {
 }
 
 /// A string literal as the library's text (classify.shard read_etext): the call of
-/// `std.string.String.fromUTF8Nats` at the bytes written, Init's List cells of numbers. The
-/// evidence the function takes in the logic is no part of a program; bytes that are no
-/// UTF-8 — no overlong form, no surrogate, nothing past U+10FFFF — are no text.
+/// `std.string.String.fromUTF8Nats` at the bytes written, the library's list's cells of
+/// numbers (`std.list.List`; scope.shard text_list). The evidence the function takes in the
+/// logic is no part of a program; bytes that are no UTF-8 — no overlong form, no surrogate,
+/// nothing past U+10FFFF — are no text.
 ///
 /// Both are taken BY IDENTITY, as the elaborator's term has them (elab.shard elab_text): the
-/// text module's function and Init's `List`, whatever the file's scope makes of those
-/// spellings — a file's own type `List`, or its own function of the module's dotted name,
-/// changes nothing of what its literals are.
+/// text module's function and the list module's `List`, whatever the file's scope makes of
+/// those spellings — a file's own type `List`, Lean's `List` opened, or its own function of
+/// the module's dotted name, changes nothing of what its literals are.
 fn text_literal(cx: &Cx, bs: &[u8]) -> R<Tm> {
     if std::str::from_utf8(bs).is_err() {
         return unread("bad_string", "a string literal's bytes are not UTF-8");
     }
-    let (nl, cs) = match cx.t.einfo("List") {
+    let (nl, cs) = match cx.t.einfo("std.list.List") {
         Some(EInfo::Ind { ctors, .. }) if ctors.len() == 2 => (ctors[0].clone(), ctors[1].clone()),
-        _ => return unread("no_list", "a string literal needs Init's List"),
+        _ => return unread("no_list", "a string literal's bytes are the library's list, and std.list.List is not in sight"),
     };
     let mut acc = Tm::Ctor(nl, vec![]);
     for b in bs.iter().rev() {

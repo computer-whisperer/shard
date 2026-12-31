@@ -47,11 +47,11 @@ one() {
   # the library's text module's directory as a root where the closure makes a text — a string
   # literal, a name of K's —: its implementation is checked against its view in this load and
   # linked into the program (parity_test.sh); and K's for a consumer of K's view outside it
-  if grep -q '^fn String\.fromUTF8 ' "$a" && [ "${src#v3/std/string/}" = "$src" ]; then kroot=v3/std/string; fi
-  if grep -q '^fn env_empty ' "$a" && [ "${src#v3/kernel/k/}" = "$src" ]; then kroot="$kroot v3/kernel/k"; fi
+  if grep -q '^fn std\.string\.String\.fromUTF8 ' "$a" && [ "${src#v3/std/string/}" = "$src" ]; then kroot=v3/std/string; fi
+  if grep -q '^fn kernel\.k\.env_empty ' "$a" && [ "${src#v3/kernel/k/}" = "$src" ]; then kroot="$kroot v3/kernel/k"; fi
   # and the facilities' directory for a client of their view: its implementation is checked
   # against the view in this load. (A build names none of the three: v3/build.sh links by reach.)
-  if grep -q '^fn session_start ' "$a" && [ "${src#v3/meta/}" = "$src" ]; then kroot="$kroot v3/meta"; fi
+  if grep -q '^fn meta\.session_start ' "$a" && [ "${src#v3/meta/}" = "$src" ]; then kroot="$kroot v3/meta"; fi
   v3/bin/load --root v3 $INIT --dump "$src" $kroot > "$b" 2>&1; rc=$?
   if [ "$rc" != 0 ]; then
     { echo "toolchain_check: $name: the checked load exits $rc"; grep -m3 -E '^(REFUSE|ERROR|READ-ERROR|LOAD-ERROR|IMPL REFUSE|IMPL-ERROR) ' "$b" | cut -c1-300; } > "$d/$i.res"; return

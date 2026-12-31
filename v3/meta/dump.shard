@@ -5,8 +5,9 @@
 ;;; rust_bootstrap/src/plain/out.rs) compare byte for byte
 ;;; (kernel/test/parity_test.sh, plain_test.sh). `load.shard --dump FILE` prints it.
 ;;;
-;;;   type NAME n (CTOR T…)…        n type parameters; a name its last component, a constructor
-;;;                                 its type's and its own (Prod.mk, Tok.TPlus)
+;;;   type NAME n (CTOR T…)…        n type parameters; a NAME is the declaration's identity in
+;;;                                 full, its module's path and its own (`std.list.List.cons`;
+;;;                                 `List.cons` is Init's, which has no module)
 ;;;   fn NAME n (T…) T BODY         n = the distinct type variables of the signature,
 ;;;   extern NAME n (T…) T            numbered ?i by first occurrence across the binders then the result
 ;;;   T   ::= Int | NAME | (NAME T…) | ?i
@@ -17,25 +18,25 @@
 ;;; `#i` is the sequential index (the bootstrap's dump converts its parallel
 ;;; `let`); the measure clause is outside the text.
 ;;;
-;;; The text is a PROJECTION of the Prog:
-;;; a name prints as its last component, a constructor under its type's, and a call and an
-;;; extern print alike, so two dumps agreeing byte for byte is evidence of
-;;; agreement exactly where the projection is injective — parity_test.sh
-;;; checks every closure for one declaration per short name among the heads
-;;; (fn, extern, sig), among the types and among the constructors, and no
-;;; constructor named like a head, and fails a closure that is not. Outside
-;;; the text by design: the measure clause (a runtime-only comparison —
-;;; recursion obligations are the definer's) and a literal's kind (LNat and LInt
-;;; print alike; the bootstrap has one integer type and the profile's
-;;; literals are Int in both loaders). Nothing reads this text back.
+;;; The text is a PROJECTION of the Prog. A NAME PRINTS IN FULL — two declarations of one
+;;; last name in two modules, as Init's `List` and the library's (std/list) in one closure,
+;;; are two names in the text, and a call prints the identity it was resolved to —; a
+;;; constructor, a call and an extern print alike, and no two declarations bear one
+;;; identity, so two dumps agreeing byte for byte is agreement on every name; parity_test.sh
+;;; still checks every closure for one declaration per name among the heads (fn, extern,
+;;; sig), among the types and among the constructors, and no constructor named like a head.
+;;; Outside the text by design: the measure clause (a runtime-only comparison — recursion
+;;; obligations are the definer's) and a literal's kind (LNat and LInt print alike; the
+;;; bootstrap has one integer type and the profile's literals are Int in both loaders).
+;;; Nothing reads this text back.
 ;;;
 ;;; A line is a `String`, the library's (std/string), built of literals, of symbols' texts as they
 ;;; stand and of numbers' digits (`String.append`, `String.ofNat`, `String.ofInt`); the sort compares
 ;;; two lines by the library's order of two texts (`String.compare`, util.shard `text_lt`).
 
 (import "../ast/prog.shard")
-(import "etable.shard")
 (import "../std/bytearray")
+(import "../std/list_init.shard")
 (use Init Bool List Nat Prod)
 (use Init.Bool false true)
 (use Init.List cons nil)
@@ -45,7 +46,6 @@
 (use kernel.sym)
 (use kernel.util)
 (use kernel.name.Name)
-(use meta.ESt)
 (use ast.prog.EArm)
 (use ast.prog.ECtorDef)
 (use ast.prog.EDecl)
@@ -56,70 +56,43 @@
 (use ast.prog.Prog)
 (use std.string)
 (use std.bytearray)
+(use std.list_init)
 
-(fn dump_prog ((es ESt) (p Prog)) (List String)
+(fn dump_prog ((p Prog)) (List String)
   (match p
-    ((Prog ds) (dm_sort (dm_decls es ds)))))
-(fn dm_decls ((es ESt) (ds (List EDecl))) (List String)
+    ((Prog ds) (dm_sort (dm_decls ds)))))
+(fn dm_decls ((ds (List EDecl))) (List String)
   (measure (struct ds))
   (match ds
     (nil nil)
-    ((cons d r) (cons (dm_decl es d) (dm_decls es r)))))
+    ((cons d r) (cons (dm_decl d) (dm_decls r)))))
 
-(fn dm_decl ((es ESt) (d EDecl)) String
+(fn dm_decl ((d EDecl)) String
   (match d
     ((EInd n np ctors)
      (String.append "type "
-       (String.append (dm_short n)
+       (String.append (dm_name n)
          (String.append " " (String.append (String.ofNat np) (dm_ctors ctors))))))
     ((EFn n _ ps rt _ body)
      (let ((sig (dm_sig ps rt)))
        (String.append "fn "
-         (String.append (dm_head es n)
-           (String.append " " (String.append sig (String.append " " (dm_term es body))))))))
+         (String.append (dm_name n)
+           (String.append " " (String.append sig (String.append " " (dm_term body))))))))
     ((EExtern n _ ps rt)
-     (String.append "extern " (String.append (dm_head es n) (String.append " " (dm_sig ps rt)))))
+     (String.append "extern " (String.append (dm_name n) (String.append " " (dm_sig ps rt)))))
     ((ESig n _ ps rt)
-     (String.append "sig " (String.append (dm_head es n) (String.append " " (dm_sig ps rt)))))
+     (String.append "sig " (String.append (dm_name n) (String.append " " (dm_sig ps rt)))))
     ((ESigType n k)
-     (String.append "sigtype " (String.append (dm_short n) (String.append " " (String.ofNat k)))))))
-;; a head prints as its identity beyond the module it was declared in — the declared
-;; spelling: `hex_val`, or `Load.env` for a record's accessor — the components
-;; past the longest prefix the identity shares with the module tag (a sealed file's identity
-;; prefix is the directory's, above its own tag), the last component always: `elab` of
-;; meta/elab.shard is `elab`
-(fn dm_head ((es ESt) (n Name)) String
-  (match (es_module es n)
-    (none (dm_short n))
-    ((some m) (dm_join (dm_drop_common (dm_comps m) (dm_comps n))))))
-(fn dm_comps ((n Name)) (List String)
-  (measure (struct n))
-  (match n
-    (Anon nil)
-    ((Str p s) (append (dm_comps p) (list (sym_str s))))
-    ((Num p k) (append (dm_comps p) (list (String.ofInt k))))))
-(fn dm_drop_common ((m (List String)) (n (List String))) (List String)
-  (measure (struct m))
-  (match m
-    (nil n)
-    ((cons x r)
-     (match n
-       ((cons _ nil) n)
-       ((cons y s) (if (= x y) (dm_drop_common r s) n))
-       (nil nil)))))
-(fn dm_join ((cs (List String))) String
-  (measure (struct cs))
-  (match cs
-    (nil "anon")
-    ((cons c nil) c)
-    ((cons c r) (String.append c (String.append "." (dm_join r))))))
+     (String.append "sigtype " (String.append (dm_name n) (String.append " " (String.ofNat k)))))))
+;; a name prints in full: the identity the declaration bears and a citation was resolved to
+(fn dm_name ((n Name)) String (show_name n))
 (fn dm_ctors ((cs (List ECtorDef))) String
   (measure (struct cs))
   (match cs
     (nil "")
     ((cons (ECtorDef c fs) r)
      (String.append " ("
-       (String.append (dm_ctor c) (String.append (dm_types fs nil) (String.append ")" (dm_ctors r))))))))
+       (String.append (dm_name c) (String.append (dm_types fs nil) (String.append ")" (dm_ctors r))))))))
 ;; the signature: `n (T…) T` with the type variables renumbered by first occurrence
 (fn dm_sig ((ps (List EType)) (rt EType)) String
   (let ((order (dm_vars_of rt (dm_vars_all ps nil))))
@@ -144,9 +117,9 @@
   (measure (EType.size t))
   (match t
     ((ETVar i) (String.append "?" (String.ofNat (dm_index i order 0))))
-    ((ETCon n nil) (dm_short n))
+    ((ETCon n nil) (dm_name n))
     ((ETCon n args)
-     (String.append "(" (String.append (dm_short n) (String.append (dm_types args order) ")"))))))
+     (String.append "(" (String.append (dm_name n) (String.append (dm_types args order) ")"))))))
 (fn dm_index ((i Nat) (order (List Nat)) (k Nat)) Nat
   (measure (struct order))
   (match order
@@ -165,60 +138,57 @@
     ((cons t r)
      (String.append (if first "" " ") (String.append (dm_type t order) (dm_types_sp r order false))))))
 
-(fn dm_term ((es ESt) (t ETerm)) String
+(fn dm_term ((t ETerm)) String
   (measure (* 2 (ETerm.size t)))
   (match t
     ((EBVar i) (String.append "#" (String.ofNat i)))
     ((ELit l) (dm_lit l))
-    ((ECtor n args) (dm_app es (dm_ctor n) args))
-    ((ECall n args) (dm_app es (dm_head es n) args))
-    ((EPrim n args) (dm_app es (show_name n) args))
-    ((EExt n args) (dm_app es (dm_head es n) args))
+    ((ECtor n args) (dm_app (dm_name n) args))
+    ((ECall n args) (dm_app (dm_name n) args))
+    ((EPrim n args) (dm_app (show_name n) args))
+    ((EExt n args) (dm_app (dm_name n) args))
     ((EMatch s arms)
-     (String.append "(match " (String.append (dm_term es s) (String.append (dm_arms es arms) ")"))))
+     (String.append "(match " (String.append (dm_term s) (String.append (dm_arms arms) ")"))))
     ((ELet rs body)
      (String.append "(let ("
-       (String.append (dm_terms_sp es rs true)
-         (String.append ") " (String.append (dm_term es body) ")")))))
+       (String.append (dm_terms_sp rs true) (String.append ") " (String.append (dm_term body) ")")))))
     ((EIf c a b)
      (String.append "(if "
-       (String.append (dm_term es c)
+       (String.append (dm_term c)
          (String.append " "
-           (String.append (dm_term es a) (String.append " " (String.append (dm_term es b) ")")))))))
+           (String.append (dm_term a) (String.append " " (String.append (dm_term b) ")")))))))
     ((ELam ts _ b)
      (String.append "(fun ("
-       (String.append (dm_types_sp ts nil true)
-         (String.append ") " (String.append (dm_term es b) ")")))))
+       (String.append (dm_types_sp ts nil true) (String.append ") " (String.append (dm_term b) ")")))))
     (EAbsurd "(absurd)")))
-(fn dm_app ((es ESt) (head String) (args (List ETerm))) String
+(fn dm_app ((head String) (args (List ETerm))) String
   (measure (+ (* 2 (List_ETerm.size args)) 1))
-  (String.append "(" (String.append head (String.append (dm_terms es args) ")"))))
-(fn dm_terms ((es ESt) (ts (List ETerm))) String
+  (String.append "(" (String.append head (String.append (dm_terms args) ")"))))
+(fn dm_terms ((ts (List ETerm))) String
   (measure (* 2 (List_ETerm.size ts)))
   (match ts
     (nil "")
-    ((cons t r) (String.append " " (String.append (dm_term es t) (dm_terms es r))))))
-(fn dm_terms_sp ((es ESt) (ts (List ETerm)) (first Bool)) String
+    ((cons t r) (String.append " " (String.append (dm_term t) (dm_terms r))))))
+(fn dm_terms_sp ((ts (List ETerm)) (first Bool)) String
   (measure (* 2 (List_ETerm.size ts)))
   (match ts
     (nil "")
-    ((cons t r)
-     (String.append (if first "" " ") (String.append (dm_term es t) (dm_terms_sp es r false))))))
-(fn dm_arms ((es ESt) (arms (List EArm))) String
+    ((cons t r) (String.append (if first "" " ") (String.append (dm_term t) (dm_terms_sp r false))))))
+(fn dm_arms ((arms (List EArm))) String
   (measure (* 2 (List_EArm.size arms)))
   (match arms
     (nil "")
     ((cons (EArm p b) r)
      (String.append " ("
        (String.append (dm_pat p)
-         (String.append " " (String.append (dm_term es b) (String.append ")" (dm_arms es r)))))))))
+         (String.append " " (String.append (dm_term b) (String.append ")" (dm_arms r)))))))))
 (fn dm_pat ((p EPat)) String
   (measure (EPat.size p))
   (match p
     (PVar "_")
-    ((PCtor n nil) (dm_ctor n))
+    ((PCtor n nil) (dm_name n))
     ((PCtor n subs)
-     (String.append "(" (String.append (dm_ctor n) (String.append (dm_pats subs) ")"))))
+     (String.append "(" (String.append (dm_name n) (String.append (dm_pats subs) ")"))))
     ((PLit l) (dm_lit l))))
 (fn dm_pats ((ps (List EPat))) String
   (measure (List_EPat.size ps))
@@ -230,7 +200,8 @@
   (match l
     ((LNat k) (String.ofInt k))
     ((LInt k) (String.ofInt k))
-    ((LStr bs) (dm_bytes (dm_ctor (cell_nil)) (dm_ctor (cell_cons)) (ByteArray.toNats bs)))))
+    ((LStr bs)
+     (dm_bytes (dm_name (cell_nil)) (dm_name (cell_cons)) (List.toInit (ByteArray.toNats bs))))))
 (fn dm_bytes ((nl String) (cs String) (bs (List Nat))) String
   (measure (struct bs))
   (match bs
@@ -242,18 +213,7 @@
            (String.append (String.ofNat b)
              (String.append " " (String.append (dm_bytes nl cs r) ")")))))))))
 
-(fn dm_short ((n Name)) String
-  (match n
-    ((Str _ s) (sym_str s))
-    ((Num _ k) (String.ofInt k))
-    (Anon "anon")))
-;; a constructor: its type's last component and its own — Init has several named `mk`
-(fn dm_ctor ((n Name)) String
-  (match n
-    ((Str Anon _) (dm_short n))
-    ((Str p _) (String.append (dm_short p) (String.append "." (dm_short n))))
-    (_ (dm_short n))))
-;; the descents of the walkers above that print through `dm_short` and `dm_ctor`
+;; the descents of the walkers above
 (fulfills dm_type.dec_1 (by (intro t order n args h) (rw h) (rw EType.size.eq_1) (arith)))
 (fulfills dm_types.dec_1 (by (intro ts order t r h) (rw h) (rw List_EType.size.eq_2) (arith)))
 (fulfills dm_types.dec_2 (by (intro ts order t r h) (rw h) (rw List_EType.size.eq_2) (arith)))
@@ -261,26 +221,26 @@
 (fulfills dm_pats.dec_1 (by (intro ps p r h) (rw h) (rw List_EPat.size.eq_2) (arith)))
 (fulfills dm_pats.dec_2 (by (intro ps p r h) (rw h) (rw List_EPat.size.eq_2) (arith)))
 ;; `dm_app` hands its arguments on whole to `dm_terms`, paid by the 1 in its measure
-(fulfills dm_term.dec_1 (by (intro es t n args h) (rw h) (rw ETerm.size.eq_3) (arith)))
-(fulfills dm_term.dec_2 (by (intro es t n args h) (rw h) (rw ETerm.size.eq_4) (arith)))
-(fulfills dm_term.dec_3 (by (intro es t n args h) (rw h) (rw ETerm.size.eq_5) (arith)))
-(fulfills dm_term.dec_4 (by (intro es t n args h) (rw h) (rw ETerm.size.eq_6) (arith)))
-(fulfills dm_term.dec_5 (by (intro es t s arms h) (rw h) (rw ETerm.size.eq_7) (arith)))
-(fulfills dm_term.dec_6 (by (intro es t s arms h) (rw h) (rw ETerm.size.eq_7) (arith)))
-(fulfills dm_term.dec_7 (by (intro es t rs body h) (rw h) (rw ETerm.size.eq_8) (arith)))
-(fulfills dm_term.dec_8 (by (intro es t rs body h) (rw h) (rw ETerm.size.eq_8) (arith)))
-(fulfills dm_term.dec_9 (by (intro es t c a b h) (rw h) (rw ETerm.size.eq_9) (arith)))
-(fulfills dm_term.dec_10 (by (intro es t c a b h) (rw h) (rw ETerm.size.eq_9) (arith)))
-(fulfills dm_term.dec_11 (by (intro es t c a b h) (rw h) (rw ETerm.size.eq_9) (arith)))
-(fulfills dm_term.dec_12 (by (intro es t ts w b h) (rw h) (rw ETerm.size.eq_10) (arith)))
-(fulfills dm_app.dec_1 (by (intro es head args) (arith)))
-(fulfills dm_terms.dec_1 (by (intro es ts t r h) (rw h) (rw List_ETerm.size.eq_2) (arith)))
-(fulfills dm_terms.dec_2 (by (intro es ts t r h) (rw h) (rw List_ETerm.size.eq_2) (arith)))
-(fulfills dm_terms_sp.dec_1 (by (intro es ts first t r h) (rw h) (rw List_ETerm.size.eq_2) (arith)))
-(fulfills dm_terms_sp.dec_2 (by (intro es ts first t r h) (rw h) (rw List_ETerm.size.eq_2) (arith)))
+(fulfills dm_term.dec_1 (by (intro t n args h) (rw h) (rw ETerm.size.eq_3) (arith)))
+(fulfills dm_term.dec_2 (by (intro t n args h) (rw h) (rw ETerm.size.eq_4) (arith)))
+(fulfills dm_term.dec_3 (by (intro t n args h) (rw h) (rw ETerm.size.eq_5) (arith)))
+(fulfills dm_term.dec_4 (by (intro t n args h) (rw h) (rw ETerm.size.eq_6) (arith)))
+(fulfills dm_term.dec_5 (by (intro t s arms h) (rw h) (rw ETerm.size.eq_7) (arith)))
+(fulfills dm_term.dec_6 (by (intro t s arms h) (rw h) (rw ETerm.size.eq_7) (arith)))
+(fulfills dm_term.dec_7 (by (intro t rs body h) (rw h) (rw ETerm.size.eq_8) (arith)))
+(fulfills dm_term.dec_8 (by (intro t rs body h) (rw h) (rw ETerm.size.eq_8) (arith)))
+(fulfills dm_term.dec_9 (by (intro t c a b h) (rw h) (rw ETerm.size.eq_9) (arith)))
+(fulfills dm_term.dec_10 (by (intro t c a b h) (rw h) (rw ETerm.size.eq_9) (arith)))
+(fulfills dm_term.dec_11 (by (intro t c a b h) (rw h) (rw ETerm.size.eq_9) (arith)))
+(fulfills dm_term.dec_12 (by (intro t ts w b h) (rw h) (rw ETerm.size.eq_10) (arith)))
+(fulfills dm_app.dec_1 (by (intro head args) (arith)))
+(fulfills dm_terms.dec_1 (by (intro ts t r h) (rw h) (rw List_ETerm.size.eq_2) (arith)))
+(fulfills dm_terms.dec_2 (by (intro ts t r h) (rw h) (rw List_ETerm.size.eq_2) (arith)))
+(fulfills dm_terms_sp.dec_1 (by (intro ts first t r h) (rw h) (rw List_ETerm.size.eq_2) (arith)))
+(fulfills dm_terms_sp.dec_2 (by (intro ts first t r h) (rw h) (rw List_ETerm.size.eq_2) (arith)))
 (fulfills dm_arms.dec_1
-  (by (intro es arms p b r h) (rw h) (rw List_EArm.size.eq_2) (rw EArm.size.eq_1) (arith)))
-(fulfills dm_arms.dec_2 (by (intro es arms p b r h) (rw h) (rw List_EArm.size.eq_2) (arith)))
+  (by (intro arms p b r h) (rw h) (rw List_EArm.size.eq_2) (rw EArm.size.eq_1) (arith)))
+(fulfills dm_arms.dec_2 (by (intro arms p b r h) (rw h) (rw List_EArm.size.eq_2) (arith)))
 
 ;; bytewise sort (merge): two lines by the bytes of their texts as they stand, each byte as
 ;; its number

@@ -1,15 +1,17 @@
 ;;; v3/std/bytearray/bytearray.shard — the implementation of the library's run of bytes, behind
 ;;; the view beside it, in the view's order. `ByteArray` is a structure of one field, the list
-;;; of its bytes: each function is the list's, by the programs of std/init_list.shard, and its
-;;; requirement holds by computation. The proofs that are more: two lists of bytes that the
+;;; of its bytes, the library's `List` (v3/std/list): each function is the list's, and its
+;;; requirement holds by computation, the list's functions never opened — they are signatures
+;;; of the list's view, and what a proof needs of one is a law of that view, cited. The proofs
+;;; that are more: two lists of bytes that the
 ;;; comparison passes are one, a byte being its number (the byte module's `UInt8.ext`), and a
 ;;; list passes it against itself; and the two functions between a run and a list of numbers,
 ;;; which are loops that keep no frame for a byte and are proven the view's maps.
 
-(import "../init_list.shard")
-(use Init Bool Decidable Eq List Nat Not Option Ordering)
-(use Init.List cons nil)
+(use Init Bool Decidable Eq Nat Not Option Ordering)
 (use Init.Bool true false)
+(use std.list)
+(use std.list.List cons nil)
 (use std.uint)
 
 ;; ---- a run of bytes and the list of its bytes ---------------------------------------------------
@@ -33,7 +35,7 @@
 (fn ByteArray.append ((a ByteArray) (b ByteArray)) ByteArray
   (ByteArray.mk (List.append (ByteArray.data a) (ByteArray.data b))))
 (fulfills ByteArray.toList_append (by rfl))
-(fn ByteArray.get? ((b ByteArray) (i Nat)) (Option UInt8) (List.get?Internal (ByteArray.data b) i))
+(fn ByteArray.get? ((b ByteArray) (i Nat)) (Option UInt8) (List.get? (ByteArray.data b) i))
 (fulfills ByteArray.get?_is (by rfl))
 (fn ByteArray.extract ((b ByteArray) (start Nat) (stop Nat)) ByteArray
   (ByteArray.mk (List.take (- stop start) (List.drop start (ByteArray.data b)))))
@@ -105,9 +107,9 @@
 
 ;; ---- bytes as numbers -----------------------------------------------------------------------------
 ;; Each walks its list once and keeps no frame for a byte — the bytes gathered last first, then
-;; turned by the library's `List.reverse` —, so that a file of megabytes handed over by the host
+;; turned by the list's `List.reverse` —, so that a file of megabytes handed over by the host
 ;; is made a run, and a run handed back, on an engine whose stack is small. Each is the
-;; library's `List.map` at the byte's function, which the view states and this file proves
+;; list's `List.map` at the byte's function, which the view states and this file proves
 (fn ofNats_onto ((ns (List Nat)) (acc (List UInt8))) (List UInt8)
   (measure (struct ns))
   (match ns
@@ -119,12 +121,13 @@
       (List.append (List.reverse acc) (List.map UInt8.ofNat ns))))
   (by
     (induction ns
-      ((nil () (intro acc) (rw ofNats_onto.eq_1)
-         (exact (Eq.symm (List.append_nil (List.reverse acc)))))
+      ((nil () (intro acc) (rw ofNats_onto.eq_1) (rw List.map.eq_1) (rw List.append_nil) rfl)
        (cons (n r ih) (intro acc) (rw ofNats_onto.eq_2) (rw (ih (cons (UInt8.ofNat n) acc)))
-         (rw (@List.reverse_cons UInt8 (UInt8.ofNat n) acc))
-         (rw
-           (List.append_assoc (List.reverse acc) (cons (UInt8.ofNat n) nil) (List.map UInt8.ofNat r)))
+         (rw List.reverse_cons)
+         (rw List.append_assoc)
+         (rw List.map.eq_2)
+         (rw List.cons_append)
+         (rw List.nil_append)
          rfl)))))
 (fn ByteArray.ofNats ((ns (List Nat))) ByteArray (ByteArray.mk (List.reverse (ofNats_onto ns nil))))
 (theorem ofNats_data ((ns (List Nat)))
@@ -133,6 +136,8 @@
     (show
       (= (ByteArray.mk (List.reverse (ofNats_onto ns nil))) (ByteArray.mk (List.map UInt8.ofNat ns))))
     (rw (ofNats_onto_is ns nil))
+    (rw List.reverse_nil)
+    (rw List.nil_append)
     rfl))
 (fulfills ByteArray.toList_ofNats (by (rw (ofNats_data ns)) rfl))
 (fn toNats_onto ((bs (List UInt8)) (acc (List Nat))) (List Nat)
@@ -146,12 +151,13 @@
       (List.append (List.reverse acc) (List.map UInt8.toNat bs))))
   (by
     (induction bs
-      ((nil () (intro acc) (rw toNats_onto.eq_1)
-         (exact (Eq.symm (List.append_nil (List.reverse acc)))))
+      ((nil () (intro acc) (rw toNats_onto.eq_1) (rw List.map.eq_1) (rw List.append_nil) rfl)
        (cons (x r ih) (intro acc) (rw toNats_onto.eq_2) (rw (ih (cons (UInt8.toNat x) acc)))
-         (rw (@List.reverse_cons Nat (UInt8.toNat x) acc))
-         (rw
-           (List.append_assoc (List.reverse acc) (cons (UInt8.toNat x) nil) (List.map UInt8.toNat r)))
+         (rw List.reverse_cons)
+         (rw List.append_assoc)
+         (rw List.map.eq_2)
+         (rw List.cons_append)
+         (rw List.nil_append)
          rfl)))))
 (fn ByteArray.toNats ((b ByteArray)) (List Nat) (List.reverse (toNats_onto (ByteArray.data b) nil)))
 (theorem toNats_map ((b ByteArray))
@@ -161,6 +167,8 @@
       (= (List.reverse (toNats_onto (ByteArray.data b) nil))
         (List.map UInt8.toNat (ByteArray.data b))))
     (rw (toNats_onto_is (ByteArray.data b) nil))
+    (rw List.reverse_nil)
+    (rw List.nil_append)
     rfl))
 (fulfills ByteArray.toNats_is (exact (toNats_map b)))
 ;; a byte's number is below 256, so it makes the byte again; and a number's byte has the
@@ -207,13 +215,13 @@
   (by (rw (<- (ByteArray.ofNats_toNats a))) (rw (<- (ByteArray.ofNats_toNats b))) (rw h) rfl))
 ;; the map over a list's length, over two lists joined, and over a list dropped and taken
 (fulfills ByteArray.length_toNats
-  (by (rw (toNats_map b)) (exact (@List.length_map UInt8 Nat (ByteArray.data b) UInt8.toNat))))
+  (by (rw (toNats_map b)) (exact (List.length_map UInt8 Nat UInt8.toNat (ByteArray.data b)))))
 (fulfills ByteArray.toNats_append
   (by
     (rw (toNats_map (ByteArray.append a b)))
     (rw (toNats_map a))
     (rw (toNats_map b))
-    (exact (@List.map_append UInt8 Nat UInt8.toNat (ByteArray.data a) (ByteArray.data b)))))
+    (exact (List.map_append UInt8 Nat UInt8.toNat (ByteArray.data a) (ByteArray.data b)))))
 (fulfills ByteArray.toNats_extract
   (by
     (rw (toNats_map (ByteArray.extract b start stop)))
@@ -221,6 +229,6 @@
     (show
       (= (List.map UInt8.toNat (List.take (- stop start) (List.drop start (ByteArray.data b))))
         (List.take (- stop start) (List.drop start (List.map UInt8.toNat (ByteArray.data b))))))
-    (rw (@List.map_take UInt8 Nat UInt8.toNat (List.drop start (ByteArray.data b)) (- stop start)))
-    (rw (@List.map_drop UInt8 Nat UInt8.toNat (ByteArray.data b) start))
+    (rw (List.map_take UInt8 Nat UInt8.toNat (- stop start) (List.drop start (ByteArray.data b))))
+    (rw (List.map_drop UInt8 Nat UInt8.toNat start (ByteArray.data b)))
     rfl))

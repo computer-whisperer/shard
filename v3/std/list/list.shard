@@ -8,7 +8,7 @@
 ;;; defining equations are proven of the loop, from an invariant that says what it makes of
 ;;; what it carries; the further requirements follow from the requirements above them, by
 ;;; induction on the list. The helpers are private and named `l_…`.
-(use Init Eq Nat Not if_neg if_pos)
+(use Init Eq False Nat Not if_neg if_pos)
 (use Init.Option none some)
 
 ;; ---- measured -----------------------------------------------------------------------------------
@@ -127,8 +127,9 @@
 ;; and a longer list are stated in
 (theorem l_pred ((n Nat) (h (Not (= n 0)))) (= n (+ (- n 1) 1))
   (exact (Eq.symm (Nat.sub_add_cancel (Nat.pos_of_ne_zero h)))))
-;; three laws are proven for every count at once, by induction on the list: the length of
-;; what is taken, the length of what is left, and the two joined
+;; five laws are proven for every count at once, by induction on the list: the length of
+;; what is taken, and that a list no longer than the count is taken whole; the length of what
+;; is left, and what is left of it again; and the two joined
 (theorem l_len_take ((a Type) (xs (List a)))
   (forall ((n Nat)) (= (List.length (List.take n xs)) (Nat.min n (List.length xs))))
   (by
@@ -143,6 +144,20 @@
             (isTrue (h) (rw h) (rw List.take_zero) (rw List.length_nil)
               (exact (Eq.symm (Nat.zero_min (List.length (List.cons x r)))))))))))))
 (fulfills List.length_take (exact (l_len_take a xs n)))
+(theorem l_take_all ((a Type) (xs (List a)))
+  (forall ((n Nat)) (-> (<= (List.length xs) n) (= (List.take n xs) xs)))
+  (by
+    (induction xs
+      ((nil () (intro n le) (rw List.take_nil) rfl)
+       (cons (x r ih) (intro n)
+         (cases (Nat.decEq n 0)
+           ((isFalse (h) (rw (l_pred n h)) (rw List.take_succ_cons) (rw List.length_cons) (intro le)
+              (have le2 (<= (List.length r) (- n 1)) (arith))
+              (rw (ih (- n 1) le2))
+              rfl)
+            (isTrue (h) (rw h) (rw List.length_cons) (intro le) (have f False (arith))
+              (exact (False.elim f))))))))))
+(fulfills List.take_of_length_le (exact (l_take_all a xs n h)))
 ;; a loop as its equations read: the list is handed back where the count ends
 (fn List.drop ((a Type) (n Nat) (xs (List a))) (List a)
   (measure (struct xs))
@@ -164,6 +179,19 @@
               (exact (Eq.symm (Nat.add_sub_add_right (List.length r) 1 (- n 1)))))
             (isTrue (h) (rw h) (rw List.drop_zero) rfl))))))))
 (fulfills List.length_drop (exact (l_len_drop a xs n)))
+(theorem l_drop_drop ((a Type) (n Nat) (xs (List a)))
+  (forall ((m Nat)) (= (List.drop n (List.drop m xs)) (List.drop (+ m n) xs)))
+  (by
+    (induction xs
+      ((nil () (intro m) (rw List.drop_nil) (rw List.drop_nil) (rw List.drop_nil) rfl)
+       (cons (x r ih) (intro m)
+         (cases (Nat.decEq m 0)
+           ((isFalse (h) (rw (l_pred m h)) (rw List.drop_succ_cons)
+              (rw (Nat.add_right_comm (- m 1) 1 n))
+              (rw List.drop_succ_cons)
+              (exact (ih (- m 1))))
+            (isTrue (h) (rw h) (rw List.drop_zero) (rw (Nat.zero_add n)) rfl))))))))
+(fulfills List.drop_drop (exact (l_drop_drop a n xs m)))
 (theorem l_take_drop ((a Type) (xs (List a)))
   (forall ((n Nat)) (= (List.append (List.take n xs) (List.drop n xs)) xs))
   (by
@@ -252,3 +280,56 @@
          (rw List.cons_append)
          (rw ih)
          rfl)))))
+;; the count and the list go down together: each is stated for every count, by induction on the list
+(fulfills List.map_take
+  (by
+    (have every (forall ((m Nat)) (= (List.map f (List.take m xs)) (List.take m (List.map f xs))))
+      (induction xs
+        ((nil () (intro m) (rw List.map.eq_1) (rw List.take_nil) (rw List.take_nil)
+           (rw List.map.eq_1)
+           rfl)
+         (cons (x r ih) (intro m) (rw List.map.eq_2)
+           (cases m
+             ((zero ()
+                (show
+                  (= (List.map f (List.take 0 (List.cons x r)))
+                    (List.take 0 (List.cons (f x) (List.map f r)))))
+                (rw List.take_zero)
+                (rw List.take_zero)
+                (rw List.map.eq_1)
+                rfl)
+              (succ (k)
+                (show
+                  (= (List.map f (List.take (+ k 1) (List.cons x r)))
+                    (List.take (+ k 1) (List.cons (f x) (List.map f r)))))
+                (rw List.take_succ_cons)
+                (rw List.take_succ_cons)
+                (rw List.map.eq_2)
+                (rw (ih k))
+                rfl)))))))
+    (exact (every n))))
+(fulfills List.map_drop
+  (by
+    (have every (forall ((m Nat)) (= (List.map f (List.drop m xs)) (List.drop m (List.map f xs))))
+      (induction xs
+        ((nil () (intro m) (rw List.map.eq_1) (rw List.drop_nil) (rw List.drop_nil)
+           (rw List.map.eq_1)
+           rfl)
+         (cons (x r ih) (intro m)
+           (cases m
+             ((zero ()
+                (show
+                  (= (List.map f (List.drop 0 (List.cons x r)))
+                    (List.drop 0 (List.map f (List.cons x r)))))
+                (rw List.drop_zero)
+                (rw List.drop_zero)
+                rfl)
+              (succ (k)
+                (show
+                  (= (List.map f (List.drop (+ k 1) (List.cons x r)))
+                    (List.drop (+ k 1) (List.map f (List.cons x r)))))
+                (rw List.map.eq_2)
+                (rw List.drop_succ_cons)
+                (rw List.drop_succ_cons)
+                (exact (ih k)))))))))
+    (exact (every n))))

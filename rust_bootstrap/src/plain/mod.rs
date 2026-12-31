@@ -520,13 +520,12 @@ impl Tables {
     /// The pre-scan of a program form: each of its names that
     /// resolves to an inductive of Init that is an E type, or to a constructor of one,
     /// registers it (erase.shard es_scan_init). A string is the library's text, made of its
-    /// bytes as Init's List cells: Init's `List` by its identity, whatever `List` names in
-    /// the file's scope (erase.shard scan_ind). A name is scanned with a universe list on it
-    /// or without (erase.shard scan_sexpr).
+    /// bytes as the library's list's cells: a type a view declares, and no inductive of Init
+    /// to register. A name is scanned with a universe list on it or without (erase.shard
+    /// scan_sexpr).
     pub fn scan_init(&mut self, sc: &Scope, v: &Value) {
         if v.as_string().is_some() {
-            // the view of Init's List, where the closure's facts hold one: registered once
-            return self.register_init("List");
+            return;
         }
         if let Some(x) = v.as_name() {
             return self.scan_name(sc, strip_at(x));
