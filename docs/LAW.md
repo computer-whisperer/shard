@@ -2386,57 +2386,6 @@ admitted that the logic does not derive.
     in what order; which program moves first; and what becomes of the `bin` form and of the
     check that a World is used once.
 
-71. *The library's `List` is stated in full; a container whose layout and code are its
-    module's own is a second, opaque type; what opaque and stated-in-full each mean for a
-    dependent's build.* The design of the list module was put with two decisions, the first
-    whose type `List` is — the library's own, stated in full in its view with `nil` and
-    `cons`, the agent's lean, "callers take lists apart, so the type cannot be hidden"; or
-    Lean's kept. The owner: "This is going to be important to get right. What cases currently
-    need to take apart a list? My initial position would be to make it opaque, since this is
-    a natural type to be used in many places where a program would want to be able to
-    representation change at build-time easily." The agent counted — outside the compile
-    system 2,496 functions match on a list's constructors, 1,555 recursions end by a list's
-    structure with no proof written, and 30 types hold a list of themselves: the source
-    tree, the program trees, the evaluator's values, the formatter's tree —, tried a list
-    opaque in its view on the toolchain as it stands — a consumer's recursion through a
-    function that splits off the first item, under a measure with a proof of decrease a
-    function, and its induction through a requirement, accepted; a type that holds an opaque
-    list of itself refused by K, by Lean's rule for a type that occurs under another
-    (rule 1) —, said that the compile system already lays a list stated in full out as
-    linear memory (ruling 46), and put two roles under the one name: the structure — a
-    tree's children, a shape matched, recursion and induction —, which must be stated in
-    full, and the container — data indexed, added to and handed on —, which bytes have in
-    `ByteArray` (ruling 69) and no other type has. Three options: `List` stated in full and
-    a second type, Lean's `Array`, the opaque container, built when a program needs it, the
-    lean; `List` the opaque container and the type stated in full under a name of the
-    library's own; one opaque type and each tree a list of its own. The owner: "I think I
-    agree with your position mostly. One distinction to pin down: the difference between
-    opaque and transparent here is that opaque allows the module to implement itself
-    efficiently such that implementation can be easily used by a dependent build process,
-    while transparent requires the dependent to re-implement (and potentially inline) the
-    contents as part of its lowering." (An assent in the main — "mostly", and what it leaves
-    out was not said: a checkpoint. The distinction is the owner's own, given as what is to
-    be pinned down, and stands.) What it settles: the library's `List` is a type of the
-    library's own stated in full, which a consumer matches on, recurses over and nests a
-    type of its own under; a container is a second type, opaque in its view; and the
-    difference between the two for a build that depends on the module — an opaque type's
-    layout and code are the module's, made once and used as they are; what is stated in
-    full is lowered by each dependent in its own build. It answers ruling 58's unruled line,
-    "a type a caller takes apart is shared vocabulary and cannot stand behind a view", for
-    this type: it stands in a view, in full, as `Char` and `UInt8` do. The agent's, said to
-    the owner in answer and answered by no word yet: that the distinction is one of TYPES —
-    whose code touches a value's contents —, and that a FUNCTION stated in full for proofs
-    still has its module's code used as it is by a dependent, as the lexer's module has
-    (its view names the lexer's source as the meaning and publishes that its code computes
-    it), but a function that takes a function, which is made again in each dependent
-    (rule 8); that where a value of a type stated in full crosses a seam of compiled code
-    its layout is part of the interface (ruling 63); and that the opaque half is not built
-    for compiled code — a view that hides how a value stands is not designed (`COMPILE.md`
-    §8), and a call an access is its price (ruling 20) —, the three engines running both
-    alike. Not ruled: the second decision of the design, what a list function is in the
-    view; the container's design, its name and when it is built; a view that hides a
-    layout; and nothing of the list module is released to be built.
-
 The text of rules 25 and 26, written from rulings 12 and 13: "LAW 25 and 26 look good to ratify."
 
 Rule 10's sentence on a compiled binary's World is written from rulings 29 and 42; its wording
