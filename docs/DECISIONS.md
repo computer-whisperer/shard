@@ -100,8 +100,27 @@ entries are explained under "Measured" at the end.
   `(String.intercalate ", " (list "a" "b"))` in a file that opened no list was such a file. Not
   the two readings taught the expected type: they do not carry a position's type to the form,
   and the refusal loses only a spelling — the list's module opened, or the type's own
-  constructors written. A PATTERN's constructor is still looked up under the matched type by
-  the load that checks alone (`OPEN.md` §1).
+  constructors written. A file's own `List` is in its scope from its first form, above its
+  declaration too (`scope.shard` `sc_own_list`, `loader.shard` `list_seen`; pin
+  `list_form_below`): the two readings of programs know a file's types before any body, and
+  the load that checks, reading in order, took Lean's above the declaration. Not the scope as
+  it stands at the form: the same split, one declaration lower. Not every type the file
+  declares put in sight ahead: a list type under a dotted name reached by an opened prefix
+  of the file's own is still split, and so is a pattern's constructor, which the load that
+  checks alone looks up under the matched type (`OPEN.md` §1) — the root is the load that
+  checks reading in order where the other two know a file's declarations, and a mend of the
+  root is the owner's to choose.
+- A NAME THE LOAD HOLDS ALREADY IS A LIFTED LAMBDA READ AGAIN ONLY WHERE IT IS THAT LAMBDA
+  (`loader.shard` `admit_lifted`, `add_e_lifted`, `lifted_is`; pin `lambda_name_taken`): its
+  definition's level parameters, type and value, compared as two terms of one line of K
+  (`expr_eq`), and its program (`edecl_same`); any other declaration under `CALLER.lam_N` —
+  a constant of K, or a program of the table alone — refuses CALLER (`name_taken`), as the
+  same declaration below CALLER is refused. Not passed over by the name alone, "a body read again regenerates
+  the same": an author's function so named above CALLER was the lambda to the program and
+  not to the definition — a theorem of the one accepted, the other run (2 proven, 1001
+  printed), in the three readings alike. Not every author's name of a tool-made shape
+  refused where it is declared: a name is taken when something takes it, and an equation's
+  or an obligation's name under a function that has none is an author's to use.
 
 ## Files, modules and views
 

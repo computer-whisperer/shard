@@ -1231,7 +1231,10 @@ type from its position and needs one (`unsolved_implicit` otherwise), and the po
 expect THAT list: where it expects another — the library's list in a file that does not open
 it, a two-constructor type of the file's own — the form is refused, `type_mismatch: a list
 literal is the List of the file's scope, …, where … is expected` (`list_form_scope`,
-`list_form_own`), and `no_list` where two types answer the name. The cells are so fixed by
+`list_form_own`), and `no_list` where two types answer the name. A type `List` the file
+declares itself is in its scope from the file's first form, above its declaration too, as a
+reading of programs knows a file's types before any body (`list_form_below`); a type under a
+dotted name that the file reaches by an opened prefix of its own is not yet (`OPEN.md` §1). The cells are so fixed by
 the source and its scope, and the three readings build the same ones (`LAW.md` rule 24). A
 string literal's bytes do not follow the scope: they are the library's list in every file
 (below).
@@ -1723,7 +1726,11 @@ expected (a numeral is a `Nat`). So `(pick (- 1 2) (fun ((y Int)) Int (+ y 1)) x
 subtraction is written first (`v3/pins/readings/stated.shard`). The call takes the instance
 the typed route names. A lambda is lifted
 to `CALLER.lam_N`, numbered as the lambdas are met: its leading parameters are the locals its
-body names, in order of first occurrence, and its result is the type it states. A constant of
+body names, in order of first occurrence, and its result is the type it states. The name is
+the lambda's: a declaration an author gives it — a definition, or a function that is a
+program alone — is refused whichever of the two stands first (`name_taken`;
+`lambda_name_taken`); a body read a second time finds its own lambda under the name, held to
+be that lambda term for term, and nothing else. A constant of
 the registry (`Int.add`, bare or applied to its first operand)
 and a package constant are shapes by their names. Numeral rows are the tests they are in row
 order, and a `let` of several bindings is a `let` in a `let`. A binding that states its type,
