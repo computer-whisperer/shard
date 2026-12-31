@@ -89,6 +89,19 @@ entries are explained under "Measured" at the end.
     measure.
 - ★ A specification is a `def` into `Prop`, a comparison a proposition, a length or address a `Nat`;
   not `Bool` functions with `(= (le a b) True)` over `Int` — Init's lemmas and `arith` then apply.
+- `(list a b …)` IS THE LIST OF THE FILE'S SCOPE IN EVERY READING, and a position that expects
+  another list is refused (`elab.shard` `elab_list`, `list_of_scope`; `classify.shard`
+  `list_in_scope`; pins `list_form_scope`, `list_form_own`). The scope's `List` — Lean's by
+  identity where the scope has none — gives the cells; the position gives the element type and
+  must expect that list. Not the cells of the expected type, which the load that checks built
+  while the reading of programs alone and the Rust reader built the scope's: one accepted file
+  had two programs (`LAW.md` rule 24), a build's program ended `no_arm` where the checked run
+  answered, and with the library's list beside Lean's in everyday scope
+  `(String.intercalate ", " (list "a" "b"))` in a file that opened no list was such a file. Not
+  the two readings taught the expected type: they do not carry a position's type to the form,
+  and the refusal loses only a spelling — the list's module opened, or the type's own
+  constructors written. A PATTERN's constructor is still looked up under the matched type by
+  the load that checks alone (`OPEN.md` §1).
 
 ## Files, modules and views
 
@@ -314,7 +327,7 @@ entries are explained under "Measured" at the end.
   requirement was proven. The fault is in what RUNS: K's own join of theorems takes one constant a
   name. The rest:
   - Not the modules' names compared — one module path can be two files, `w.shard` and the
-    directory `w` —; not the dump's text — a projection, names by their last component —; not the
+    directory `w` —; not the dump's text — a text for the gates, and outside it the measure clause —; not the
     modules' hashes — they hold what K accepted and nothing of a function read as a program alone;
     not the refusal made in the Rust reader too — the loader is the gate, and the reader is
     trusted code (`OPEN.md` §1).
@@ -492,9 +505,16 @@ entries are explained under "Measured" at the end.
     under the root. It is asked of every declaration form, a theorem's too, so that the three
     readings hold the same modules; a path in an `import` is no literal; the module's own files are
     never asked. A file that names the type opens the module itself: the import is given, no name.
-  - The readings of programs take the function and Init's `List` BY IDENTITY, as the elaborator's
-    term has them; not by their spelling through the file's scope, which refused the literal of a
-    file with a type `List` of its own (`v3/pins/readings/own_list_text.shard`).
+  - A LITERAL'S BYTES ARE THE LIBRARY'S LIST BY IDENTITY. The readings of programs take the
+    function and the list of the bytes by identity, as the elaborator's term has them: the text
+    module's `String.fromUTF8Nats` and the library's `List` with its `nil` and `cons`
+    (`std.list.List`; `scope.shard` `text_list`), the list that function takes. Not by their
+    spelling through the file's scope: a literal means one thing in every file, whatever the
+    file makes of `List`, `cons` and `nil` — a type `List` of its own, Lean's `List` opened, the
+    library's opened (`v3/pins/readings/own_list_text.shard`, `lean_list_text.shard`). The
+    text's view imports the list's, so the list is in every reading that was given the text
+    module; where it is not in sight the literal is refused (`no_list`). A string registers
+    nothing of Lean's `List` in a reading of programs.
   - A proof that needs a literal's bytes cites a lemma (`kernel.util.run_lit`, from the views'
     requirements); no proof step computes through the module (`LAW.md` §6, 64).
   - Not built: a record of a file's check under `--proved` for a file that holds a literal, which
@@ -568,7 +588,8 @@ entries are explained under "Measured" at the end.
     `UInt8.toNat.inj`, one name with `Char.ext`, `String.ext` and `ByteArray.ext`.
   - Each width is to be a type of this shape, not one type that takes its width: a program's
     type takes no value as a parameter, and Lean's are separate types too.
-  - `ByteArray` is known by the list of its bytes: `ByteArray.toList` and `ByteArray.ofList` are
+  - `ByteArray` is known by the list of its bytes, the library's list (`v3/std/list`):
+    `ByteArray.toList` and `ByteArray.ofList` are
     each the other's inverse, and every other function has a requirement that gives its answer
     over that list, so a second implementation — a packed buffer, when the compiler has one
     (`SHAPE.md` §5) — is held to the same answers.
@@ -576,10 +597,12 @@ entries are explained under "Measured" at the end.
     `List.toByteArray`: a function under `List.` in a module of the library would be ambiguous
     beside every `(use Init List)` (ruling 11). `ByteArray.get?`, `ofNats`, `toNats` and `compare`
     are the library's own.
-  - `ByteArray.get?_is` is stated at `List.get?Internal`, the one spelling of a list's element a
-    source can write, and the requirements spell `List.append` where Lean's lemmas say `++`: a
-    lemma of Lean's is restated before `rw` takes it.
-  - The byte array's implementation is a consumer of the byte's view, as any file is. No engine,
+  - `ByteArray.get?_is` is stated at `List.get?`, the list module's name for Lean's
+    `List.get?Internal`, and the requirements spell the list module's functions (`List.append`,
+    `List.take`, `List.drop`, `List.length`, `List.map`): a consumer's proof cites the list
+    view's laws, and a lemma of Lean's reaches a run through the ties (`v3/std/tie/list.shard`).
+  - The byte array's implementation is a consumer of the byte's view and of the list's, as any
+    file is. No engine,
     no erasure and no reader knows the two types: a byte is a cell over its number and a run a cell
     over its list.
   - Inside, the two functions between a run and a list of numbers (`ByteArray.ofNats`,
@@ -621,7 +644,7 @@ entries are explained under "Measured" at the end.
   - The names and the definitions are Lean's, ported (rule 17). `List.get?` is Lean's
     `List.get?Internal`, and `filter` tests by `if` where Lean matches on the test. The laws are
     each signature's defining equations under Lean's names and the facts about it the tree cites,
-    thirty-one requirements.
+    thirty-five requirements.
   - The six stated in full stand ABOVE the signatures in the view, so that an implementation's
     function may call them: the check reads the view in order (`LANGUAGE.md`, "What a view
     holds").
@@ -632,19 +655,54 @@ entries are explained under "Measured" at the end.
     behind a signature, the link joining finished programs and holding no template (`OPEN.md`
     §3).
   - That the type is Lean's `List` and each of the fourteen functions Lean's of its name is a
-    file apart, a consumer of the view (`v3/std/tie/list.shard`): each signature is proven
+    file apart, a consumer of the view (`v3/std/tie/list.shard`), through the two conversions
+    of the crossing (the entry below): each signature is proven
     Lean's from its defining equations alone.
-  - Nothing of the tree but the module's example runs on it: the toolchain and K, the library's
-    other modules and the tree's programs stay on Init's lists, by the list file's programs
-    (`v3/std/init_list.shard`), each until it moves; the compile world is not ported with them
-    (`LAW.md` §6, 68).
+  - The text's and the byte array's modules are its consumers (the entry below). The toolchain
+    and K, the host file and the tree's other programs stay on Init's lists, by the list
+    file's programs (`v3/std/init_list.shard`), each until it moves; the compile world is not
+    ported with them (`LAW.md` §6, 68).
+- ★ THE TEXT AND THE BYTES ARE STATED OVER THE LIBRARY'S LIST, AND THE CROSSING IS A CALL AT THE
+  SITE (`v3/std/string`, `v3/std/bytearray`, `v3/std/list_init.shard`; `LAW.md` §6, 58 and 64).
+  Every list a function of the two views takes or answers, and every list in a requirement or a
+  definition they state in full, is the library's `List`. The two implementations are consumers
+  of the list's view: neither imports the list file, a proof step about one of the list's
+  signatures cites a law of that view and none computes through one (rule 18). A file on Lean's
+  lists that calls such a function writes the crossing at the call — `(List.toInit
+  (ByteArray.toList b))`, `(ByteArray.ofList (List.ofInit l))`, `(List.toInit (String.splitOn s
+  sep))`, `(String.intercalate sep (List.ofInit xs))` — and opens `std.list_init` beside Lean's
+  `List`; a crossing goes when its file moves to the library's list (`OPEN.md` §3 counts them).
+  Not both lists opened in one file: one bare name would answer two things, which is refused
+  (ruling 11). Not the text's and the byte array's views kept on Lean's lists until every
+  consumer moved: the views are the spec, and the library's own modules are the list module's
+  first consumers. Not everything outside the compile system moved at once: K and the toolchain
+  are a landing of their own, with the full replay behind it. Not a second set of the views'
+  functions under other names for Lean's lists: two names for one function, and each site
+  would change as much. Inside it:
+  - THE CONVERSIONS ARE DEFINITIONS, WITH LOOPS FOR PROGRAMS. `List.toInit` and `List.ofInit`
+    are each defined by structural recursion, `nil` to `nil` and a `cons` to a `cons`, so K
+    computes one on a list written out, a proof may close by `rfl`, and each is the other's
+    inverse on no parameter; each runs as a loop that keeps no frame of the stack for an
+    element, attached by a `realize` in the same file whose equation is proven there
+    (`toInit_loop`, `ofInit_loop`). Not loops alone: K cannot compute through `List.reverse`, a
+    signature of the list's view, so a literal's bytes would not evaluate across the crossing,
+    and the proofs of K's JSON reader, which rest on `kernel.util.run_lit`, would each rewrite a
+    cell at a time. Not structural recursion alone: a file of megabytes crosses, and an
+    engine's stack is small.
+  - The conversions stand in a plain file of the library, which a program imports, and the file
+    that ties the list to Lean's imports it (`v3/std/tie/list.shard`); not in the tie, which no
+    program's file imports.
+  - `run_lit` states a literal's bytes across the crossing, `(List.toInit (std.list.List.map
+    UInt8.ofNat NUMBERS))`: the map is the list view's, stated in full, and the conversion a
+    definition, so K computes it.
 - ★ THE TOOLCHAIN'S RAW INPUT IS A RUN OF THE LIBRARY'S BYTES (`LAW.md` §6, 69): the source reader,
   the JSON reader, the Init index, the records of kept and proved checks, SHA-256 and a run's
   arguments take a `ByteArray`, and what is text is a `String`. The choices inside it:
-  - A READER RECURSES ON THE LIST OF BYTES, `(List UInt8)` asked once of the run, and tests a byte
+  - A READER RECURSES ON THE LIST OF BYTES, `(List UInt8)` asked once of the run — and made
+    Init's at that call, the readers being on Init's lists (the crossing, above) —, and tests a byte
     through its number (`byte_is`); not on the run's NUMBERS (`ByteArray.toNats`): a pass over the
     file, and a token made again of numbers the type no longer knows to be bytes. Scanned as bytes
-    a token is the very cells read.
+    a token's bytes are the very cells read.
   - A string token may hold any bytes and is a `ByteArray`; a symbol passes the text module's
     decision (`String.fromUTF8?`). K's literal (`LitStr`) and the program trees' (`LStr`) hold a
     `ByteArray`.
@@ -680,8 +738,23 @@ entries are explained under "Measured" at the end.
     bytes modulo 256, which would hold of a chunk with a number from 256 up.
   - A program opens the host file by a list of names where its own names meet the host's
     (`(use std.host World args_bytes …)` in the formatter: two `print`s; ruling 11).
+  - THE HOST'S OWN LISTS STAY INIT'S. The seven externs hand and take Init's `List`, and so
+    does every list the file's own functions hand or take (`args_bytes`, `args_text`,
+    `texts_of_runs?`, `runs_of`: a command line is a list of the host's). Where a function makes
+    a run of the host's list, or the host's list of a run, it crosses — `(ByteArray.ofNats
+    (List.ofInit a))`, `(List.toInit (ByteArray.toNats b))` —, the byte array's two functions
+    being stated over the library's list; no function is added and no extern changed. Not the
+    externs or the engines' cells moved to the library's list: the host calls are frozen and
+    are to go (ruling 70), and 155 calls of the raw externs in 66 files hand them Init's lists.
+    Not `args_bytes` and `args_text` on the library's list: every program's entry matches on
+    them with Lean's constructors.
   - A generated `T.render` answers the library's run of bytes, made by
-    `std.bytearray.ByteArray.ofNats`, cited in full (ruling 66).
+    `std.bytearray.ByteArray.ofNats`, cited in full (ruling 66). A DERIVED RENDERING CONVERTS
+    ONCE AT THE END: it gathers its codes on Init's list, as the renderers of `Nat`, `Int`,
+    `Bool` and a text are written (`v3/std/derive.shard`), and `T.render` makes the library's
+    list once, `(ByteArray.ofNats (std.list_init.List.ofInit (T.renderOnto a
+    Init.List.nil)))`. Not the renderers moved to the library's list: the compile system's
+    programs call them with Lean's lists (ruling 68).
 
 ## The toolchain as a library
 
@@ -838,8 +911,14 @@ entries are explained under "Measured" at the end.
   machine's halt: a proof about the evaluator's machine, for a bound no run reaches either way. The
   bootstrap's evaluator and a compiled binary perform host calls with no count. (The host calls are
   the older path of effects, and are to go: `LAW.md` §6, 70.)
-- A program's functions share one space of short names with the directory's in the program's text,
-  and must be distinct (`parity_test.sh`): the dump names a function by its last component.
+- The text the two readers are compared by prints every name in full, its module's path and its
+  own (`meta/dump.shard` `dm_name`, `plain/out.rs`): `std.list.List.cons` and Init's `List.cons`
+  are two names, and a call prints the identity each reader resolved it to. Not the last
+  component, nor the identity beyond its module: Init's `List` and the library's stand in one
+  closure — every toolchain program's, while the host's calls hand Init's list —, and their
+  functions bear one last name each, so every closure's text was ambiguous and agreement over
+  it no evidence (`parity_test.sh` refused all thirty-three). `parity_test.sh` keeps its check
+  of one declaration a name.
 - The engine's count (`prove --measure`) is the load's mode `stated`: a written proof is shown to
   whoever holds the reading as an `auto`'s statement is (`Stated`), and the holder cannot change it.
   Not the driver stating each accepted theorem again after the load: it would have neither the count
@@ -1357,7 +1436,8 @@ entries are explained under "Measured" at the end.
   `List.append`, `List.reverse`, `List.length`, `List.get?Internal`, `List.take` and `List.drop`,
   run as the programs a plain file attaches to them (`v3/std/init_list.shard`, imported whole as any
   program does); the library's own list is a module behind a view (`v3/std/list`), to which K's
-  sources are to move (`LAW.md` §6, 58, 64 and 70). Not helpers of the toolchain's own beside them (rule 17); not a file of the
+  sources are to move (`LAW.md` §6, 58, 64 and 70), and where they hand a list to the text's or
+  the byte array's functions or take one from them they cross (`v3/std/list_init.shard`). Not helpers of the toolchain's own beside them (rule 17); not a file of the
   library made for K, the programs it needs set apart from the lemmas: a build passes the lemmas
   over. The call is written `List.append`, not opened as `append`, the name of the helper file's own
   function (`kernel/util.shard`), which the rest of the toolchain still calls. The owner: "Having
@@ -1508,9 +1588,6 @@ entries are explained under "Measured" at the end.
 - The table of Init's facts names the structure of every projection function it lists
   (`facts.shard`); not the projection's line alone, which the Rust reader cannot read without the
   structure's.
-- A constructor prints under its type's name in the text the two readers are compared by
-  (`Prod.mk`, `Tok.TPlus`); not by its last component — Init has several named `mk`, and
-  the comparison is evidence only where the text tells declarations apart.
 - `eval` takes its package root as `--root DIR` and reads `v3` where none is named, as
   `v3/build.sh` does; not the root inferred from the file's path, and not a root required on
   every one of the suite's invocations.
@@ -3147,7 +3224,8 @@ entries are explained under "Measured" at the end.
 - ★ The library owns the definitions the system runs and the facts about them, a port of Lean's
   where Lean's shape serves, with attribution and Lean's word for the name, proven equal to Lean's
   in files no program loads (`v3/std/tie/`; `LAW.md` §6, 58). Text and bytes stand so today; the
-  list is built so and nothing but its example runs on it yet (`v3/std/list`); and until its turn
+  list is built so, and the text's and the byte array's views are stated over it
+  (`v3/std/list`); and until its turn
   comes an area cites Init's statements by Init's names, with
   `v3/std` adding what Init lacks. Not Init as the library, a native copy of its list and arithmetic
   lemmas refused, which stood until the library was to own what runs: Init cannot be changed, given
@@ -3669,7 +3747,12 @@ still where the machine's other work moves the seconds. ×10⁹ is a thousand mi
   it names checked (`--init-whole`). `v3/examples/calc/calc.shard`, 67 declarations, is 10.32: nine
   tenths of a small program's load is the floor, and most of the floor is the loader's own search of
   the index of all 57,977 records (`ix_starts`, `ix_find_key`), not K and not what is fetched.
-  (2026-12-21)
+  (2026-12-21) With the text's and the byte array's views over the library's list the same file
+  loads in about 1.8 s for 1.2 before, on an idle machine: the index, 19 MB, is read as a run of
+  bytes, and from the host's list to the list the loader scans it goes through six passes for
+  two — the host's list made the library's, that made a run, the run's list made Lean's again
+  for code on Lean's lists. Two of the four go when the toolchain is on the library's list.
+  (2026-12-31)
 - **What the tree takes of Init**, by a loader that printed each record it fetched. The kit every
   load fetches is 831 records, 1.77 MB; the union over the tree's loads 1,193 records, 1,402
   constants — 699 definitions, 90 inductive blocks, 140 theorems whole, 253 theorems by statement,

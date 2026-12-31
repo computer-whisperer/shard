@@ -139,9 +139,11 @@ The detail, file by file, is in `KERNEL.md`.
 
 - Lean 4's type theory, and the consistency of the axioms the result lists.
 - K: its source (`v3/kernel/k/`, about 6,900 lines), the data types it is written over, and
-  the programs of the library's functions it calls — the list file's, and for text, which is
-  the library's own, the text module's with the byte array's and the byte's under it
-  (`KERNEL.md`, "The trust base, file by file", names each). K's run rests on those programs,
+  the programs of the library's functions it calls — the list file's for K's own lists,
+  which are Init's; and for text, which is the library's own, the text module's with the byte
+  array's, the byte's and the list module's under it, and the two functions that make a list
+  of the one type of a list of the other (`KERNEL.md`, "The trust base, file by file", names
+  each). K's run rests on those programs,
   not on the proofs that they are Lean's (`v3/std/tie/`), which no program reads and CI
   checks. K is reviewed source, not proven. The evidence is the replay of all of `Init`
   against Lean's own verdicts and a battery of hostile declarations that must be refused.

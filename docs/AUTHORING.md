@@ -87,6 +87,7 @@ open less.
 | `(use Init Nat List)` | the names of Lean's library whose first component is `Nat` or `List`: `Nat`, `Nat.succ`, `List.length` |
 | `(use Init.List)` | Init's `List` namespace: `cons`, `nil` |
 | `(use Init.List cons nil)` | those two names only |
+| `(use std.list)`, `(use std.list.List cons nil)` | the library's `List` with its functions, and its two constructors: a file opens this list or Lean's, never both (section 14) |
 | `(use Init.Bool)` | `true` and `false`; without it they are written `Bool.true`, `Bool.false` |
 | `(use examples.calc.calc_app.Action)` | the constructors of a type declared in another file |
 
@@ -344,7 +345,9 @@ speaks of rests on building it from the file the contract imports. The contract
   function into `Bool` over the three observables and proves it `true`: every case of a run has an
   answer, and the proof walks the program's cases once, a lemma per function. It speaks of the
   run made of the numbers read (`ByteArray.ofNats`) and of the numbers of the text written
-  (`ByteArray.toNats`). Calc states equations.
+  (`ByteArray.toNats`), each with the crossing between the host's list and the library's
+  where the statement names what the host is handed (`List.ofInit`, `List.toInit`; section
+  14). Calc states equations.
 - The loader checks that every function uses each `World` at most once (`THREAD F ok`), that
   `externs` lists every host call `main` reaches, each an extern that takes the `World` last,
   and that the requirements rest on no axiom outside `trusts` and Lean's own. A clean load
@@ -506,7 +509,8 @@ import and `use` that reach it; `a` and `b` are type parameters, which a call do
 `World`, the seven host calls, and the same calls over the library's types. The path is frozen
 and to go, and what an engine runs still stands on it. An extern hands and takes PLAIN DATA: a
 run of bytes is a list
-of naturals, each below 256. A contract's axioms are stated of these (section 9).
+of naturals, each below 256, and the list is Init's `List`. A contract's axioms are stated of
+these (section 9).
 
 | name | binders, result | does |
 |---|---|---|
@@ -538,10 +542,14 @@ text.
 | `runs_of`, `held_run` | `((as (List (List Nat)))) (List ByteArray)`, `((r (Option (List Nat)))) (Option ByteArray)` | what the host handed, as runs: the arguments, and a read's answer |
 | `texts_of_runs?` | `((bs (List ByteArray))) (Option (List String))` | every run of a list as a text; `none` where one of them is no UTF-8 |
 
-A text goes to an extern as `(ByteArray.toNats (String.toUTF8 s))` and a run as
-`(ByteArray.toNats b)`, and what the host hands becomes a run by `(ByteArray.ofNats ns)`: the
+A text goes to an extern as `(List.toInit (ByteArray.toNats (String.toUTF8 s)))` and a run as
+`(List.toInit (ByteArray.toNats b))`, and what the host hands becomes a run by
+`(ByteArray.ofNats (List.ofInit ns))`: the
 byte array's own two functions, whose laws a proof about a program cites (`v3/std/bytearray`,
-below).
+below), and the crossing between the host's list, which is Init's, and the library's, over
+which those two are stated (`v3/std/list_init.shard`, below). Every list this file's own
+functions hand or take is Init's too: what `args_text` and `args_bytes` answer is matched
+with Lean's constructors.
 
 **`v3/std/string`**, a module behind a view: the library's own text. `(import "…/std/string")`
 names the DIRECTORY, and `(use std.string)` opens it. `String` is opaque: a consumer makes one by the functions
@@ -555,7 +563,13 @@ where it NAMES the type or a function (`v3/examples/string/literal_main.shard`; 
 reaches (`LANGUAGE.md`, "Linked by reach"). A program whose root is not the tree's reads the library under the
 library's root — `--std-root v3` to the loader and to the Rust evaluator — and imports it by
 `std/…` from its own root (`v3/pins/readings/far_text`). `(if (= s t) X Y)` at two texts is the decision the view registers.
-An offset counts BYTES.
+An offset counts BYTES. Every `List` below is the LIBRARY's (`v3/std/list`, below): the list
+`String.splitOn` answers, the one `String.join` and `String.intercalate` take, a text's
+characters, the numbers `String.fromUTF8Nats` takes, and a literal's bytes, whatever `List`
+is in the file's scope. A file on the library's list — `(import "…/std/list")`, `(use
+std.list)` — hands and takes them as they are; a file on Lean's lists crosses at the call,
+`(List.toInit (String.splitOn s sep))`, `(String.intercalate sep (List.ofInit xs))`
+(`v3/std/list_init.shard`, below).
 
 | name | binders, result | does |
 |---|---|---|
@@ -564,7 +578,7 @@ An offset counts BYTES.
 | `String.fromUTF8?` | `((b ByteArray)) (Option String)` | the text of a run of bytes decided where the program runs; `none` where they are no UTF-8: `(String.fromUTF8? (ByteArray.ofNats ns))` of numbers |
 | `String.toUTF8` | `((s String)) ByteArray` | the text's bytes, a run; `(ByteArray.toNats (String.toUTF8 s))` their numbers, which is what `print` hands the host |
 | `String.append` | `((s String) (t String)) String` | the two texts, one after the other |
-| `String.join`, `String.intercalate` | `((ss (List String))) String`, `((sep String) (ss (List String))) String` | a list of texts as one; and with `sep` between each two: `(String.intercalate ", " (list "a" "b"))` is `a, b` |
+| `String.join`, `String.intercalate` | `((ss (List String))) String`, `((sep String) (ss (List String))) String` | a list of texts as one; and with `sep` between each two: `(String.intercalate ", " (list "a" "b"))` is `a, b`, in a file that opens `std.list` — the list form builds the `List` of the file's scope |
 | `String.utf8ByteSize` | `((s String)) Nat` | how many bytes |
 | `String.beq` | `((s String) (t String)) Bool` | whether two texts are one |
 | `String.decEq` | `((s String) (t String)) (Decidable (= s t))` | the decision of two texts' equality, which the view registers: `(if (= s t) X Y)` at two texts calls it; a proof takes it by cases, `(cases (String.decEq s t) ((isFalse (h) …) (isTrue (h) …)))` |
@@ -591,10 +605,13 @@ stated over the byte array's own function where it has the one meant — `String
 (`ByteArray.extract`), `String.compare_is` — and over the NUMBERS of a text's bytes
 everywhere else — `String.toUTF8_fromUTF8Nats`, `String.toUTF8_ofNat`, `String.startsWith_is`
 and the like; the byte array's view says what a run's numbers are (`ByteArray.length_toNats`,
-`ByteArray.toNats_append`, `ByteArray.ext_nats`). The bytes of a literal:
+`ByteArray.toNats_append`, `ByteArray.ext_nats`). The bytes of a literal, in a file that
+opens `std.list`:
 `(= (ByteArray.toNats (String.toUTF8 "hi")) (list 104 105))` by
 `(rw String.toUTF8_fromUTF8Nats) rfl`; its size by `(rw String.utf8ByteSize_is)
-(rw (<- ByteArray.length_toNats)) (rw String.toUTF8_fromUTF8Nats) rfl`
+(rw (<- ByteArray.length_toNats)) (rw String.toUTF8_fromUTF8Nats)` and then the list's laws,
+`(rw List.length_cons)` for each byte and `(rw List.length_nil)`, before `rfl` — the list's
+`List.length` is a signature, and no step computes it
 (`v3/examples/string/literal_main.shard`). Further — a join by its equations, `String.join_cons` and `String.intercalate_cons`, a number read by `String.toNat?_is` over `String.natOfDigits` —; `String.valid` gives the evidence back of any
 text, `String.ext` makes two texts of the same bytes one, and `String.eq_of_beq` turns a test into
 an equation. The definitions the numbers' statements are over — `Utf8`, `utf8_ok`, `String.natDigits`,
@@ -614,7 +631,10 @@ does not import them: its text is the library's.
 **`v3/std/uint`** and **`v3/std/bytearray`**, two modules behind views: the library's own byte
 and run of bytes, which a text's bytes are. `(import "…/std/uint")`, `(import "…/std/bytearray")`, `(use std.uint)`,
 `(use std.bytearray)`. `UInt8` is a structure in full, a number below 256 with its evidence;
-`ByteArray` is opaque, known by the list of its bytes. They bear the names of Lean's two
+`ByteArray` is opaque, known by the list of its bytes, and every `List` below is the
+library's (`v3/std/list`, below): a file on Lean's lists crosses at the call,
+`(List.toInit (ByteArray.toList b))`, `(ByteArray.ofList (List.ofInit l))`
+(`v3/std/list_init.shard`, below). They bear the names of Lean's two
 types, which no ordinary program of the tree names: a file opens the library's
 or Lean's (`(use Init ByteArray UInt8)`), never both (`ambiguous_name`). A run goes to
 standard output by `(write_bytes b w)`, and with a newline after it by `(write_bytes_line b w)`
@@ -648,12 +668,13 @@ types are Lean's is proven in `v3/std/tie/bytes.shard`, which a program does not
 
 | name | binders, result | does |
 |---|---|---|
-| `Nat.renderOnto` | `((n Nat) (rest (List Nat))) (List Nat)` | the decimal digits of `n`, as character codes, before `rest`: `(ByteArray.ofNats (Nat.renderOnto n nil))` is `n`'s digits as a run of bytes (`v3/std/bytearray`) |
+| `Nat.renderOnto` | `((n Nat) (rest (List Nat))) (List Nat)` | the decimal digits of `n`, as character codes on Init's list, before `rest`: `(ByteArray.ofNats (List.ofInit (Nat.renderOnto n Init.List.nil)))` is `n`'s digits as a run of bytes (`v3/std/bytearray`; the crossing, `v3/std/list_init.shard`, which this file imports) |
 | `Int.renderOnto` | `((n Int) (rest (List Nat))) (List Nat)` | the same with a leading `-` for a negative number |
 
 **`v3/std/init_list.shard`**, a plain file: the programs of Init's list functions, attached by
-`realize`. That is the older route, and it is what the toolchain, the library's other modules
-and the tree's programs run their lists by: each is to move to the library's own list
+`realize`. That is the older route, and it is what the toolchain, the host file and those of
+the tree's programs that are on Init's lists run their lists by: each is to move to the
+library's own list
 (`v3/std/list`, below). The functions keep Init's names: a file imports the list file and
 cites them as any name of Init's, in full or under its `use` of `Init`, with no `use` of the
 list file; without the import a `fn` that calls one is refused: `REFUSE F
@@ -685,9 +706,11 @@ Nat)`, the type `Sorted`, `sorted_insert ((x Nat) (s Sorted)) Sorted`.
 names the DIRECTORY, `(use std.list)` opens `List` and its functions, and `(use std.list.List
 cons nil)` the two constructors bare. A file opens this list or Init's (`(use Init List)`),
 never both — a bare name the two answer is refused (`ambiguous_name`, `ambiguous_type`) —,
-and a list of the one is no list of the other: the lists the host file, the text module, the
-byte array and the toolchain hand and take are Init's (`String.splitOn`, `ByteArray.toList`,
-`args_text`), cited in full, `(Init.List a)`, in a file that opens this one. `List` is
+and a list of the one is no list of the other. The lists the text module and the byte array
+hand and take are this one (`String.splitOn`, `ByteArray.toList`, a string literal's bytes);
+those of the host file and of the toolchain are Init's (`args_text`), cited in full,
+`(Init.List a)`, in a file that opens this one; and a value goes from the one to the other
+by `List.toInit` and `List.ofInit` (`v3/std/list_init.shard`, below). `List` is
 stated in full, `(type (List a) (nil) (cons a (List a)))`:
 a file builds one — `(list a b c)` builds the `List` of the file's scope —, matches on it,
 recurses on it (`(measure (struct xs))`) and proves by induction on it; a type may hold a
@@ -730,13 +753,36 @@ element —, and a proof about one cites the view's requirements by name with `r
 The requirements: `List.length_nil`, `length_cons`; `nil_append`, `cons_append`,
 `append_nil`, `append_assoc`, `length_append`; `reverse_nil`, `reverse_cons`,
 `length_reverse`, `reverse_append`, `reverse_reverse`; `take_zero`, `take_nil`,
-`take_succ_cons`, `length_take`; `drop_zero`, `drop_nil`, `drop_succ_cons`, `length_drop`,
+`take_succ_cons`, `length_take`, `take_of_length_le`; `drop_zero`, `drop_nil`,
+`drop_succ_cons`, `length_drop`, `drop_drop`,
 `take_append_drop`; `get?_nil`, `get?_cons_zero`, `get?_cons_succ`; `head?_nil`,
 `head?_cons`; `replicate_zero`, `replicate_succ`, `length_replicate`; and of `map` over the
-signatures, `length_map` and `map_append`. That this list is Lean's — the type, and each of
+signatures, `length_map`, `map_append`, `map_take` and `map_drop`. That this list is Lean's
+— each of
 the fourteen functions under Lean's name — is proven in `v3/std/tie/list.shard`, which a
 program does not import; a proof that needs a list as Lean's `List` imports it and cites
 `List.toInit_append` and the like.
+
+**`v3/std/list_init.shard`**, a plain file, `(use std.list_init)`: the crossing between the
+library's list and Lean's.
+
+| name | binders, result | does |
+|---|---|---|
+| `List.toInit` | `((xs (List a))) (Init.List a)` | the library's list as Lean's, a cell a cell |
+| `List.ofInit` | `((l (Init.List a))) (List a)` | Lean's list as the library's |
+
+A file on Lean's lists that calls a function of the text's or the byte array's view that
+takes or answers a list writes the crossing at the call — `(List.toInit (ByteArray.toList
+b))`, `(ByteArray.ofList (List.ofInit l))`, `(List.toInit (String.splitOn s sep))`,
+`(String.intercalate sep (List.ofInit xs))` — and opens `std.list_init` beside Lean's
+`List`; it cannot open `std.list` too, and needs no name of it
+(`v3/examples/calc/calc_main.shard`, `v3/examples/path/path_main.shard`). A file on the
+library's list writes none. Each conversion is a definition by structural recursion, `nil` to
+`nil` and a `cons` to a `cons`, so K computes it on a list written out and a proof may close
+by `rfl`; its equations are `List.toInit_nil`, `List.toInit_cons`, `List.ofInit_nil` and
+`List.ofInit_cons`, and `List.ofInit_toInit` and `List.toInit_ofInit` say each is the other's
+inverse. Where it runs it is a loop that keeps no frame of the stack for an element. A
+crossing goes when its file moves to the library's list.
 
 ## 15. Finding a lemma of Init
 

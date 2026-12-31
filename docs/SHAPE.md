@@ -53,16 +53,23 @@ are the library's today, three modules behind views: its text (`string/`) and, u
 byte and its run of bytes (`uint/`, `bytearray/`), which a text's bytes are. A string literal is
 that text in every file; Lean's `String` is the type of no literal, and no program of the tree
 runs on it, nor on Lean's `UInt8` and `ByteArray`, but the pins that hold the engines' rows for
-them and the files that prove the library's types Lean's. The library's list is built, and
-nothing but its example runs on it yet (`list/`): a module behind a view that states the type
+them and the files that prove the library's types Lean's. The library's list is built
+(`list/`): a module behind a view that states the type
 in full — a consumer builds a list, matches on it and recurses on it — and with it the six
 functions that take a function, and holds eight functions that take none behind signatures
 with their laws, none keeping a frame of the stack for an element; a file apart proves the
-type and every function Lean's (`tie/list.shard`). The toolchain, K, the library's other
-modules, the tree's programs and the compile system are on Init's lists, by the programs of
-the list file (`v3/std/init_list.shard`), and are to move; the rest is still
+type and every function Lean's (`tie/list.shard`). The text's and the byte array's views are
+stated over it — every list a function of theirs takes or answers, and the bytes a string
+literal is written out as —, and their implementations are its consumers. The toolchain, K,
+the host file, the tree's other programs and the compile system are on Init's lists, by the
+programs of the list file (`v3/std/init_list.shard`), and are to move. Where such a file
+calls a function of the text's or the byte array's view that takes or answers a list it
+writes the crossing at the call, `(List.toInit (ByteArray.toList b))`,
+`(ByteArray.ofList (List.ofInit l))`: the two conversions are the crossing's
+(`v3/std/list_init.shard`), each a definition K computes and a loop where it runs, and a
+call goes when its file moves to the library's list. The rest is still
 Init's. All of the library's work is to stand in modules behind views (`LAW.md` §6, 64), and
-most of the directory is plain files still: the list file, a map, a byte memory, facts on division and
+most of the directory is plain files still: the list file, the crossing, a map, a byte memory, facts on division and
 bits, and the file of the host calls (below, "Effects and contracts"). No declaration takes the
 identity of a declaration of Init: a function of the library's own carries Lean's word for the
 same idea under the library's module (`std.string.String.append`), a file opens the one or the
@@ -74,9 +81,11 @@ own sources call the library: for lists, Init's functions run as the list file's
 `List.get?Internal`); for text, which is the library's — a name's, and what K prints of a name,
 a term and a verdict —, the text module's functions (a text made of bytes and read as them,
 decided from bytes, joined, a number's digits, two compared and ordered), which run the byte
-array's and the byte's. The helper file imports the list file, and it and the symbol file the
-text module's view, so these are in every toolchain program's closure, the two modules under the
-text with them.
+array's and the byte's, and with the byte array's the list module's; and where one of K's
+files hands a list of Init's to those functions or takes one from them — six files do — the
+two loops of the crossing. The helper file imports the list file and the crossing, and it and
+the symbol file the text module's view, so these are in every toolchain program's closure,
+the three modules under the text with them.
 
 **Init, Lean's library, as the reference.** `v3/export.sh` builds Lean v4.33.1 and exports its
 `Init` library as text. It is a reference: the library's types, and each of its functions that
@@ -134,8 +143,10 @@ over the calls (`v3/os/write.shard`, `read.shard`, `whole.shard`). Compiled prog
 
 The older path is host calls (`extern`) that are opaque to the logic: seven, declared in
 one file of the library that the toolchain's own programs import as any program does
-(`v3/std/host.shard`), each handing and taking plain data — a run of bytes a list of numbers
-—, with the same calls beside them over the library's text and its run of bytes. A `bin` declaration
+(`v3/std/host.shard`), each handing and taking plain data — a run of bytes a list of numbers,
+the list Init's —, with the same calls beside them over the library's text and its run of
+bytes, each making a run of the host's list, or the host's list of a run, across the
+crossing (`v3/std/list_init.shard`). A `bin` declaration
 names a program's entry point, its host calls, the axioms about those calls it trusts, and the
 theorems that make up its contract. The load fails if a contract theorem is missing. The
 toolchain's own programs, `calc` and `shardfmt` still stand on this path. It is frozen — no
@@ -153,10 +164,10 @@ and strings are lists.
 **Two kinds of source.** The toolchain's own files (under `v3/kernel/`, `v3/ast/` and `v3/meta/`)
 are ordinary files on
 the library's types and, where not yet ported, Init's, and the checker reads them: of the
-10,596 functions the loader's binary is made of
+10,621 functions the loader's binary is made of
 — its command, K, everything behind the toolchain's view, the search's library with it, and
 the library's text module —,
-10,478 are definitions in the logic — 4,792 of them the rows of one generated table, 5,686
+10,503 are definitions in the logic — 4,792 of them the rows of one generated table, 5,711
 written, all of K's among them —, and the other 118
 are type-checked and run as programs, all of the search's library and five calls of the
 view over it — the four that start a search and go on with one, and the one that gives a
@@ -189,8 +200,8 @@ asked to find. The gate is not run whole on the development machine.
 | `v3/ast/` | 1,500 lines | the public data: the source tree and its reader, the program trees and the registry of operators, the base definitions |
 | `v3/meta/` | 53,300 lines | the rest of the toolchain, one module behind a view (`mod.req.shard`): elaborator, proof steps, loader, evaluator, compiler, search; two commands inside it in `prog/` (`find`, `initindex`) |
 | `v3/kernel/test/`, `v3/ast/test/`, `v3/meta/test/` | 72 files | the test scripts (all in `v3/kernel/test/`) and the test programs, each beside what it tests |
-| `v3/pins/` | 768 files | small sources, each stating the outcome it expects; 435 cases for the loader |
-| `v3/std/` | 8,300 lines | the library: in plain files still, the list file (the programs of Init's list functions, which the toolchain and the tree's programs run), a map, a byte memory, facts on division and bits; the host file of the older path of effects (§2) — the World, the seven host calls on plain data, and the same calls over the library's text and run of bytes —; the library's own text, which every string literal and every name of the toolchain is, a module behind a view (`string/`): what well-formed UTF-8 is, as rules of the library's own, a decision for it proven sound and complete, an opaque type whose values hold that evidence, a run of the library's bytes, and functions on it — from bytes, joined, a list of them joined with a separator and with none, compared and ordered, a number's digits and a number read from digits, a prefix and a suffix tested and dropped, a text found in another, a cut at a byte offset that answers nothing inside a character, a split at a separator and a separator replaced —, each stated by a requirement over the view's definitions and its other functions; a character, a type stated in full — a Unicode scalar value with the evidence that it is one —, with its decision and the classes of the ASCII range; and a text as its characters — the list of a text's characters and the text of a list, each proven the other's inverse, over a definition of a character's bytes, and a character a number of times —; the file that ties that module to Lean's text (`tie/string.shard`), read by no program — the definition is Lean's `ByteArray.IsValidUTF8`, the library's `String` is Lean's `String` and back, and each function that is Lean's by name and meaning is proven so: not the cuts, the digits read, the order —, with the programs Lean's own text functions run as beside it (`tie/init_string.shard`, `tie/init_utf8.shard`), which its proofs stand on; the file that ties the character and a text's characters to Lean's `Char` (`tie/char.shard`) — the definition is Lean's `Nat.isValidChar`, a character is a `Char` of Lean's and back, the classes, a character's bytes and a text's list of characters are Lean's —; the library's own byte and run of bytes, two modules behind views on which the text stands (`uint/`, `bytearray/`): a byte, `UInt8`, stated in full — a number with the evidence that it is below 256 —, made of a number modulo 256 and of one decided, compared and ordered; a run of bytes, `ByteArray`, an opaque type known by the list of its bytes, with functions on it — made of a list and of numbers, measured, a byte put after, two joined, a byte at an index, a piece cut out, compared and ordered —, each stated by a requirement over that list, with what a run's numbers are; and the file that ties the two to Lean's `UInt8` and `ByteArray` (`tie/bytes.shard`), read by no program — each type is Lean's and back, and each function that is Lean's by name and meaning is proven so —, with Lean's two types as the tie's files need them beside it (`tie/init_bytes.shard`); and the library's own list, a module behind a view that nothing of the tree but its example runs on yet (`list/`): the type `List` stated in full, the six functions that take a function stated in full with it — `map`, `filter`, `foldl`, `foldr`, `any`, `all`, each consumer's program its own instance of the view's text —, and eight that take none behind signatures — measured, joined, turned, a prefix and what is left after it, an element at an index, the first, an element a number of times —, each stated by its defining equations and the facts about it as requirements under Lean's names, and none keeping a frame of the stack for an element; with the file that ties it to Lean's `List` (`tie/list.shard`), read by no program — the type is Lean's and back, and each of the fourteen functions Lean's of its name |
+| `v3/pins/` | 783 files | small sources, each stating the outcome it expects; 441 cases for the loader |
+| `v3/std/` | 8,900 lines | the library: in plain files still, the list file (the programs of Init's list functions, which the toolchain and the tree's programs on Init's lists run), the crossing between the library's list and Lean's (`list_init.shard`: the two conversions, each a definition K computes and a loop where it runs, written at each call where a file on Lean's lists reaches a function of the text's or the byte array's view over a list), a map, a byte memory, facts on division and bits; the host file of the older path of effects (§2) — the World, the seven host calls on plain data, and the same calls over the library's text and run of bytes —; the library's own text, which every string literal and every name of the toolchain is, a module behind a view (`string/`): what well-formed UTF-8 is, as rules of the library's own, a decision for it proven sound and complete, an opaque type whose values hold that evidence, a run of the library's bytes, and functions on it — from bytes, joined, a list of them joined with a separator and with none, compared and ordered, a number's digits and a number read from digits, a prefix and a suffix tested and dropped, a text found in another, a cut at a byte offset that answers nothing inside a character, a split at a separator and a separator replaced —, each stated by a requirement over the view's definitions and its other functions; a character, a type stated in full — a Unicode scalar value with the evidence that it is one —, with its decision and the classes of the ASCII range; and a text as its characters — the list of a text's characters and the text of a list, each proven the other's inverse, over a definition of a character's bytes, and a character a number of times —; the file that ties that module to Lean's text (`tie/string.shard`), read by no program — the definition is Lean's `ByteArray.IsValidUTF8`, the library's `String` is Lean's `String` and back, and each function that is Lean's by name and meaning is proven so: not the cuts, the digits read, the order —, with the programs Lean's own text functions run as beside it (`tie/init_string.shard`, `tie/init_utf8.shard`), which its proofs stand on; the file that ties the character and a text's characters to Lean's `Char` (`tie/char.shard`) — the definition is Lean's `Nat.isValidChar`, a character is a `Char` of Lean's and back, the classes, a character's bytes and a text's list of characters are Lean's —; the library's own byte and run of bytes, two modules behind views on which the text stands (`uint/`, `bytearray/`): a byte, `UInt8`, stated in full — a number with the evidence that it is below 256 —, made of a number modulo 256 and of one decided, compared and ordered; a run of bytes, `ByteArray`, an opaque type known by the list of its bytes, the library's list, with functions on it — made of a list and of numbers, measured, a byte put after, two joined, a byte at an index, a piece cut out, compared and ordered —, each stated by a requirement over that list, with what a run's numbers are; and the file that ties the two to Lean's `UInt8` and `ByteArray` (`tie/bytes.shard`), read by no program — each type is Lean's and back, and each function that is Lean's by name and meaning is proven so —, with Lean's two types as the tie's files need them beside it (`tie/init_bytes.shard`); and the library's own list, a module behind a view that the text's and the byte array's views are stated over (`list/`): the type `List` stated in full, the six functions that take a function stated in full with it — `map`, `filter`, `foldl`, `foldr`, `any`, `all`, each consumer's program its own instance of the view's text —, and eight that take none behind signatures — measured, joined, turned, a prefix and what is left after it, an element at an index, the first, an element a number of times —, each stated by its defining equations and the facts about it as requirements under Lean's names, and none keeping a frame of the stack for an element; with the file that ties it to Lean's `List` (`tie/list.shard`), read by no program — the type is Lean's and back, and each of the fourteen functions Lean's of its name |
 | `v3/os/` | 2,700 lines | the kernel as a program has it: the World behind a view at the level of system calls (`world/`) — the calls `sys_write`, `sys_read`, `sys_open` and `sys_exit` with their laws, and the model that is the view's implementation, of which every law is proven —; and the platform's functions, ordinary libraries over the view — `write_all`, `read_all` and a whole file read whatever its size (`write.shard`, `read.shard`, `whole.shard`) —, what each comes to proven from the view's laws alone. The compiled programs' meanings are functions over it (§6) |
 | `v3/models/x86/` | 12,300 lines | a model of the x86-64 processor under Linux, begun: a program is bytes, decoded and executed a step at a time; the ranges of memory a process may touch are its state, and the kernel's `mmap` and `munmap` change them; an assembler checked by the model's decoder; the model held to the processor on programs assembled by hand; what is outside a process — the kernel's answers to its calls, an input of a run, and the bytes it has written —, and a file that writes, proven for every list of answers; laws of the model, one rule for each instruction among them, and of a function's stack frame; one demonstration from shard functions to a file that runs, and a trial of low-level code as shard: functions over buffers of machine words, a listing compiled by hand, for each of them the contract of its code, and by those the theorem that the listing's file exits with what the functions compute (§6) |
 | `v3/compile/` | 81,600 lines | the compile system (its top level, 16,400 lines, and its pass to x86-64 with the proof, `x86/`, 18,600), libraries of how values stand in memory (`lib/`, 14,000), the platform's modules — input and output, memory, a whole file read into memory that doubles, and one range carved into parts — (`plat/`, 4,500), one directory a program (`examples/`, 32 build programs of programs and 3 of modules behind views, 25,000) and its tests (`test/`); beside each claim and each view's implementation the proofs its build found, kept as text (38 files, 249 proofs, 31 MB, a line a proof). Its first pieces (§6): an intermediate machine and its laws, the statement that crosses a module's seam, a pass from intermediate code to x86-64 instructions with its theorem, a link theorem, a program of six functions over words and one of its command-line arguments, each proven by hand from its definition to the exit status of its file, and twenty-eight programs whose proofs a build program of their own makes from a claim — programs that write in a loop over their arguments, store what they computed, test and count; one that opens a file and reads it; lists made in a buffer, chains of cells in a region and a pool, a tree read from a text; the formatter's lexer, its source unchanged, as a program that reads a file of any size and writes its tokens, on memory it asks the platform for and keeps to its end — its lexing the call of a module behind a view; one that asks the kernel for memory, uses it and gives it back; and one that reads a file of any size into memory that doubles and writes it out —, each proven to end as its value on a World says, and each with its file made by that build but one set of functions — the lexer's of bytes that are the evaluator's word, its file longer than K reads (§6); and seven functions that write in place — a pool's blocks taken and given back, a chain of cells built and given back —, on memory said as pieces that lie apart, tied the same way; the program with a pool stands on that library; and the formatter's lexer, parser and flat printer joined in ONE PROGRAM OF THREE MODULES, `flat`: the lexer's code and the parser's each a module behind a view that publishes what it leaves with its layout, each handed its memory by its caller and proven by its own build; the printer — two functions that call each other over a tree of a type that holds a list of itself, a byte of the text pushed only where there is room — the program's own, with an entry that reads a file whole and carves one range asked of the platform; its file's theorem, of a run within a depth that may end early, linked on no parameter over six views, and its file run on the processor |
@@ -282,9 +293,15 @@ compile system's (§6).
   work, the x86 trial's proofs in three tenths (`LANGUAGE.md`, "A file's proofs taken as
   checked"; `LAW.md` §6, 60). No build and no gate loads so yet, and a file that sees a
   view has no record (`OPEN.md` §3).
-- Every load reads Init today. A file that declares one type loads in a second on the loader's
+- Every load reads Init today. A file that declares one type loads in about 1.8
+  seconds on the loader's
   binary — nine tenths of what a small program's load takes, most of it the loader's own
-  search of an index of all 57,977 records —, and all the tree's loads together take about
+  reading and search of an index of all 57,977 records: the index, 19 MB, is read as a run of
+  bytes, and
+  from the host's list to the list the loader scans there are six passes over the bytes (the
+  host's list made the library's, that made a run, and the run's list made Lean's again for
+  code that is on Lean's lists), two of which go when the toolchain is on the library's list
+  —, and all the tree's loads together take about
   1,200 of those records, 2 MB of the export's 348, which is seven eighths proofs
   (`DECISIONS.md`, Measured). The library is to own the definitions the system runs, and
   Init to stand as a reference it is proven against (`LAW.md` §6, 58): of that the text is
@@ -301,9 +318,11 @@ compile system's (§6).
   the tree's ordinary programs stand on them, the two contracts among them, the host's
   calls handing plain numbers that the library makes its types of; a list is built, a type
   of the library's own in a module behind a view (`v3/std/list`; `LAW.md` §6, 64), proven
-  Lean's `List` in a file apart, and nothing but its example runs on it yet: the lists of
-  the toolchain, of the library's other modules and of the tree's programs are Init's, run
-  by the list file's programs (`v3/std/init_list.shard`); and a library is distributed as
+  Lean's `List` in a file apart, and the text's and the byte array's views are stated over
+  it: the lists of the toolchain, of the host file and of the tree's other programs are
+  Init's, run by the list file's programs (`v3/std/init_list.shard`), and such a file
+  crosses to the library's list by a call wherever it reaches those two views over a list
+  (`v3/std/list_init.shard`; `OPEN.md` §3 counts the calls); and a library is distributed as
   its source alone, its proofs passed over under records (`LAW.md` §6, 60; `OPEN.md` §3).
 - The full gate is an hour and a quarter in CI, and two hours where the
   toolchain or the compile step's prover changed and every kept proof is searched for again

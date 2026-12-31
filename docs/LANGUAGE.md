@@ -173,7 +173,8 @@ for the text module a literal brings (`v3/pins/readings/far_text`; `std_test.sh`
 **`Init`.** Lean's library `Init` is a reference: the standard library (`v3/std`) owns the
 definitions the toolchain and a program run, proven equal to Lean's in files no program loads
 (`v3/std/tie/`), and is to own all of them in time — text and bytes are the library's today,
-its list is built and nothing but its example runs on it yet (`v3/std/list`), the rest is
+its list is built and the text's and the byte array's views are stated over it
+(`v3/std/list`), the rest is
 still Init's (`LAW.md` §1 and §6, 58). TODAY every load still
 reads `Init`: the loader is given one pinned export of it and an index of that export
 (`--init`, `--init-index`), every file sees it, and it is no file: it needs no import,
@@ -188,8 +189,8 @@ language's own forms turn on no line: a numeral, `(= a b)`, `(+ a b)`, `(if …)
 tool writes into source — a derived function, a measure's pair —, which is cited in full.
 That is the dependence on `Init` that remains beside the areas not yet ported, and why every
 load reads the export: this core is the last to move, and how is not designed. A string
-literal turns on no line either, and is the library's text ("A string literal is the
-library's text").
+literal turns on no line either, and is the library's text, its bytes written out as the
+library's list ("A string literal is the library's text").
 A line is EXACT: it names the first components the file cites bare and no others, and the
 names of the blocks the file's sidecar holds count as the file's own, as for any `use`. An
 implementation is read after its view's leading directives, so what those open is open in
@@ -417,10 +418,14 @@ function carries Lean's word for the same idea under the library's module
 (`std.string.String.append`), and a file opens the one or the other: a name two visible things
 answer is refused. A `realize` that attaches a program to one of Init's functions is the older
 route: the files beside the ties use it (`v3/std/tie/`), and the list file
-(`v3/std/init_list.shard`), by whose programs Init's lists run — the toolchain's, the
-library's other modules' and the tree's programs'. The library's own list is a module behind
-a view (`v3/std/list`): its functions are declarations of that module under Lean's words
-(`std.list.List.append`), and nothing of the tree but its example runs on it yet.
+(`v3/std/init_list.shard`), by whose programs Init's lists run — the toolchain's, the host
+file's and those of the tree's programs that are on them. The library's own list is a module
+behind a view (`v3/std/list`): its functions are declarations of that module under Lean's
+words (`std.list.List.append`), and the text's and the byte array's views are stated over
+it. A file opens the library's `List` or Lean's, and not both; one on Lean's that calls a
+function of those two views that takes or answers a list writes the crossing at the call,
+`(List.toInit (ByteArray.toList b))`, `(ByteArray.ofList (List.ofInit l))`, and opens
+`std.list_init` for the two names (`v3/std/list_init.shard`).
 
 | Rule | What is refused |
 |---|---|
@@ -440,8 +445,8 @@ file; two things about how they are written set them apart.
 
 - **All but 118 of their functions are definitions.** The checker reads every one: of the
   loader's closure — its command, K, the directory behind the view and the library's text
-  module —, 10,596
-  functions — 4,792 of them the rows of a generated table —, it holds 10,478 as definitions. The
+  module —, 10,621
+  functions — 4,792 of them the rows of a generated table —, it holds 10,503 as definitions. The
   other 118, the search's library and five calls of the view over it, are programs with the
   reason: a function that calls
   itself with no measure (`realize_recursion`: six), a member of a group whose functions call
@@ -584,11 +589,16 @@ file; two things about how they are written set them apart.
   reader that scans them — the source reader, the JSON reader, the Init index, the records
   of kept and proved checks —, a `UInt8` a step, a byte tested by its number
   (`kernel/util.shard` `byte_is`); what a reader cuts out is a `ByteArray` or, by the text
-  module's decision (`String.fromUTF8?`), a `String`. A literal used as bytes is
+  module's decision (`String.fromUTF8?`), a `String`. The files' lists are Init's and a
+  run's list is the library's, so a reader asks for the list once and makes it Init's at
+  the call, `(List.toInit (ByteArray.toList b))`, and what it cut out goes back by
+  `(ByteArray.ofList (List.ofInit l))` (`v3/std/list_init.shard`); each such call goes when
+  its file moves to the library's list. A literal used as bytes is
   `(String.toUTF8 "…")`, its run, with no copy. A symbol is `(sym "…")` (`kernel/sym.shard`),
   which holds its text as a `String`, and the printers that build a text join `String`s
   (`String.append`, `String.ofNat`, `String.ofInt`). A proof that needs a literal's bytes
-  cites `kernel.util.run_lit`, which is the views' requirements under `ByteArray.toList`: no
+  cites `kernel.util.run_lit`, which is the views' requirements under `ByteArray.toList`,
+  the list made Init's — K computes the crossing of a list written out —: no
   step computes through a module (`kernel/json.shard`). The host's calls themselves take and
   hand a list of naturals, and only the host file's functions and the evaluator's driver,
   which performs a subject program's calls, meet that list (`std/host.shard`,
@@ -1125,7 +1135,9 @@ NAME supplied|view equations=… pending=…`. Refusals (`REFUSE NAME REASON: �
 `no_l_meaning` (the body calls a function that has no definition). The program is found by
 what stands below the `realize` — a caller above it is `no_realization` —, in every reading
 alike, whether the definition is Init's, an imported file's, the file's own
-(`v3/pins/readings/realize_own.shard`) or, in a view's implementation, the view's.
+(`v3/pins/readings/realize_own.shard`; the two conversions of `v3/std/list_init.shard`, each
+a `def` with its loop attached below it, the equation proven there) or, in a view's
+implementation, the view's.
 
 **`fulfills`** has two uses: after a measured function it proves one of its obligations
 (`F.dec_N`, below); in the implementation of a view it proves one of the view's `requirement`s.
@@ -1210,12 +1222,19 @@ the dependence on `Init` that remains ("`Init`").
 **Literals.** A numeral is a `Nat`. Where an `Int` is expected it is `Int.ofNat n`, a negative one
 `Int.negSucc`; a negative numeral anywhere else is `negative_numeral`. `"…"` is the library's
 text, `std.string.String` (`LAW.md` §6, 61; "A string literal is the library's text", below); bytes
-that are not UTF-8 are `bad_string`. `(list a b …)` builds the list of its expected type and needs
-one (`unsolved_implicit` otherwise); it is the language's own form, and its cells are those of
-the `List` of the file's scope: the library's in a file that opens the list module — `(use
-std.list)`, and `(use std.list.List cons nil)` for the bare constructors
+that are not UTF-8 are `bad_string`. `(list a b …)` is the language's own form, and its cells
+are those of the `List` of the file's scope: the library's in a file that opens the list
+module — `(use std.list)`, and `(use std.list.List cons nil)` for the bare constructors
 (`v3/examples/list/list_main.shard`) —, and Lean's `List`, named by identity with no line to
-open it, wherever the scope has no `List` of its own (`init_list_form`).
+open it, wherever the scope has no `List` of its own (`init_list_form`). It takes its element
+type from its position and needs one (`unsolved_implicit` otherwise), and the position must
+expect THAT list: where it expects another — the library's list in a file that does not open
+it, a two-constructor type of the file's own — the form is refused, `type_mismatch: a list
+literal is the List of the file's scope, …, where … is expected` (`list_form_scope`,
+`list_form_own`), and `no_list` where two types answer the name. The cells are so fixed by
+the source and its scope, and the three readings build the same ones (`LAW.md` rule 24). A
+string literal's bytes do not follow the scope: they are the library's list in every file
+(below).
 **A string literal is the library's text.** A text is a type of the library's own
 (`v3/std/string`, a module behind a view), and `"…"` is that type in every file, in the three
 readings of programs and in the Rust reader. A file whose declarations hold a string
@@ -1226,7 +1245,17 @@ own files are never asked. Lean's `String` is no type of a literal: a file that 
 builds it of Lean's own functions, as the files that tie the library to Lean do
 (`v3/std/tie/`). `"abc"` is
 `(std.string.String.fromUTF8Nats BYTES EVIDENCE)`: the bytes written, as numbers, a `(List Nat)`, and the evidence
-that they are well-formed UTF-8, which K has by evaluating a decision the view states on them
+that they are well-formed UTF-8. The list is the LIBRARY's — `std.list.List`, its `nil` and
+`cons` — BY IDENTITY, whatever the file's scope makes of `List`, `cons` and `nil`: a type
+`List` of the file's own, Lean's `List` opened, or the library's opened
+(`v3/pins/readings/own_list_text.shard`, `v3/pins/readings/lean_list_text.shard`, each read
+checked and unchecked, the loader's dump the Rust reader's byte for byte: `plain_test.sh`).
+The text module's view imports the list's, so the list's type is in every reading that was
+given the text module for a literal; where it is not in sight the literal is refused,
+`no_list: a string literal's bytes are the library's list, and std.list.List is not in
+sight`. A literal registers nothing of Lean's `List` in a reading of programs: a file whose
+only list is its literals' cites nothing of it. The evidence K has by evaluating a decision
+the view states on the bytes
 — `utf8_ascii` where every byte is below 128, `utf8_ok` otherwise —, so a record of what
 holds a literal names `std.string.String`, `std.string.String.fromUTF8Nats` and `std.string.utf8_ascii_sound`
 (or `utf8_ok_sound`) under `params=` until the load links the module's directory. The text's
@@ -1582,7 +1611,7 @@ the type's name with its arguments joined by `_`: `Tok`, `List_Tok`, `Prod_Nat_T
 |---|---|---|
 | `eq` | `NS.decEq : (a b : T) → Decidable (a = b)` and, for two or more constructors, `NS.ctorIdx` | `(if (= a b) …)` and `=` as a `Bool` at T |
 | `(ord structural)` | `NS.compare : T → T → Ordering`: constructors in declaration order, fields left to right; `NS.ctorIdx` | fields of later derivations |
-| `render` | `NS.renderOnto : T → List Nat → List Nat` and `NS.render : T → ByteArray`, the value as canonical source text — a run of the library's bytes, `std.bytearray.ByteArray`, made by `std.bytearray.ByteArray.ofNats` | printing; import `v3/std/derive.shard` |
+| `render` | `NS.renderOnto : T → List Nat → List Nat` and `NS.render : T → ByteArray`, the value as canonical source text — a run of the library's bytes, `std.bytearray.ByteArray`, made by `std.bytearray.ByteArray.ofNats`. The codes are gathered on Init's list, as the renderers of `Nat`, `Int`, `Bool` and a text are written, and `NS.render` makes the library's list once at the end: `(ByteArray.ofNats (std.list_init.List.ofInit (NS.renderOnto a Init.List.nil)))` | printing; import `v3/std/derive.shard`, which imports the crossing (`v3/std/list_init.shard`) |
 | `(eq by F)`, `(ord by F)`, `(render by F)` | nothing: registers the file's own `F` after checking that its type is the capability's | as the generated one |
 | `size` | `NS.size : T → Nat`, 1 plus the sizes of the recursive fields, with `NS.size.eq_K` per constructor; for a nested type also one per auxiliary type (`List_T.size`); for types that name each other one per type and per auxiliary type, whichever the form names | measures |
 
@@ -1817,7 +1846,7 @@ types and type arguments; proofs — any term whose type is a proposition, a bin
 `let` that binds one; universe levels. Kept: constructors and calls at their runtime arguments.
 Rewritten: a generated matcher becomes a `match` on its rows; `ite` and `dite` become `if` on the
 decision; a case analysis of a two-constructor type that ignores the fields becomes `if`; an
-operator becomes its primitive; a string literal is the call of the text module's function at its bytes (`String.fromUTF8Nats`); Init's `absurd` becomes
+operator becomes its primitive; a string literal is the call of the text module's function at its bytes (`String.fromUTF8Nats`), cells of the library's list; Init's `absurd` becomes
 *absurd*. Some Init structures are represented by their one runtime field and have no cell of
 their own: `Fin`, `Subtype`, `BitVec`, `UInt8`, `UInt32`, `Char`, `Array`, `ByteArray`, `String`
 — Lean's, each of them: the library's own types of those names (`v3/std/string`, `v3/std/uint`,
@@ -2146,9 +2175,13 @@ Below them the file holds the same calls over the library's types, which are wha
 on this path writes — a text a `String`, a run of bytes a `ByteArray`: `print`, `print_line`,
 `write_bytes`, `write_bytes_line`, `args_text`, `args_bytes`, `read_file_at`, `read_file_at_bytes`,
 `read_range_at`, `write_file_at` (`AUTHORING.md` §14). A text goes to an extern as
-`(ByteArray.toNats (String.toUTF8 s))`, a run as `(ByteArray.toNats b)`, and what the host
-hands becomes a run by `(ByteArray.ofNats ns)`: ordinary functions of the library, so no
-engine knows a type of the library's. The toolchain's own sources import this file as any
+`(List.toInit (ByteArray.toNats (String.toUTF8 s)))`, a run as
+`(List.toInit (ByteArray.toNats b))`, and what the host
+hands becomes a run by `(ByteArray.ofNats (List.ofInit ns))`: the externs' lists are Init's
+and the byte array's two functions are stated over the library's list, so each call crosses
+(`v3/std/list_init.shard`). These are ordinary functions of the library, so no
+engine knows a type of the library's. The lists the file's own functions hand and take —
+a command line's arguments, by `args_bytes` and `args_text` — are Init's too. The toolchain's own sources import this file as any
 program does.
 
 Under `--run` the evaluator's driver performs a subject program's externs by the types the
