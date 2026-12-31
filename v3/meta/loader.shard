@@ -2615,17 +2615,35 @@
         (Prod.mk
           (ld_rec (ld_with_e l2 (es_add_decl (Load.etab l2) d)) (RRun h (edecl_name d) why route ""))
           f2))))))
-;; the lambdas a body read by the classifier lifted: each a program alone, added once
+;; A NAME THE LOAD HOLDS ALREADY IS A LIFTED LAMBDA READ AGAIN ONLY WHERE WHAT IT HOLDS IS THE
+;; LAMBDA. A lambda of CALLER's body is lifted to `CALLER.lam_N`, and a body read a second
+;; time regenerates the same. Any other declaration under the name — an author's function so
+;; named above CALLER — had been passed over as the lambda, and CALLER's program called it
+;; where CALLER's definition holds the lambda: a theorem of the one, a run of the other. It
+;; refuses CALLER, as the same declaration below CALLER is refused (name_taken). The program
+;; is compared here; the definition where the lambda's is admitted (lifted_is)
+(fn lifted_taken ((n Name)) Rec
+  (RClassify (obligation_owner n) (sym "name_taken")
+    (String.append "a lambda of its body is lifted under the name "
+      (String.append (show_name n)
+        ", and the load holds another declaration of that name: a name the load holds already is the lambda read again only where it is that lambda — name the declaration otherwise"))))
+(fn e_lifted_is ((l Load) (prog EDecl)) Bool
+  (match (es_find_decl (Load.etab l) (edecl_name prog))
+    ((some d0) (edecl_same d0 prog))
+    (none false)))
+;; the lambdas a body read by the classifier lifted: each a program alone, added once; a name
+;; the table holds already is the lambda read again only where what it holds is that program
 (fn add_e_lifted ((l Load) (f Fx) (ls (List EDecl)) (why Symbol) (route Symbol)) Load
   (measure (struct ls))
   (match ls
     (nil l)
     ((cons d r)
      (add_e_lifted
-       (if (es_has (Load.etab l) (edecl_name d)) l
-       (ld_rec
-         (ld_with_e l (es_add_decl (es_register_all (Load.etab l) (Fx.module f) (decl_infos d)) d))
-         (RRun (sym "fn") (edecl_name d) why route "")))
+       (if (es_has (Load.etab l) (edecl_name d))
+         (if (e_lifted_is l d) l (ld_rec l (lifted_taken (edecl_name d))))
+         (ld_rec
+           (ld_with_e l (es_add_decl (es_register_all (Load.etab l) (Fx.module f) (decl_infos d)) d))
+           (RRun (sym "fn") (edecl_name d) why route "")))
        f
        r
        why
@@ -2979,23 +2997,36 @@
            (RTemplate k (template_statics tm) eqs))
          true)))))
 ;; the lambdas a body lifted: each generated fn's definition admitted — once; a
-;; body read again regenerates the same — and its program added, DEFINE with no equation
+;; body read again regenerates the same — and its program added, DEFINE with no equation.
+;; A name the load holds already — a constant of K, or a program of the table alone — is the
+;; lambda read again only where it is that lambda: its definition's level parameters, type
+;; and value, compared as two terms of this one line of K, and its program (lifted_taken)
+(fn lifted_is ((l Load) (n Name) (prog EDecl) (dd Declaration)) Bool
+  (bool_and (e_lifted_is l prog)
+    (match dd
+      ((DefnDecl (ConstantVal _ lps ty) v _ _ _)
+       (match (env_find (Load.env l) n)
+         ((some (DefnInfo (ConstantVal _ lps0 ty0) v0 _ _ _))
+          (bool_and (names_eq lps0 lps) (bool_and (expr_eq ty0 ty) (expr_eq v0 v))))
+         (_ false)))
+      (_ false))))
 (fn admit_lifted ((l Load) (f Fx) (ls (List Lifted))) (Prod Load (Option Fx))
   (measure (struct ls))
   (match ls
     (nil (Prod.mk l (some f)))
     ((cons (Lifted n prog dd) r)
-     (if (env_has (Load.env l) n) (admit_lifted l f r)
-     (match (admit_core l f (list dd))
-       ((Prod.mk l1 none) (Prod.mk l1 none))
-       ((Prod.mk l1 (some recs))
-        (admit_lifted
-          (ld_rec
-            (ld_with_e l1
-              (es_add_decl (es_register_all (Load.etab l1) (Fx.module f) (decl_infos prog)) prog))
-            (RDefine n nil nil))
-          (mix_recs f recs)
-          r)))))))
+     (if (bool_or (env_has (Load.env l) n) (es_has (Load.etab l) n))
+       (if (lifted_is l n prog dd) (admit_lifted l f r) (Prod.mk (ld_rec l (lifted_taken n)) none))
+       (match (admit_core l f (list dd))
+         ((Prod.mk l1 none) (Prod.mk l1 none))
+         ((Prod.mk l1 (some recs))
+          (admit_lifted
+            (ld_rec
+              (ld_with_e l1
+                (es_add_decl (es_register_all (Load.etab l1) (Fx.module f) (decl_infos prog)) prog))
+              (RDefine n nil nil))
+            (mix_recs f recs)
+            r)))))))
 ;; the instances a body demands: each built from its template (template.shard) — its
 ;; definition and its equations admitted, its program added, INSTANCE recorded —, then the
 ;; lambdas and instances its own body lifted and demanded, to a fixpoint. One already built
@@ -5230,6 +5261,40 @@
   (if (text_asked l rel forms) (cons (text_import rel) forms) forms))
 (fn text_seen ((l Load) (rel (List String)) (forms (List SExpr)) (f Fx)) Fx
   (if (text_asked l rel forms) (fx_see f (list (text_marker))) f))
+;; A FILE THAT DECLARES A TYPE `List` OF ITS OWN sees the marker of it from its first form
+;; (scope.shard list_marker): a `type`, an `inductive`, a `structure`, a `record` or a view's
+;; `sig type` so named, anywhere among its forms
+(fn list_seen ((forms (List SExpr)) (f Fx)) Fx
+  (if (declares_list forms) (fx_see f (list (list_marker (Fx.ident f)))) f))
+(fn declares_list ((forms (List SExpr))) Bool
+  (measure (struct forms))
+  (match forms
+    (nil false)
+    ((cons s r) (if (form_declares_list s) true (declares_list r)))))
+(fn form_declares_list ((s SExpr)) Bool
+  (match s
+    ((SList (cons (SSym h) (cons nm rest)))
+     (if
+       (bool_or (sym_eq h (sym "type"))
+         (bool_or (sym_eq h (sym "inductive"))
+           (bool_or (sym_eq h (sym "structure")) (sym_eq h (sym "record")))))
+       (names_list nm)
+       (if (sym_eq h (sym "sig"))
+         (match rest
+           ((cons nm2 _) (bool_and (names_sym nm (sym "type")) (names_list nm2)))
+           (nil false))
+         false)))
+    (_ false)))
+(fn names_sym ((s SExpr) (x Symbol)) Bool
+  (match s
+    ((SSym y) (sym_eq y x))
+    ((SSymU y _) (sym_eq y x))
+    (_ false)))
+;; `List`, `List.{u}`, `(List a …)`
+(fn names_list ((s SExpr)) Bool
+  (match s
+    ((SList (cons h _)) (names_sym h (sym "List")))
+    (_ (names_sym s (sym "List")))))
 ;; forms added to a module that does not see the text module yet: are they asked?
 (fn text_added ((l Load) (f Fx) (forms (List SExpr))) Bool
   (if (mem_name (text_marker) (Fx.vis f)) false (text_asked l (Fx.parts f) forms)))
@@ -5291,7 +5356,9 @@
                   ((Prod.mk (Prod.mk l1 sd) w2)
                    (match
                      (mod_list l1
-                       (mod_new (text_seen l1 rel rest (fx_start mp ip rel view (sided_autos sd)))
+                       (mod_new
+                         (list_seen rest
+                           (text_seen l1 rel rest (fx_start mp ip rel view (sided_autos sd))))
                          true)
                        (if (text_asked l1 rel rest) (cons (text_import rel) dirs) dirs)
                        rest
@@ -6751,8 +6818,9 @@
                       (_
                         (match
                           (pre_register_file lfs
-                            (text_seen lfs ifile (sided_forms sd)
-                              (fx_as_impl f ifile (sided_autos sd)))
+                            (list_seen (sided_forms sd)
+                              (text_seen lfs ifile (sided_forms sd)
+                                (fx_as_impl f ifile (sided_autos sd))))
                             (text_given lfs ifile (sided_forms sd)))
                           ((Prod.mk none lfr)
                            (Prod.mk
