@@ -1,0 +1,134 @@
+;;; v3/std/list/mod.req.shard — the library's list: the view of the module `std.list`
+;;; (docs/LAW.md §1, "The library owns what runs", and §6, 58 and 64). `List` is a type of the
+;;; library's own, STATED IN FULL: a list is `nil` or `cons` of an element and a list, and a
+;;; consumer builds one, matches on one, recurses on one and proves by induction on one. A
+;;; type may hold a list of itself.
+;;;
+;;; A function that takes no function is a SIGNATURE WITH LAWS: `length`, `append`, `reverse`,
+;;; `take`, `drop`, `get?`, `replicate`, `head?`. The laws are each function's defining
+;;; equations, under Lean's names, and the facts about it the tree cites; a consumer's proof
+;;; cites those, and no step reaches the implementation (rule 18), which is free to be a loop.
+;;; A function that TAKES A FUNCTION is stated in full — `map`, `filter`, `foldl`, `foldr`,
+;;; `any`, `all` —: a running program holds no function values (rule 8), so each consumer makes
+;;; its own instance from this text, and the checker computes with it. They stand above the
+;;; signatures, so that an implementation's function may call them.
+;;;
+;;; The names and the definitions are Lean's (Lean 4, src/Init/Prelude.lean and
+;;; src/Init/Data/List/Basic.lean, Apache 2.0), ported: `List.get?` is Lean's
+;;; `List.get?Internal`, and `filter` tests by `if` where Lean matches on the test. That this
+;;; type is Lean's `List`, and each function Lean's, is a file's apart,
+;;; v3/std/tie/list.shard, which nothing a program is made of imports. `Nat`, `Bool` and
+;;; `Option` are Lean's still.
+(use Init Bool Nat Option)
+(use Init.Option none some)
+
+;; ---- the type -------------------------------------------------------------------------------------
+(type (List a) (nil) (cons a (List a)))
+
+;; ---- the functions that take a function, stated in full -------------------------------------------
+(fn List.map ((a Type) (b Type) (f (-> a b)) (xs (List a))) (List b)
+  (measure (struct xs))
+  (match xs
+    (List.nil List.nil)
+    ((List.cons x r) (List.cons (f x) (List.map f r)))))
+(fn List.filter ((a Type) (p (-> a Bool)) (xs (List a))) (List a)
+  (measure (struct xs))
+  (match xs
+    (List.nil List.nil)
+    ((List.cons x r) (if (p x) (List.cons x (List.filter p r)) (List.filter p r)))))
+(fn List.foldl ((a Type) (b Type) (f (-> a b a)) (init a) (xs (List b))) a
+  (measure (struct xs))
+  (match xs
+    (List.nil init)
+    ((List.cons x r) (List.foldl f (f init x) r))))
+(fn List.foldr ((a Type) (b Type) (f (-> a b b)) (init b) (xs (List a))) b
+  (measure (struct xs))
+  (match xs
+    (List.nil init)
+    ((List.cons x r) (f x (List.foldr f init r)))))
+(fn List.any ((a Type) (xs (List a)) (p (-> a Bool))) Bool
+  (measure (struct xs))
+  (match xs
+    (List.nil Bool.false)
+    ((List.cons x r) (Bool.or (p x) (List.any r p)))))
+(fn List.all ((a Type) (xs (List a)) (p (-> a Bool))) Bool
+  (measure (struct xs))
+  (match xs
+    (List.nil Bool.true)
+    ((List.cons x r) (Bool.and (p x) (List.all r p)))))
+
+;; ---- measured --------------------------------------------------------------------------------------
+(sig fn List.length ((a Type) (xs (List a))) Nat)
+(requirement List.length_nil ((a Type)) (= (List.length (@List.nil a)) 0))
+(requirement List.length_cons ((a Type) (x a) (xs (List a)))
+  (= (List.length (List.cons x xs)) (+ (List.length xs) 1)))
+
+;; ---- joined ----------------------------------------------------------------------------------------
+(sig fn List.append ((a Type) (xs (List a)) (ys (List a))) (List a))
+(requirement List.nil_append ((a Type) (ys (List a))) (= (List.append List.nil ys) ys))
+(requirement List.cons_append ((a Type) (x a) (xs (List a)) (ys (List a)))
+  (= (List.append (List.cons x xs) ys) (List.cons x (List.append xs ys))))
+(requirement List.append_nil ((a Type) (xs (List a))) (= (List.append xs List.nil) xs))
+(requirement List.append_assoc ((a Type) (xs (List a)) (ys (List a)) (zs (List a)))
+  (= (List.append (List.append xs ys) zs) (List.append xs (List.append ys zs))))
+(requirement List.length_append ((a Type) (xs (List a)) (ys (List a)))
+  (= (List.length (List.append xs ys)) (+ (List.length xs) (List.length ys))))
+
+;; ---- turned ----------------------------------------------------------------------------------------
+(sig fn List.reverse ((a Type) (xs (List a))) (List a))
+(requirement List.reverse_nil ((a Type)) (= (List.reverse (@List.nil a)) List.nil))
+(requirement List.reverse_cons ((a Type) (x a) (xs (List a)))
+  (= (List.reverse (List.cons x xs)) (List.append (List.reverse xs) (List.cons x List.nil))))
+(requirement List.length_reverse ((a Type) (xs (List a)))
+  (= (List.length (List.reverse xs)) (List.length xs)))
+(requirement List.reverse_append ((a Type) (xs (List a)) (ys (List a)))
+  (= (List.reverse (List.append xs ys)) (List.append (List.reverse ys) (List.reverse xs))))
+(requirement List.reverse_reverse ((a Type) (xs (List a))) (= (List.reverse (List.reverse xs)) xs))
+
+;; ---- cut -------------------------------------------------------------------------------------------
+;; the first `n` elements, all of them where the list is shorter; and what is left after them
+(sig fn List.take ((a Type) (n Nat) (xs (List a))) (List a))
+(requirement List.take_zero ((a Type) (xs (List a))) (= (List.take 0 xs) List.nil))
+(requirement List.take_nil ((a Type) (n Nat)) (= (List.take n (@List.nil a)) List.nil))
+(requirement List.take_succ_cons ((a Type) (n Nat) (x a) (xs (List a)))
+  (= (List.take (+ n 1) (List.cons x xs)) (List.cons x (List.take n xs))))
+(requirement List.length_take ((a Type) (n Nat) (xs (List a)))
+  (= (List.length (List.take n xs)) (Nat.min n (List.length xs))))
+(sig fn List.drop ((a Type) (n Nat) (xs (List a))) (List a))
+(requirement List.drop_zero ((a Type) (xs (List a))) (= (List.drop 0 xs) xs))
+(requirement List.drop_nil ((a Type) (n Nat)) (= (List.drop n (@List.nil a)) List.nil))
+(requirement List.drop_succ_cons ((a Type) (n Nat) (x a) (xs (List a)))
+  (= (List.drop (+ n 1) (List.cons x xs)) (List.drop n xs)))
+(requirement List.length_drop ((a Type) (n Nat) (xs (List a)))
+  (= (List.length (List.drop n xs)) (- (List.length xs) n)))
+(requirement List.take_append_drop ((a Type) (n Nat) (xs (List a)))
+  (= (List.append (List.take n xs) (List.drop n xs)) xs))
+
+;; ---- read ------------------------------------------------------------------------------------------
+;; the element at an index, counted from 0; nothing past the end. The first element, or nothing
+(sig fn List.get? ((a Type) (xs (List a)) (i Nat)) (Option a))
+(requirement List.get?_nil ((a Type) (i Nat)) (= (List.get? (@List.nil a) i) none))
+(requirement List.get?_cons_zero ((a Type) (x a) (xs (List a)))
+  (= (List.get? (List.cons x xs) 0) (some x)))
+(requirement List.get?_cons_succ ((a Type) (x a) (xs (List a)) (i Nat))
+  (= (List.get? (List.cons x xs) (+ i 1)) (List.get? xs i)))
+(sig fn List.head? ((a Type) (xs (List a))) (Option a))
+(requirement List.head?_nil ((a Type)) (= (List.head? (@List.nil a)) none))
+(requirement List.head?_cons ((a Type) (x a) (xs (List a)))
+  (= (List.head? (List.cons x xs)) (some x)))
+
+;; ---- made ------------------------------------------------------------------------------------------
+;; an element a number of times
+(sig fn List.replicate ((a Type) (n Nat) (x a)) (List a))
+(requirement List.replicate_zero ((a Type) (x a)) (= (List.replicate 0 x) List.nil))
+(requirement List.replicate_succ ((a Type) (n Nat) (x a))
+  (= (List.replicate (+ n 1) x) (List.cons x (List.replicate n x))))
+(requirement List.length_replicate ((a Type) (n Nat) (x a))
+  (= (List.length (List.replicate n x)) n))
+
+;; ---- laws of the functions stated in full, over the signatures ------------------------------------
+;; a mapped list is as long as the list, and a joined list maps to the mapped lists joined
+(requirement List.length_map ((a Type) (b Type) (f (-> a b)) (xs (List a)))
+  (= (List.length (List.map f xs)) (List.length xs)))
+(requirement List.map_append ((a Type) (b Type) (f (-> a b)) (xs (List a)) (ys (List a)))
+  (= (List.map f (List.append xs ys)) (List.append (List.map f xs) (List.map f ys))))

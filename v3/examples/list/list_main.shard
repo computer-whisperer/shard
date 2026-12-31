@@ -1,0 +1,128 @@
+;;; v3/examples/list/list_main.shard — the library's list (v3/std/list), by a consumer of its
+;;; view. The type is stated in full there: this file builds lists by the list form, matches on
+;;; them, recurses on them, and holds one inside a type of its own — a tree whose node holds a
+;;; list of trees. The functions that take no function are the view's signatures: `length`,
+;;; `append`, `reverse`, `take`, `drop`, `get?`, `head?`, `replicate`, each known here by its
+;;; laws. Those that take one — `map`, `filter`, `foldl`, `foldr`, `any`, `all` — are stated in
+;;; full in the view, and this file's program holds its own instance of each, at a named
+;;; function and at a lambda. It writes
+;;;
+;;;   1 2 3
+;;;   length 3
+;;;   1 2 3 4 5
+;;;   3 2 1
+;;;   1 2 | 3
+;;;   2 none 1
+;;;   7 7 7
+;;;   2 3 4
+;;;   2 3
+;;;   6 6
+;;;   yes no
+;;;   tree 4
+;;;
+;;; The theorems are a consumer's: of a signature, from the view's laws alone; of a function
+;;; stated in full, by computing with it; and of the two together.
+(import "../../std/list")
+(import "../../std/string")
+(import "../../std/host.shard")
+(use Init Bool Nat Option)
+(use Init.Option none some)
+(use std.host)
+(use std.string)
+(use std.list)
+(use std.list.List cons nil)
+
+;; ---- a consumer's functions over the type ---------------------------------------------------------
+(fn inc ((n Nat)) Nat (+ n 1))
+(fn big ((n Nat)) Bool (if (< 1 n) Bool.true Bool.false))
+(fn add ((acc Nat) (x Nat)) Nat (+ acc x))
+;; a recursion of the consumer's own on the list's constructors
+(fn sum ((xs (List Nat))) Nat
+  (measure (struct xs))
+  (match xs
+    (nil 0)
+    ((cons x r) (+ x (sum r)))))
+;; a type that holds a list of itself, measured by a size the consumer derives
+(type Tree (Leaf Nat) (Node (List Tree)))
+(derive Tree size)
+(fn leaves ((t Tree)) Nat
+  (measure (Tree.size t))
+  (match t
+    ((Leaf _) 1)
+    ((Node ts) (leaves_in ts))))
+(fn leaves_in ((ts (List Tree))) Nat
+  (measure (List_Tree.size ts))
+  (match ts
+    (nil 0)
+    ((cons t r) (+ (leaves t) (leaves_in r)))))
+(fulfills leaves.dec_1 (by (intro t ts h) (rw h) (rw Tree.size.eq_2) (arith)))
+(fulfills leaves_in.dec_1 (by (intro ts t r h) (rw h) (rw List_Tree.size.eq_2) (arith)))
+(fulfills leaves_in.dec_2 (by (intro ts t r h) (rw h) (rw List_Tree.size.eq_2) (arith)))
+
+;; ---- what a consumer proves -----------------------------------------------------------------------
+;; of a signature, by its laws
+(theorem length_three ((x Nat) (y Nat) (z Nat)) (= (List.length (list x y z)) 3)
+  (by (rw List.length_cons) (rw List.length_cons) (rw List.length_cons) (rw List.length_nil) rfl))
+(theorem length_snoc ((xs (List Nat)) (x Nat))
+  (= (List.length (List.append xs (list x))) (+ (List.length xs) 1))
+  (by (rw List.length_append) (rw List.length_cons) (rw List.length_nil) rfl))
+(theorem reverse_two ((x Nat) (y Nat)) (= (List.reverse (list x y)) (list y x))
+  (by
+    (rw List.reverse_cons)
+    (rw List.reverse_cons)
+    (rw List.reverse_nil)
+    (rw List.nil_append)
+    (rw List.cons_append)
+    (rw List.nil_append)
+    rfl))
+;; of a function stated in full, by computing with it
+(theorem map_inc () (= (List.map inc (list 1 2 3)) (list 2 3 4)) (by rfl))
+(theorem sum_three () (= (sum (list 1 2 3)) 6) (by rfl))
+;; of the two together: the mapped list is as long as the list
+(theorem length_inc ((xs (List Nat))) (= (List.length (List.map inc xs)) (List.length xs))
+  (by (rw List.length_map) rfl))
+;; and by induction on the type, the consumer's own recursion against the view's fold
+(theorem sum_foldr ((xs (List Nat)))
+  (= (sum xs) (List.foldr (fun ((x Nat) (acc Nat)) (+ x acc)) 0 xs))
+  (by (induction xs ((nil () rfl) (cons (x r ih) (rw sum.eq_2) (rw ih) rfl)))))
+
+;; ---- written ----------------------------------------------------------------------------------------
+(fn spaced ((xs (List String))) String
+  (measure (struct xs))
+  (match xs
+    (nil "")
+    ((cons x r)
+     (match r
+       (nil x)
+       ((cons _ _) (String.append x (String.append " " (spaced r))))))))
+(fn digits ((n Nat)) String (String.ofNat n))
+(fn nats ((ns (List Nat))) String (spaced (List.map digits ns)))
+(fn opt ((o (Option Nat))) String
+  (match o
+    (none "none")
+    ((some n) (String.ofNat n))))
+(fn yes ((b Bool)) String (if b "yes" "no"))
+(fn outs ((ls (List String)) (w World)) World
+  (measure (struct ls))
+  (match ls
+    (nil w)
+    ((cons l r) (outs r (print_line l w)))))
+(fn three () (List Nat) (list 1 2 3))
+(fn main ((w World)) World
+  (let ((xs (three)))
+    (outs
+      (list (nats xs) (String.append "length " (String.ofNat (List.length xs)))
+        (nats (List.append xs (list 4 5)))
+        (nats (List.reverse xs))
+        (String.append (nats (List.take 2 xs)) (String.append " | " (nats (List.drop 2 xs))))
+        (spaced (list (opt (List.get? xs 1)) (opt (List.get? xs 3)) (opt (List.head? xs))))
+        (nats (List.replicate 3 7))
+        (nats (List.map inc xs))
+        (nats (List.filter big xs))
+        (spaced
+          (list (String.ofNat (List.foldl add 0 xs))
+            (String.ofNat (List.foldr (fun ((x Nat) (acc Nat)) Nat (+ x acc)) 0 xs))))
+        (spaced (list (yes (List.any xs big)) (yes (List.all xs big))))
+        (String.append "tree "
+          (String.ofNat (leaves (Node (list (Leaf 1) (Node (list (Leaf 2) (Leaf 3))) (Leaf 4)))))))
+      w)))

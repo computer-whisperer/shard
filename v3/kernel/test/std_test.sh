@@ -7,7 +7,7 @@
 # The theorems are held by name, each under no axiom but Lean's own (propext, Quot.sound,
 # Classical.choice — what the cited Init theorems carry): std/facts.shard's division, shift
 # and bitwise facts, std/migration.shard's one per spelling rule and its small arithmetic
-# lemmas, std/bits.shard's, std/list.shard's realizations' equations, its list lemmas and
+# lemmas, std/bits.shard's, std/init_list.shard's realizations' equations, its list lemmas and
 # the sorted list, std/tie/init_bytes.shard's two realizations, std/tie/init_string.shard's and
 # std/tie/init_utf8.shard's realizations and the theorems
 # that tie them to Init; of the text module, each function of its view defined by the implementation
@@ -18,7 +18,11 @@
 # and the byte array's, the same — each function a definition of its implementation, each
 # requirement proved, a consumer's theorems linked on no parameter, the two types Lean's `UInt8`
 # and `ByteArray` and their functions Lean's (tie/bytes.shard), the modules' own files citing
-# nothing of Lean's bytes, and their example run (v3/examples/bytes). Exit code = the number of
+# nothing of Lean's bytes, and their example run (v3/examples/bytes); of the list's module
+# (v3/std/list), the same — each signature a definition of its implementation, each law
+# proved, a consumer's theorems linked on no parameter, the type Lean's `List` and each
+# function Lean's (tie/list.shard), the module's own files citing nothing of Lean's lists, and
+# its example run (v3/examples/list). Exit code = the number of
 # checks that failed. The load checks Init's UTF-8 theory, which tie/init_utf8.shard's proofs name: on
 # the bootstrap it is five minutes.
 set -u
@@ -44,6 +48,8 @@ TIE=v3/std/tie/string.shard                # the module tied to Lean's text: a c
 TIEC=v3/std/tie/char.shard                 # the character tied to Lean's: on the text's tie, a consumer of the module too
 BYTES=v3/examples/bytes/bytes_main.shard   # the consumer of the byte's module and the byte array's
 TIEB=v3/std/tie/bytes.shard                # the two modules tied to Lean's `UInt8` and `ByteArray`: a consumer of both
+LISTS=v3/examples/list/list_main.shard     # the consumer of the list's module
+TIEL=v3/std/tie/list.shard                 # the list's module tied to Lean's `List`: a consumer of it
 linked() {   # NAME: linked on no parameter, and its axioms Lean's own and no other
   local line ax a
   line=$(grep "^LINK $1 " "$OUT/load.txt") || return 1
@@ -53,14 +59,14 @@ linked() {   # NAME: linked on no parameter, and its axioms Lean's own and no ot
   return 0
 }
 s=$(date +%s)
-"$EVAL" direct v3/tools/load.shard --root v3 $INIT --link "${FILES[@]}" "$TIE" "$TIEC" "$TIEB" "$MOD" "$BYTES" v3/std/string v3/std/uint v3/std/bytearray > "$OUT/load.txt" 2>&1; rc=$?
+"$EVAL" direct v3/tools/load.shard --root v3 $INIT --link "${FILES[@]}" "$TIE" "$TIEC" "$TIEB" "$TIEL" "$MOD" "$BYTES" "$LISTS" v3/std/string v3/std/uint v3/std/bytearray v3/std/list > "$OUT/load.txt" 2>&1; rc=$?
 e=$(date +%s)
 checks=$((checks+1)); [ "$rc" = 0 ] || { bad "the std root did not load (exit $rc)"; grep -E 'REFUSE|READ-ERROR|ERROR|POLICY|PENDING' "$OUT/load.txt" | head -5 | cut -c1-300; }
-# the files, the ties' six, the two examples and the three modules — and the list file twice
+# the files, the ties' seven, the three examples and the four modules — and the list file twice
 # more, in two modules' own checks: the text's view and the byte array's are first read by
 # std/derive.shard, before the list file is, and each implementation, checked in a fork from
-# there, imports it for itself (IMPL MODULE std.list)
-checks=$((checks+1)); grep -q "^LOAD: modules $((n+13)) .* refused 0  pending 0 .* errors 0$" "$OUT/load.txt" || { bad "not every one of the $n files, the ties' six, the two examples and the three modules loaded clean"; grep '^LOAD:' "$OUT/load.txt"; }
+# there, imports it for itself (IMPL MODULE std.init_list)
+checks=$((checks+1)); grep -q "^LOAD: modules $((n+16)) .* refused 0  pending 0 .* errors 0$" "$OUT/load.txt" || { bad "not every one of the $n files, the ties' seven, the three examples and the four modules loaded clean"; grep '^LOAD:' "$OUT/load.txt"; }
 # std/facts.shard: division and multiplication at Int, shifts, the bitwise low bits and recurrences
 for t in mod_lo mod_hi ediv_mod_id div_unique mod_unique mul_comm mul_assoc mul_dist bshl_z bshl_s bshr_z bshr_s land_low lor_low lxor_low band_rec bor_rec bxor_rec; do
   checks=$((checks+1)); held std.facts.$t || bad "std/facts.shard: $t not accepted under Lean's axioms alone"
@@ -85,19 +91,19 @@ done
 for t in pow2_z pow2_s pow2_pos pow2_8 pow2_32 pow2_64 band_zero_l bor_zero_l bxor_zero_l bxor_self bxor_cancel_right band_zero_r band_lo bor_lo bxor_lo shl_nonneg shr_nonneg band_le_l band_le_r bor_le_pow2 bxor_le_pow2 bor_le32 bxor_le32 bxor_lt32 bxor_lt64 shl1_mul shl_pow2 shl5_mul shl8_mul shl13_mul shr1_div shr_pow2 shr8_div shr17_div mask_pow2 mask_byte mask_word32 mask_word64; do
   checks=$((checks+1)); held std.bits.$t || bad "std/bits.shard: $t not accepted under Lean's axioms alone"
 done
-# std/list.shard: the realizations' equations, the list lemmas, sum_append, the sorted list
+# std/init_list.shard: the realizations' equations, the list lemmas, sum_append, the sorted list
 for t in List.length.realize_1 List.length.realize_2 List.append.realize_1 List.append.realize_2 List.reverseAux.realize_1 List.reverseAux.realize_2 List.reverse.realize_1 List.take.realize_1 List.take.realize_2 List.drop.realize_1 List.drop.realize_2 List.get?Internal.realize_1 List.get?Internal.realize_2 Option.getD.realize_1 Option.getD.realize_2 List.getD.realize_1 List.get.realize_1 List.get.realize_2 \
          take_nil_eq take_cons_eq drop_nil_eq drop_cons_eq get_opt_nil get_opt_cons get_bound get_nil_eq get_cons_eq list_append_nil_left list_append_cons list_rev_nil list_rev_cons list_len_nil list_len_cons list_take_nil list_drop_nil list_take_zero list_take_succ_cons list_drop_zero list_drop_succ_cons list_len_nonneg list_append_nil_right list_append_assoc list_len_append list_len_rev list_rev_append list_rev_rev list_drop_len list_drop_le list_drop_shortens list_take_le list_take_len sum_append insert mem_insert insert_sorted Sorted sorted_insert sorted_insert_val sorted_nil; do
-  checks=$((checks+1)); held std.list.$t || bad "std/list.shard: $t not accepted under Lean's axioms alone"
+  checks=$((checks+1)); held std.init_list.$t || bad "std/init_list.shard: $t not accepted under Lean's axioms alone"
 done
-# std/list.shard: Init's six higher-order list functions as templates:
+# std/init_list.shard: Init's six higher-order list functions as templates:
 # TEMPLATE records — no program of their own — and their equations proven once over the arbitrary function
 for t in List.map List.filter List.foldl List.foldr List.any List.all; do
-  checks=$((checks+1)); grep -q "^TEMPLATE $t static=" "$OUT/load.txt" || bad "std/list.shard: $t is not a template (no TEMPLATE record)"
+  checks=$((checks+1)); grep -q "^TEMPLATE $t static=" "$OUT/load.txt" || bad "std/init_list.shard: $t is not a template (no TEMPLATE record)"
 done
 for t in List.map.realize_1 List.map.realize_2 List.filter.realize_1 List.filter.realize_2 List.foldl.realize_1 List.foldl.realize_2 \
          List.foldr.realize_1 List.foldr.realize_2 List.any.realize_1 List.any.realize_2 List.all.realize_1 List.all.realize_2 filter_nil_eq filter_cons_eq; do
-  checks=$((checks+1)); held std.list.$t || bad "std/list.shard: $t not accepted under Lean's axioms alone"
+  checks=$((checks+1)); held std.init_list.$t || bad "std/init_list.shard: $t not accepted under Lean's axioms alone"
 done
 # Init's Option.getD, a match there, and the two row projections of std/tie/init_bytes.shard
 # run by bodies the library writes, each with its equations
@@ -235,6 +241,44 @@ done
 for t in UInt8.toInit_ofNat UInt8.compare_toInit ByteArray.ofInit_toInit ByteArray.toInit_ofInit ByteArray.toInit_inj ByteArray.toInit_eq ByteArray.toInit_ofList ByteArray.data_toInit ByteArray.toList_toInit ByteArray.toInit_empty ByteArray.size_toInit ByteArray.toInit_push ByteArray.toInit_append ByteArray.toInit_extract 'ByteArray.get?_toInit' ByteArray.toInit_ofNats; do
   checks=$((checks+1)); linked "std.tie.bytes.$t" || bad "std/tie/bytes.shard: $t is not linked on no parameter under Lean's axioms alone"
 done
+# std/list: the library's own list, a module behind a view (docs/LAW.md §1, "The library owns
+# what runs", and §6, 58 and 64). The type and the six functions that take a function are the
+# view's own, stated in full; each of the eight signatures is a definition of the
+# implementation; each law is proved; no proof of the implementation rests on an axiom but
+# Lean's; and the example's theorems, proven from the view, are linked on no parameter
+for t in length append reverse take drop 'get?' 'head?' replicate; do
+  checks=$((checks+1)); grep -qxF "DISCHARGE std.list.List.$t defined" "$OUT/load.txt" || bad "std/list: List.$t is not a definition of the implementation"
+done
+for t in length_nil length_cons nil_append cons_append append_nil append_assoc length_append reverse_nil reverse_cons length_reverse reverse_append reverse_reverse take_zero take_nil take_succ_cons length_take drop_zero drop_nil drop_succ_cons length_drop take_append_drop 'get?_nil' 'get?_cons_zero' 'get?_cons_succ' 'head?_nil' 'head?_cons' replicate_zero replicate_succ length_replicate length_map map_append; do
+  checks=$((checks+1)); grep -qxF "DISCHARGE std.list.List.$t proved" "$OUT/load.txt" || bad "std/list: List.$t is not proved"
+done
+checks=$((checks+1)); [ "$(grep -c '^DISCHARGE std\.list\.List\.' "$OUT/load.txt")" = 39 ] || bad "std/list: $(grep -c '^DISCHARGE std\.list\.List\.' "$OUT/load.txt") discharges, not the 39 held by name here: a parameter of the view is not held"
+for t in map filter foldl foldr any all; do
+  checks=$((checks+1)); grep -q "^TEMPLATE std\.list\.List\.$t static=" "$OUT/load.txt" || bad "std/list: List.$t, stated in full in the view, is not a template"
+done
+other=$(grep '^IMPL ACCEPT std\.list\.' "$OUT/load.txt" | sed -E 's/.* axioms=([^ ]*).*/\1/' | tr ',' '\n' | grep -v '^$' | grep -vx -e propext -e Quot.sound -e Classical.choice | sort -u | paste -sd' ')
+checks=$((checks+1)); [ -z "$other" ] && [ "$(grep -c '^IMPL ACCEPT std\.list\.' "$OUT/load.txt")" -ge 100 ] || bad "std/list: the implementation's proofs rest on more than Lean's axioms ($other), or its records are not there"
+for t in length_three length_snoc reverse_two length_inc main; do
+  checks=$((checks+1)); grep -qE "^LINK examples\.list\.list_main\.$t axioms=[^ ]* params=$" "$OUT/load.txt" || bad "the list example: $t is not linked on no parameter"
+done
+for t in map_inc sum_three sum_foldr; do
+  checks=$((checks+1)); held "examples.list.list_main.$t" || bad "the list example: $t, of the functions the view states in full, is not accepted under Lean's axioms alone"
+done
+# std/tie/list.shard: the module is Lean's. The two types of a list are each the other's; a
+# function the view states in full is Lean's of that name by computing with it, on no
+# parameter; a signature is Lean's by its laws, linked on no parameter of the view
+for t in List.ofInit_toInit List.toInit_ofInit List.toInit_map List.toInit_filter List.foldl_toInit List.foldr_toInit List.any_toInit List.all_toInit; do
+  checks=$((checks+1)); held "std.tie.list.$t" || bad "std/tie/list.shard: $t not accepted under Lean's axioms alone"
+done
+for t in List.length_toInit List.toInit_append List.toInit_reverse List.toInit_take List.toInit_drop 'List.get?_toInit' 'List.head?_toInit' List.toInit_replicate; do
+  checks=$((checks+1)); linked "std.tie.list.$t" || bad "std/tie/list.shard: $t is not linked on no parameter under Lean's axioms alone"
+done
+# the list module's own files cite nothing of Lean's lists (docs/LAW.md §6, 58): its directory
+# loaded alone, and no constant of Init its sources name is of Lean's `List` or `Array`
+"$EVAL" direct v3/tools/load.shard --root v3 $INIT --facts "$OUT/list.facts" v3/std/list > "$OUT/list_alone.txt" 2>&1; rc=$?
+checks=$((checks+1)); [ "$rc" = 0 ] && grep -q "^LOAD: modules 1 .* refused 0  pending 0 .* errors 0$" "$OUT/list_alone.txt" && [ "$(grep -c . "$OUT/list.facts" 2>/dev/null)" -ge 5 ] || { bad "the list module's directory did not load alone (exit $rc)"; grep '^LOAD:' "$OUT/list_alone.txt"; }
+lean=$(grep -E 'List|Array' "$OUT/list.facts" 2>/dev/null | head -3 | paste -sd' ')
+checks=$((checks+1)); [ -z "$lean" ] || bad "the list module's own files cite Lean's lists: $lean"
 # the module's own files cite nothing of Lean's text (docs/LAW.md §6, 61): its directory loaded
 # alone, and no constant of Init its sources name — the rows the loader prints of them — is of
 # Lean's text, bytes, words or characters
@@ -343,7 +387,14 @@ checks=$((checks+1)); [ -z "$lean" ] || bad "the byte modules' own files cite Le
 printf 'hello\nsize 5\n104 105 44\nhello, world!\nell lo 0\n104 none\n255 none 0\neq lt gt lt\nsame differ equal differ\n2 HELLO\n' > "$OUT/bytes.want"
 "$EVAL" direct v3/tools/load.shard --root v3 $INIT --run examples.bytes.bytes_main.main "$BYTES" > "$OUT/bytes.got" 2>&1; rc=$?
 checks=$((checks+1)); [ "$rc" = 0 ] && cmp -s "$OUT/bytes.want" "$OUT/bytes.got" || { bad "the bytes example does not write what it should (exit $rc)"; head -10 "$OUT/bytes.got" | cut -c1-200; }
+# and run (v3/examples/list): a list built by the list form, measured, joined, turned, cut and
+# read by the view's signatures; mapped, filtered, folded and tested by the consumer's own
+# instances of the functions the view states in full; and a tree
+# that holds a list of trees
+printf '1 2 3\nlength 3\n1 2 3 4 5\n3 2 1\n1 2 | 3\n2 none 1\n7 7 7\n2 3 4\n2 3\n6 6\nyes no\ntree 4\n' > "$OUT/list.want"
+"$EVAL" direct v3/tools/load.shard --root v3 $INIT --run examples.list.list_main.main "$LISTS" > "$OUT/list.got" 2>&1; rc=$?
+checks=$((checks+1)); [ "$rc" = 0 ] && cmp -s "$OUT/list.want" "$OUT/list.got" || { bad "the list example does not write what it should (exit $rc)"; head -12 "$OUT/list.got" | cut -c1-200; }
 decls=$(grep -c '^ACCEPT ' "$OUT/load.txt")
-echo "std_test: the std root — $n files, the text module, the byte's and the byte array's, their examples and their ties to Lean's, $decls declarations accepted — loaded and linked in one process in $((e-s)) s"
+echo "std_test: the std root — $n files, the text module, the byte's, the byte array's and the list's, their examples and their ties to Lean's, $decls declarations accepted — loaded and linked in one process in $((e-s)) s"
 echo "std_test: $checks checks, $fail failed"
 exit $fail

@@ -638,6 +638,25 @@
   (if (< k 1) (mk_sort (LSucc LZero))
   (mk_pi Anon BDefault (mk_sort (LSucc LZero)) (type_former_type (- k 1)))))
 (fulfills type_former_type.dec_1 (by (intro k h) (apply natAbs_pred (arith))))
+;; a fn's binders, and a `sig fn`'s: a binder at a sort — `(T Type)` — is implicit in the L
+;; signature, as a `type`'s parameters are in its constructors, and no call writes it; the data
+;; binders are explicit. One reading for both, so that a call of a view's signature is written
+;; as a call of the function that implements it
+(fn fn_binders ((e El) (bs (List SExpr)) (acc (List Expr)))
+  (Prod (Option (Prod El (List Expr))) (Prod Symbol String))
+  (measure (struct bs))
+  (match bs
+    (nil (Prod.mk (some (Prod.mk e (rev acc))) (Prod.mk (sym "none") "")))
+    ((cons (SList (cons (SSym x) (cons ty nil))) r)
+     (match (name_of_sym x)
+       (none (Prod.mk none (Prod.mk (sym "bad_name") (sym_str x))))
+       ((some n)
+        (match (elab_type e ty (budget_depth))
+          ((EErr r2 m) (Prod.mk none (Prod.mk r2 m)))
+          ((EOk e1 t _)
+           (match (el_local e1 n t (if (is_sort t) BImplicit BDefault))
+             ((Prod.mk e2 fv) (fn_binders e2 r (cons fv acc)))))))))
+    (_ (Prod.mk none (Prod.mk (sym "bad_binder") "a fn's binder is (x TYPE)")))))
 ;; NAME BINDERS RET …: the E signature as a Π-type — a `sig fn`'s, or a `fn`'s
 ;; head (its body and measure ignored); the qualified name with it
 (fn read_signature ((sc Scope) (env CheckedEnv) (args (List SExpr)))
@@ -647,8 +666,10 @@
      (match (name_of_sym x)
        (none (Prod.mk none (sym_str x)))
        ((some short)
-        (match (read_binders (el_with_etype (el0 sc env nil nil (qualify sc short)) true) bs nil)
-          ((Prod.mk none m) (Prod.mk none (String.append "bad binder: " m)))
+        (match (fn_binders (el_with_etype (el0 sc env nil nil (qualify sc short)) true) bs nil)
+          ((Prod.mk none (Prod.mk r m))
+           (Prod.mk none
+             (String.append "bad binder: " (String.append (sym_str r) (String.append ": " m)))))
           ((Prod.mk (some (Prod.mk e1 fvars)) _)
            (match (elab_type e1 ret (budget_depth))
              ((EErr r m) (Prod.mk none (String.append (sym_str r) (String.append ": " m))))

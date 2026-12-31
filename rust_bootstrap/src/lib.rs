@@ -124,7 +124,7 @@ mod tests {
     /// and the list file their implementations import, as the tree has them: a scratch root
     /// that holds them is a root with a library.
     const TEXT_MODULE: [(&str, &str); 7] = [
-        ("std/list.shard", include_str!("../../v3/std/list.shard")),
+        ("std/init_list.shard", include_str!("../../v3/std/init_list.shard")),
         ("std/uint/mod.req.shard", include_str!("../../v3/std/uint/mod.req.shard")),
         ("std/uint/uint.shard", include_str!("../../v3/std/uint/uint.shard")),
         ("std/bytearray/mod.req.shard", include_str!("../../v3/std/bytearray/mod.req.shard")),

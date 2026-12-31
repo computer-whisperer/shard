@@ -28,7 +28,7 @@
 #   no record is written of a file that sees a view, nor of a file inside a sealed directory;
 #   the link of a load that took a theorem by a record is refused (`link_proved`) and makes no
 #     LINK record, where the same load without the flag links;
-#   a library file with files under it (v3/std/tie/init_string.shard: std/list.shard and
+#   a library file with files under it (v3/std/tie/init_string.shard: std/init_list.shard and
 #     std/tie/init_bytes.shard) loads by its records to the records of the load that checked every
 #     proof;
 #   a file that holds a string literal, which is the library's text (`texts`, the fixture's

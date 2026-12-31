@@ -8,7 +8,7 @@
 # toolchain's own closures, read by the tree's table (v3/kernel/init.facts).
 #
 #   complete  a closure the reader reads whole (it exits 0): the two dumps byte for byte
-#             — v3/examples/calc/calc_main.shard (calc over the host, the library's bytes, std/list)
+#             — v3/examples/calc/calc_main.shard (calc over the host, the library's bytes, std/init_list)
 #             — v3/std/mem.shard and v3/pins/loader/record_basic (records: the type, the
 #               accessors and the updaters, `make` and `with` rewritten)
 #             — v3/pins/loader/view_basic (a directory module: the view's sigs under the
@@ -187,6 +187,17 @@ UNCHECKED=--unchecked complete v3 v3/examples/string/funcs_main.shard
 complete v3 v3/examples/bytes/bytes_main.shard
 cp "$d/facts" "$d/bytes.facts"
 UNCHECKED=--unchecked complete v3 v3/examples/bytes/bytes_main.shard
+# the library's list (std/list), a module behind a view that states its type and six
+# functions in full: the consumer's own instances of the view's functions, a list form at the
+# library's type, a type of the consumer's that holds a list of itself
+complete v3 v3/examples/list/list_main.shard
+cp "$d/facts" "$d/list.facts"
+UNCHECKED=--unchecked complete v3 v3/examples/list/list_main.shard
+# a view that states functions in full, and a law about one of them: the reading of programs
+# alone, in which a function has no constant of K, passes that law over, and its program is
+# the checked load's and the reader's
+complete v3/pins/loader/view_fn v3/pins/loader/view_fn/main.shard v3/pins/loader/view_fn/lib
+UNCHECKED=--unchecked complete v3/pins/loader/view_fn v3/pins/loader/view_fn/main.shard v3/pins/loader/view_fn/lib
 # a root that holds no library, read under the library's root (`--std-root`, the loader's flag
 # and the reader's): the library's host file and the byte array's module, which the program
 # imports by `std/…` from its own root, and the text module it is given for its literals — the module's directory named
@@ -343,6 +354,15 @@ F=v3/examples/bytes/bytes_main.shard
 if [ "$wrc" -ne 0 ] || [ "$grc" -ne 0 ]; then echo "plain_test: the bytes example's run failed (the loader's exit $wrc, the reader's $grc)"; head -3 "$d/got"; failed=$((failed+1))
 elif cmp -s "$d/want" "$d/got" && [ "$(wc -l < "$d/got")" = 10 ]; then echo "plain_test: the bytes example on the closure the reader read: the loader's run, 10 lines"
 else echo "plain_test: the bytes example's run differs"; diff "$d/want" "$d/got" | head -6; failed=$((failed+1)); fi
+
+# the list example's run: the reader's program writes what the loader's does
+checks=$((checks+1))
+F=v3/examples/list/list_main.shard
+"$EVAL" direct v3/tools/load.shard --root v3 $INIT --run examples.list.list_main.main "$F" > "$d/want" 2>&1; wrc=$?
+"$RUST" direct --root v3 --facts "$d/list.facts" "$F" > "$d/got" 2>&1; grc=$?
+if [ "$wrc" -ne 0 ] || [ "$grc" -ne 0 ]; then echo "plain_test: the list example's run failed (the loader's exit $wrc, the reader's $grc)"; head -3 "$d/got"; failed=$((failed+1))
+elif cmp -s "$d/want" "$d/got" && [ "$(wc -l < "$d/got")" = 12 ]; then echo "plain_test: the list example on the closure the reader read: the loader's run, 12 lines"
+else echo "plain_test: the list example's run differs"; diff "$d/want" "$d/got" | head -6; failed=$((failed+1)); fi
 
 # the run of the program whose root holds no library: one line, the same from both
 checks=$((checks+1))

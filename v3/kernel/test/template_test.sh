@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # v3/kernel/test/template_test.sh — templates as a test. Over v3/examples/template:
-# the five files load in one process — std/list's six
+# the five files load in one process — std/init_list's six
 # templates (TEMPLATE records, no program of their own), `add_offset` taking `List.map`
 # at a lifted lambda with its captured value leading, a named fn and a named partial application
 # as static arguments, a package at Int with its generic theorems proven once over the package
@@ -32,7 +32,7 @@ secs() { echo $(( $(date +%s) - $1 )); }
 # ---- the load -------------------------------------------------------------------------------
 s=$(date +%s); load "${FILES[@]}" > "$OUT/load.txt" 2>&1; rc=$?; t_load=$(secs $s)
 checks=$((checks+1)); [ "$rc" = 0 ] && grep -q "^LOAD: modules 10 .* refused 0  pending 0 .* errors 0$" "$OUT/load.txt" || { bad "the examples do not load clean (exit $rc)"; grep -E 'ERROR|REFUSE|PENDING|^LOAD:' "$OUT/load.txt" | head -5 | cut -c1-300; }
-# the six templates of std/list, the package template, and no program of their own
+# the six templates of std/init_list, the package template, and no program of their own
 for t in "List.map static=f" "List.filter static=p" "List.foldl static=f" "List.foldr static=f" "List.any static=p" "List.all static=p" "examples.template.package.fold_m static=m" "examples.template.package.scale_all static=m"; do
   checks=$((checks+1)); grep -q "^TEMPLATE $t " "$OUT/load.txt" || bad "missing record: TEMPLATE $t"
 done
@@ -81,7 +81,7 @@ t_run=$(secs $s)
 # ---- the artifact (no function value, on the programs) --------------------------------------
 s=$(date +%s); load --dump "${FILES[@]}" > "$OUT/dump.txt" 2>&1; rc=$?; t_dump=$(secs $s)
 checks=$((checks+1)); [ "$rc" = 0 ] && grep -q "^fn " "$OUT/dump.txt" || bad "the programs did not dump (exit $rc)"
-n_src=$(cat "${FILES[@]}" v3/std/list.shard | grep -c "(fun \|(-> ")
+n_src=$(cat "${FILES[@]}" v3/std/init_list.shard | grep -c "(fun \|(-> ")
 checks=$((checks+1)); [ "$n_src" -ge 68 ] || bad "the sources hold fewer lambdas and function types than expected ($n_src)"
 n_art=$(grep -c "(fun \|->" "$OUT/dump.txt")
 checks=$((checks+1)); [ "$n_art" = 0 ] || { bad "a program holds a lambda or a function type ($n_art lines)"; grep "(fun \|->" "$OUT/dump.txt" | head -3 | cut -c1-200; }

@@ -1578,20 +1578,22 @@
 (fn load_decl_go ((l Load) (f Fx) (s SExpr) (depth Int)) (Prod Load Fx)
   (measure (Int.natAbs depth) 1 0)
   (let ((sc (fx_scope l f)) (h (form_head s)))
+    ;; a view is its module's spec: what it declares, and what it states in full — a type, a
+    ;; definition, a `fn`, which a consumer's program takes as written and, where it takes a
+    ;; function, makes its own instance of. What belongs to the implementation is refused there
     (if
       (bool_and (Fx.view f)
-        (bool_or (sym_eq h (sym "fn"))
-          (bool_or (sym_eq h (sym "extern"))
-            (bool_or (sym_eq h (sym "realize"))
-              (bool_or (bool_and (sym_eq h (sym "derive")) (bool_not (derive_registers s)))
-                (bool_or (sym_eq h (sym "fulfills")) (sym_eq h (sym "bin"))))))))
+        (bool_or (sym_eq h (sym "extern"))
+          (bool_or (sym_eq h (sym "realize"))
+            (bool_or (bool_and (sym_eq h (sym "derive")) (bool_not (derive_registers s)))
+              (bool_or (sym_eq h (sym "fulfills")) (sym_eq h (sym "bin")))))))
       (Prod.mk
         (ld_rec l
           (RLoadErr (fx_file f) (sym "view_form")
             (String.append (sym_str h)
               (if (sym_eq h (sym "derive"))
-                ": a view holds declarations and parameters, never bodies — it registers a procedure it states, (derive TYPE (CAPABILITY by NAME))"
-                ": a view holds declarations and parameters, never bodies"))))
+                ": a view generates no functions — it registers a procedure it states, (derive TYPE (CAPABILITY by NAME))"
+                ": a view states its module's spec — declarations, parameters, and definitions and functions in full; this form belongs to the implementation"))))
         f)
       (if
         (bool_and (bool_not (Fx.view f))
@@ -1632,8 +1634,13 @@
 (fn decl_done ((l Load) (f Fx) (s SExpr) (rd RDecl)) (Prod Load Fx)
   (match rd
     ((RDErr e m)
-     (if (bool_and (sym_eq (form_head s) (sym "sig")) (Fx.view f)) (sig_e_only l f s e m)
-     (Prod.mk (ld_rec l (read_refusal f e m)) f)))
+     (if (bool_and (sym_eq (form_head s) (sym "sig")) (Fx.view f))
+       (sig_e_only l f s e m)
+       ;; under --unchecked a requirement that does not read is passed over, as a theorem is: it
+       ;; states something of a function, which that reading gives no constant of K, and no
+       ;; program cites it. The load that checks reads it
+       (if (bool_and (Load.unchecked l) (sym_eq (form_head s) (sym "requirement"))) (Prod.mk l f)
+       (Prod.mk (ld_rec l (read_refusal f e m)) f))))
     ((RDPending n r) (Prod.mk (ld_rec (ld_add_pending l n) (RPending n r)) f))
     ((RDParam d kind arity)
      (match (admit_param l f d kind arity)
@@ -5261,24 +5268,39 @@
          none)
        w))
     ((RAOk forms0)
-     (match (expand_records forms0)
-       ((RxErr e m) (Prod.mk (Prod.mk (ld_rec l (RReadErr (join_path rel) e m)) none) w))
-       ((RxOk forms)
-        (match (sealed_ident l rel mp view w)
-          ((Prod.mk (Prod.mk la ip) w1)
-           (match (split_directives forms nil)
-             ((Prod.mk dirs rest)
-              (match (read_sidecar la ip rel rest w1)
-                ((Prod.mk (Prod.mk l1 sd) w2)
-                 (match
-                   (mod_list l1
-                     (mod_new (text_seen l1 rel rest (fx_start mp ip rel view (sided_autos sd)))
-                       true)
-                     (if (text_asked l1 rel rest) (cons (text_import rel) dirs) dirs)
-                     rest
-                     (sided_forms sd)
-                     w2)
-                   ((Prod.mk (Prod.mk l2 ms) w3) (Prod.mk (Prod.mk l2 (some ms)) w3))))))))))))))
+     (if (bool_and view (holds_record forms0))
+       (Prod.mk
+         (Prod.mk
+           (ld_rec l
+             (RLoadErr (join_path rel) (sym "view_form")
+               "record: `make` and `with` are forms of the file that states a record, and a view's implementation is another file — state the type as a `type` or a `structure`, and its functions each in full"))
+           none)
+         w)
+       (match (expand_records forms0)
+         ((RxErr e m) (Prod.mk (Prod.mk (ld_rec l (RReadErr (join_path rel) e m)) none) w))
+         ((RxOk forms)
+          (match (sealed_ident l rel mp view w)
+            ((Prod.mk (Prod.mk la ip) w1)
+             (match (split_directives forms nil)
+               ((Prod.mk dirs rest)
+                (match (read_sidecar la ip rel rest w1)
+                  ((Prod.mk (Prod.mk l1 sd) w2)
+                   (match
+                     (mod_list l1
+                       (mod_new (text_seen l1 rel rest (fx_start mp ip rel view (sided_autos sd)))
+                         true)
+                       (if (text_asked l1 rel rest) (cons (text_import rel) dirs) dirs)
+                       rest
+                       (sided_forms sd)
+                       w2)
+                     ((Prod.mk (Prod.mk l2 ms) w3) (Prod.mk (Prod.mk l2 (some ms)) w3)))))))))))))))
+;; a view's text that holds a `record` form: refused before the expansion, whose functions a
+;; view would otherwise take as stated in full
+(fn holds_record ((forms (List SExpr))) Bool
+  (measure (struct forms))
+  (match forms
+    (nil false)
+    ((cons s r) (if (is_head s (sym "record")) true (holds_record r)))))
 ;; the fork point of a view: the loader's state after the view's leading directives, the
 ;; file's context then, and the forms after them (mod_init)
 (type ForkPt (ForkPt Load Fx (List SExpr)))
@@ -6129,7 +6151,7 @@
      (if (bool_and (env_has (Load.env l) (name_append p t)) (visible sc (name_append p t))) true
      (use_needed l sc p r)))))
 ;; E: every hit of a token by suffix marks the prefix above the token in its identity, and the
-;; module that registered the entry — a realization of Init's `List.append` is `std.list`'s, and
+;; module that registered the entry — a realization of Init's `List.append` is `std.init_list`'s, and
 ;; a program that runs it needs that module open. An entry counts where the file sees the
 ;; module that registered it (Init's inductives: everywhere), whatever another
 ;; root of the load put in the table
@@ -6456,10 +6478,13 @@
     ((cons s r)
      (let ((im1 (im_with_view (Ck.im ck) r)))
        (match (form_of s)
+         ;; with the view's forms below it, as the main line read it: a type that names a type
+         ;; below, and types that name each other, are K's in the fork as they are there
          (FDecl
            (Prod.mk
-             (Prod.mk (ld_settled l)
-               (with Ck ck (im im1) (decl (some (CkDecl (ld_settled l) im1 s (refetches))))
+             (Prod.mk (ld_with_later (ld_settled l) r)
+               (with Ck ck (im im1)
+                 (decl (some (CkDecl (ld_with_later (ld_settled l) r) im1 s (refetches))))
                  (phase (sym "decl"))))
              w))
          (_
@@ -6753,12 +6778,192 @@
 ;; the check ended, the fork as it stands: its records enter the main line under IMPL, its
 ;; programs are held beside the main line's table (ld_took), and the fork is kept for the link
 (fn check_close ((l Load) (lf Load) (view Name)) Load
-  (ld_keep_fork
-    (ld_took (merge_impl_recs (ld_src_join l lf) (ld_recs lf)) (es_decls (Load.etab lf))
-      (Load.etab lf)
-      (Load.mods lf)
-      view)
-    lf))
+  (let
+    ((bad (view_reread (Load.env l) (Load.env lf) (Load.etab lf) (Load.tbl l) view (ld_recs l) nil)))
+    (let
+      ((l1
+         (ld_took (merge_impl_recs (ld_src_join l lf) (append (ld_recs lf) bad))
+           (es_decls (Load.etab lf))
+           (Load.etab lf)
+           (Load.mods lf)
+           view)))
+      (match bad
+        (nil (ld_keep_fork l1 lf))
+        ;; a check that read the view's text otherwise leaves the link no environment: what a
+        ;; consumer proved stays on the view's parameters
+        (_ l1)))))
+;; WHAT A VIEW STATES IN FULL IS ONE DECLARATION. The check of an implementation reads the
+;; view's text a second time, in the fork, where a parameter is its implementation and the
+;; names the implementation opens stand beside the view's: a bare name of that text may be
+;; another thing there — a constructor of the type behind a `sig type`, a name the
+;; implementation opens. A consumer's proofs are of the main line's reading; the
+;; implementation's proofs and the programs it hands over are of the fork's; and K joins the
+;; two by their names (same_in_fork, the link). So every constant the main line holds of the
+;; view's module must be, in the fork's environment, the same declaration by structure — its
+;; type, and a definition's value —, or the check fails. A theorem the fork does not hold is
+;; the view's own, which the fork passes over; a parameter is no acceptance and is met by
+;; its implementation
+(fn view_reread
+  ((main CheckedEnv)
+   (fork CheckedEnv)
+   (fe ESt)
+   (tbl (IntMap (List (Prod Name Name))))
+   (view Name)
+   (rs (List Rec))
+   (acc (List Rec)))
+  (List Rec)
+  (measure (struct rs))
+  (match rs
+    (nil (rev acc))
+    ((cons (RAccept n m _ _ _ _) r)
+     (view_reread main fork fe tbl view r
+       (if (bool_and (name_eq m view) (bool_not (reread_same main fork fe n)))
+         (cons (reread_err n) acc)
+         acc)))
+    ;; a trusted axiom the view states, and the obligation of a function it states by a
+    ;; measure, are parameters no implementation stands under: the fork holds each as the
+    ;; axiom of its own reading of the text, and what the implementation proves from one is
+    ;; proven from that reading
+    ((cons (RParam n k _) r)
+     (view_reread main fork fe tbl view r
+       (if
+         (bool_and (bool_or (sym_eq k (sym "axiom")) (sym_eq k (sym "obligation")))
+           (bool_and (of_module tbl n view) (bool_not (held_same main fork n))))
+         (cons (reread_err n) acc)
+         acc)))
+    ((cons _ r) (view_reread main fork fe tbl view r acc))))
+(fn of_module ((tbl (IntMap (List (Prod Name Name)))) (n Name) (m Name)) Bool
+  (match (tbl_find tbl n)
+    ((some k) (name_eq k m))
+    (none false)))
+(fn reread_err ((n Name)) Rec
+  (RImplErr n (sym "impl_view_reading")
+    "the view states it in full, and the implementation's check does not hold it as the same declaration. Its text reads otherwise beside the implementation where a bare name in it is a constructor of the type behind a sig type, or a name the implementation opens: cite the name in full in the view, or rename the implementation's. Or the check did not read it as the view's reading did, or the two are too large to compare"))
+(fn reread_same ((main CheckedEnv) (fork CheckedEnv) (fe ESt) (n Name)) Bool
+  (match (env_find main n)
+    (none true)
+    ((some a)
+     (match (env_find fork n)
+       ;; the fork passes a view's theorem over, and with it the definitions its proof made
+       ;; (a matcher, named under the theorem): the fork holds no constant of such a name and
+       ;; no program, type or template, so nothing of the implementation cites or runs it
+       (none
+         (match a
+           ((ThmInfo _ _ _) true)
+           (_ (if (of_theorem main n) (bool_not (es_has fe n)) false))))
+       ((some b) (if (ci_same a b) (ctors_same main fork a b) false))))))
+;; a name under a theorem's: `T.match_1` of the theorem T
+(fn of_theorem ((main CheckedEnv) (n Name)) Bool
+  (match n
+    ((Str p _)
+     (match (env_find main p)
+       ((some (ThmInfo _ _ _)) true)
+       (_ false)))
+    (_ false)))
+;; an inductive type's constructors leave no record of their own, and a constructor's type
+;; holds terms — an index, a field that is a proposition —, where a bare name can be another
+;; thing in the fork as in any text of the view: the two types have the same counts of
+;; parameters and indices, the same block and the same constructors by name, and each
+;; constructor is the same declaration. The recursor is K's own of those
+(fn ctors_same ((main CheckedEnv) (fork CheckedEnv) (a ConstantInfo) (b ConstantInfo)) Bool
+  (match a
+    ((InductInfo _ pa ia alla ca _ _ _ _)
+     (match b
+       ((InductInfo _ pb ib allb cb _ _ _ _)
+        (if (= pa pb)
+          (if (= ia ib)
+            (if (names_eq alla allb) (if (names_eq ca cb) (each_same main fork ca) false) false)
+            false)
+          false))
+       (_ false)))
+    (_ true)))
+(fn each_same ((main CheckedEnv) (fork CheckedEnv) (ns (List Name))) Bool
+  (measure (struct ns))
+  (match ns
+    (nil true)
+    ((cons n r) (if (held_same main fork n) (each_same main fork r) false))))
+;; a constant both lines must hold, the same declaration
+(fn held_same ((main CheckedEnv) (fork CheckedEnv) (n Name)) Bool
+  (match (env_find main n)
+    (none false)
+    ((some a)
+     (match (env_find fork n)
+       (none false)
+       ((some b) (ci_same a b))))))
+;; two constants one declaration by structure: the level parameters, the type, and for a
+;; definition the value; a theorem by its statement
+(fn ci_same ((a ConstantInfo) (b ConstantInfo)) Bool
+  (bool_and (names_eq (ci_lparams a) (ci_lparams b))
+    (bool_and (terms_alike (ci_type a) (ci_type b))
+      (match a
+        ((DefnInfo _ v _ _ _)
+         (match b
+           ((DefnInfo _ u _ _ _) (terms_alike v u))
+           (_ false)))
+        ((ThmInfo _ _ _)
+         (match b
+           ((ThmInfo _ _ _) true)
+           (_ false)))
+        (_
+          (match b
+            ((DefnInfo _ _ _ _ _) false)
+            ((ThmInfo _ _ _) false)
+            (_ true)))))))
+;; TWO TERMS OF TWO LINES OF K, node for node. No id and no hash of a node is read: each is
+;; minted by one line of K — the main line and a fork count on from one number — and is no
+;; authority across two (kernel/expr.shard `expr_eq` takes two nodes of one id and one hash
+;; for one node, which is right within a line and wrong here). A binder's name and marker are
+;; display and are not compared. The walk is over the terms as trees and is bounded: where
+;; the nodes run out the two are NOT SHOWN THE SAME, and the check they are compared for
+;; fails — never an answer on a part
+(fn terms_alike ((a Expr) (b Expr)) Bool (<= 0 (term_alike a b (alike_budget))))
+(fn alike_budget () Int 4194304)
+;; the nodes left where the two are one term; -1 where they differ or the nodes ran out
+(fn term_alike ((a Expr) (b Expr) (left Int)) Int
+  (measure (struct a))
+  (if (< left 1) -1
+  (match a
+    ((BVar _ i)
+     (match b
+       ((BVar _ j) (if (= i j) (- left 1) -1))
+       (_ -1)))
+    ((FVar _ i)
+     (match b
+       ((FVar _ j) (if (= i j) (- left 1) -1))
+       (_ -1)))
+    ((Sort _ u)
+     (match b
+       ((Sort _ v) (if (kernel.level.level_eq u v) (- left 1) -1))
+       (_ -1)))
+    ((Const _ n ls)
+     (match b
+       ((Const _ m ms) (if (name_eq n m) (if (kernel.level.levels_eq ls ms) (- left 1) -1) -1))
+       (_ -1)))
+    ((App _ f x)
+     (match b
+       ((App _ g y) (term_alike x y (term_alike f g (- left 1))))
+       (_ -1)))
+    ((Lam _ _ _ d e)
+     (match b
+       ((Lam _ _ _ d2 e2) (term_alike e e2 (term_alike d d2 (- left 1))))
+       (_ -1)))
+    ((Pi _ _ _ d e)
+     (match b
+       ((Pi _ _ _ d2 e2) (term_alike e e2 (term_alike d d2 (- left 1))))
+       (_ -1)))
+    ((Let _ _ t v e)
+     (match b
+       ((Let _ _ t2 v2 e2) (term_alike e e2 (term_alike v v2 (term_alike t t2 (- left 1)))))
+       (_ -1)))
+    ((Lit _ l)
+     (match b
+       ((Lit _ m) (if (lit_eq l m) (- left 1) -1))
+       (_ -1)))
+    ((Proj _ s i e)
+     (match b
+       ((Proj _ s2 j e2) (if (name_eq s s2) (if (= i j) (term_alike e e2 (- left 1)) -1) -1))
+       (_ -1)))
+    ((MVar _ _) -1))))
 ;; the module of the view a check is the check of: its implementation's file context is the
 ;; view's (fx_as_impl)
 (fn ck_module ((ck Ck)) Name (Fx.module (Im.fx (Ck.im ck))))

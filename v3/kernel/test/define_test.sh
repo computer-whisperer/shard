@@ -31,12 +31,12 @@ check v3/examples/calc/calc_spec.shard \
   'ACCEPT examples.calc.calc_spec.eval_add '
 # calc's spec file whole: every function defined; the measured one's two descents
 # discharged (each stated under its matchers' equations), so nothing pending.
-# calc runs Init's List.append and List.length through std/list: its ten realizations and
+# calc runs Init's List.append and List.length through std/init_list: its ten realizations and
 # nine definitions (three fns, six templates) load beside calc's 23 (realized 10, defined 32)
 out=$("$EVAL" direct v3/tools/load.shard --root v3 $INIT v3/examples/calc/calc_spec.shard 2>&1)
 if ! echo "$out" | grep -q 'runnable 0  refused 0  pending 0  realized 10  defined 32  errors 0' \
    || [ "$(echo "$out" | grep -c '^DISCHARGE examples.calc.calc_spec.parse_tail.dec_[12] proved')" -ne 2 ]; then
-  echo "define_test: calc_spec is not 32 of 32 defined (calc's 23, std/list's 9 — three fns and six templates) with parse_tail's descents discharged"; echo "$out" | grep -E '^(RUNNABLE|REFUSE|PENDING|READ-ERROR|LOAD:)' | head -8; fail=$((fail+1))
+  echo "define_test: calc_spec is not 32 of 32 defined (calc's 23, std/init_list's 9 — three fns and six templates) with parse_tail's descents discharged"; echo "$out" | grep -E '^(RUNNABLE|REFUSE|PENDING|READ-ERROR|LOAD:)' | head -8; fail=$((fail+1))
 fi
 # a RUNNABLE callee added to a body changes the call and nothing else in the program
 dump=$("$EVAL" direct v3/tools/load.shard --root v3 $INIT --dump v3/pins/loader/route_callee/main.shard 2>&1)
@@ -55,7 +55,7 @@ out=$("$EVAL" direct v3/tools/load.shard --root v3 $INIT v3/examples/calc/calc_a
 if ! echo "$out" | grep -q '^DEFINE examples.calc.calc_app.show_nat equations=examples.calc.calc_app.show_nat.eq_1$' \
    || ! echo "$out" | grep -q '^DISCHARGE examples.calc.calc_app.show_nat.dec_1 proved' \
    || ! echo "$out" | grep -q 'runnable 0  refused 0  pending 0  realized 10  defined 24  errors 0'; then
-  echo "define_test: calc_app is not 24 of 24 defined (calc's 15, std/list's 9 — three fns and six templates) with show_nat's descent discharged"; echo "$out" | grep -E '^(RUNNABLE|REFUSE|PENDING|READ-ERROR|DEFINE .*show_nat|LOAD:)' | head -8; fail=$((fail+1))
+  echo "define_test: calc_app is not 24 of 24 defined (calc's 15, std/init_list's 9 — three fns and six templates) with show_nat's descent discharged"; echo "$out" | grep -E '^(RUNNABLE|REFUSE|PENDING|READ-ERROR|DEFINE .*show_nat|LOAD:)' | head -8; fail=$((fail+1))
 fi
 # the fresh-name supply: every function defined, two successive names differ
 check v3/std/fresh.shard \
@@ -100,10 +100,17 @@ for pat in '^ACCEPT main.ping.args ' '^ACCEPT main.ping.mutual ' '^ACCEPT main.p
 done
 "$EVAL" direct v3/tools/load.shard --root $R --std-root v3 $INIT --run main.main $R/main.shard > /dev/null 2>&1; rc=$?
 [ "$rc" -eq 3 ] || { echo "define_test: mutual_measure: main exits $rc, K proves 3"; fail=$((fail+1)); }
+# a function a view states in full by a measure: its obligation is a parameter of the view that
+# the implementation discharges, and linked a consumer's theorem about it rests on none
+R=v3/pins/loader/view_fn_measured
+out=$("$EVAL" direct v3/tools/load.shard --root $R $INIT --link $R/main.shard $R/lib 2>&1)
+for pat in '^PARAM lib.down.dec_1 obligation$' '^DISCHARGE lib.down.dec_1 proved$' '^LINK main.z_is axioms= params=$'; do
+  echo "$out" | grep -q -- "$pat" || { echo "define_test: view_fn_measured lacks '$pat'"; echo "$out" | grep -E '^(DISCHARGE|PENDING|LINK|IMPL-ERROR|LOAD-ERROR)' | head -6; fail=$((fail+1)); }
+done
 R=v3/pins/loader/derive_refusals
 out=$("$EVAL" direct v3/tools/load.shard --root $R $INIT $R/main.shard 2>&1)
 for pat in 'derive_shape: main.Void' 'derive_type: True is a proposition' 'derive_type: Nat is the integer' 'derive_type: (Fin 3): an argument that is a value' 'derive_type: Nope is not a type here'; do
   echo "$out" | grep -q -- "$pat" || { echo "define_test: derive_refusals lacks '$pat'"; fail=$((fail+1)); }
 done
-echo "define_test: 20 checks, $fail failed"
+echo "define_test: 21 checks, $fail failed"
 exit "$fail"

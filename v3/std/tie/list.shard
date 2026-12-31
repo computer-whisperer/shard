@@ -1,0 +1,239 @@
+;;; v3/std/tie/list.shard — the library's list is Lean's: the file that ties the `List` of
+;;; v3/std/list and the functions of its view to Lean's `List` and Lean's functions of the same
+;;; names (docs/LAW.md §1, "The library owns what runs", and §6, 58 and 61). No program is here
+;;; and no file a program is made of imports this one. It is a consumer of the module: it sees
+;;; the view alone, cites its requirements for the functions that are signatures, and the
+;;; equations of the six the view states in full.
+;;;
+;;; What it proves:
+;;;   List.toInit, List.ofInit   the two types of a list, each the other's: `List.ofInit_toInit`,
+;;;                              `List.toInit_ofInit`
+;;;   List.length_toInit         a list's length is Lean's `List.length` of it
+;;;   List.toInit_append, List.toInit_reverse, List.toInit_take, List.toInit_drop,
+;;;   List.toInit_replicate      Lean's functions of those names
+;;;   List.get?_toInit           the element at an index is the one Lean's `List.get?Internal`
+;;;                              answers, at every index
+;;;   List.head?_toInit          the first element is the one Lean's `List.head?` answers
+;;;   List.toInit_map, List.toInit_filter, List.foldl_toInit, List.foldr_toInit,
+;;;   List.any_toInit, List.all_toInit   the functions that take a function are Lean's of those
+;;;                              names, at every function given
+;;;
+;;; How. Both types are a `nil` and a `cons`, so each map is a structural recursion that puts
+;;; the other type's constructor for the one it reads, and each is the other's inverse by
+;;; induction. A function's theorem is an induction on the list (on the count, for
+;;; `replicate`), and each case rewrites the library's side by the view's requirement for that
+;;; constructor — the function's defining equation under Lean's name; no other requirement is
+;;; cited — or, for a function the view states in full, by its own equation, and Lean's side
+;;; by Lean's lemma of the same name (`List.length_cons`, `List.cons_append`,
+;;; `List.reverse_cons`, `List.take_succ_cons`, `List.filter_cons`, …). `take`, `drop`, `get?`
+;;; and `foldl` change a second argument as they go, so their induction is stated for every
+;;; value of it. The pinned Init holds no equation of `List.get?Internal` under a name, and K
+;;; computes it at a constructor. `filter` tests by `if` on both sides once Lean's
+;;; `List.filter_cons` is cited, and the two cases of the test settle it.
+
+(import "../list")
+(use Init Bool Nat)
+(use std.list)
+(use std.list.List cons nil)
+
+;; ---- the two types of a list: the library's and Lean's `List`, each the other ---------------------
+(def List.toInit ((a Type) (xs (List a))) (Init.List a)
+  (measure (struct xs))
+  (match xs
+    (nil Init.List.nil)
+    ((cons x r) (Init.List.cons x (List.toInit r)))))
+(def List.ofInit ((a Type) (l (Init.List a))) (List a)
+  (measure (struct l))
+  (match l
+    (Init.List.nil nil)
+    ((Init.List.cons x r) (cons x (List.ofInit r)))))
+(theorem List.ofInit_toInit ((a Type implicit) (xs (List a))) (= (List.ofInit (List.toInit xs)) xs)
+  (by
+    (induction xs
+      ((nil () rfl) (cons (x r ih) (rw List.toInit.eq_2) (rw List.ofInit.eq_2) (rw ih) rfl)))))
+(theorem List.toInit_ofInit ((a Type implicit) (l (Init.List a)))
+  (= (List.toInit (List.ofInit l)) l)
+  (by
+    (induction l
+      ((nil () rfl) (cons (x r ih) (rw List.ofInit.eq_2) (rw List.toInit.eq_2) (rw ih) rfl)))))
+
+;; ---- the functions that are signatures, by the view's requirements --------------------------------
+(theorem List.length_toInit ((a Type implicit) (xs (List a)))
+  (= (List.length xs) (Init.List.length (List.toInit xs)))
+  (by
+    (induction xs
+      ((nil () (rw List.length_nil) (rw List.toInit.eq_1) (rw Init.List.length_nil) rfl)
+       (cons (x r ih) (rw List.length_cons) (rw List.toInit.eq_2) (rw Init.List.length_cons) (rw ih)
+         rfl)))))
+(theorem List.toInit_append ((a Type implicit) (xs (List a)) (ys (List a)))
+  (= (List.toInit (List.append xs ys)) (Init.List.append (List.toInit xs) (List.toInit ys)))
+  (by
+    (induction xs
+      ((nil () (rw List.nil_append) (rw List.toInit.eq_1) (rw Init.List.nil_append) rfl)
+       (cons (x r ih) (rw List.cons_append) (rw List.toInit.eq_2) (rw List.toInit.eq_2) (rw ih)
+         (rw Init.List.cons_append)
+         rfl)))))
+;; a list turned round is its rest turned round and then its first, on both sides
+(theorem List.toInit_reverse ((a Type implicit) (xs (List a)))
+  (= (List.toInit (List.reverse xs)) (Init.List.reverse (List.toInit xs)))
+  (by
+    (induction xs
+      ((nil () (rw List.reverse_nil) (rw List.toInit.eq_1) (rw Init.List.reverse_nil) rfl)
+       (cons (x r ih) (rw List.reverse_cons) (rw (List.toInit_append (List.reverse r) (cons x nil)))
+         (rw ih)
+         (rw List.toInit.eq_2)
+         (rw List.toInit.eq_1)
+         (rw List.toInit.eq_2)
+         (rw Init.List.reverse_cons)
+         rfl)))))
+;; the count and the list go down together: stated for every count, by induction on the list
+(theorem List.toInit_take ((a Type implicit) (n Nat) (xs (List a)))
+  (= (List.toInit (List.take n xs)) (Init.List.take n (List.toInit xs)))
+  (by
+    (have every
+      (forall ((m Nat)) (= (List.toInit (List.take m xs)) (Init.List.take m (List.toInit xs))))
+      (induction xs
+        ((nil () (intro m) (rw List.take_nil) (rw List.toInit.eq_1) (rw Init.List.take_nil) rfl)
+         (cons (x r ih) (intro m)
+           (cases m
+             ((zero ()
+                (show
+                  (= (List.toInit (List.take 0 (cons x r)))
+                    (Init.List.take 0 (List.toInit (cons x r)))))
+                (rw List.take_zero)
+                (rw List.toInit.eq_1)
+                (rw Init.List.take_zero)
+                rfl)
+              (succ (k)
+                (show
+                  (= (List.toInit (List.take (+ k 1) (cons x r)))
+                    (Init.List.take (+ k 1) (List.toInit (cons x r)))))
+                (rw List.take_succ_cons)
+                (rw List.toInit.eq_2)
+                (rw List.toInit.eq_2)
+                (rw (ih k))
+                (rw Init.List.take_succ_cons)
+                rfl)))))))
+    (exact (every n))))
+(theorem List.toInit_drop ((a Type implicit) (n Nat) (xs (List a)))
+  (= (List.toInit (List.drop n xs)) (Init.List.drop n (List.toInit xs)))
+  (by
+    (have every
+      (forall ((m Nat)) (= (List.toInit (List.drop m xs)) (Init.List.drop m (List.toInit xs))))
+      (induction xs
+        ((nil () (intro m) (rw List.drop_nil) (rw List.toInit.eq_1) (rw Init.List.drop_nil) rfl)
+         (cons (x r ih) (intro m)
+           (cases m
+             ((zero ()
+                (show
+                  (= (List.toInit (List.drop 0 (cons x r)))
+                    (Init.List.drop 0 (List.toInit (cons x r)))))
+                (rw List.drop_zero)
+                (rw Init.List.drop_zero)
+                rfl)
+              (succ (k)
+                (show
+                  (= (List.toInit (List.drop (+ k 1) (cons x r)))
+                    (Init.List.drop (+ k 1) (List.toInit (cons x r)))))
+                (rw List.drop_succ_cons)
+                (rw List.toInit.eq_2)
+                (rw (ih k))
+                (rw Init.List.drop_succ_cons)
+                rfl)))))))
+    (exact (every n))))
+;; K computes Lean's `List.get?Internal` at `nil`, and at a `cons` with an index 0 or a successor
+(theorem List.get?_toInit ((a Type implicit) (xs (List a)) (i Nat))
+  (= (List.get? xs i) (Init.List.get?Internal (List.toInit xs) i))
+  (by
+    (have every (forall ((j Nat)) (= (List.get? xs j) (Init.List.get?Internal (List.toInit xs) j)))
+      (induction xs
+        ((nil () (intro j) (rw List.get?_nil) rfl)
+         (cons (x r ih) (intro j)
+           (cases j
+             ((zero ()
+                (show
+                  (= (List.get? (cons x r) 0) (Init.List.get?Internal (List.toInit (cons x r)) 0)))
+                (rw List.get?_cons_zero)
+                rfl)
+              (succ (k)
+                (show
+                  (= (List.get? (cons x r) (+ k 1))
+                    (Init.List.get?Internal (List.toInit (cons x r)) (+ k 1))))
+                (rw List.get?_cons_succ)
+                (rw (ih k))
+                rfl)))))))
+    (exact (every i))))
+(theorem List.head?_toInit ((a Type implicit) (xs (List a)))
+  (= (List.head? xs) (Init.List.head? (List.toInit xs)))
+  (by
+    (cases xs
+      ((nil () (rw List.head?_nil) (rw List.toInit.eq_1) (rw Init.List.head?_nil) rfl)
+       (cons (x r) (rw List.head?_cons) (rw List.toInit.eq_2) (rw Init.List.head?_cons) rfl)))))
+(theorem List.toInit_replicate ((a Type implicit) (n Nat) (x a))
+  (= (List.toInit (List.replicate n x)) (Init.List.replicate n x))
+  (by
+    (induction n
+      ((zero () (show (= (List.toInit (List.replicate 0 x)) (Init.List.replicate 0 x)))
+         (rw List.replicate_zero)
+         (rw List.toInit.eq_1)
+         (rw Init.List.replicate_zero)
+         rfl)
+       (succ (k ih)
+         (show (= (List.toInit (List.replicate (+ k 1) x)) (Init.List.replicate (+ k 1) x)))
+         (rw List.replicate_succ)
+         (rw List.toInit.eq_2)
+         (rw ih)
+         (rw Init.List.replicate_succ)
+         rfl)))))
+
+;; ---- the functions that take a function, by their equations ---------------------------------------
+(theorem List.toInit_map ((a Type implicit) (b Type implicit) (f (-> a b)) (xs (List a)))
+  (= (List.toInit (List.map f xs)) (Init.List.map f (List.toInit xs)))
+  (by
+    (induction xs
+      ((nil () (rw List.map.eq_1) (rw List.toInit.eq_1) (rw List.toInit.eq_1) (rw Init.List.map_nil)
+         rfl)
+       (cons (x r ih) (rw List.map.eq_2) (rw List.toInit.eq_2) (rw List.toInit.eq_2) (rw ih)
+         (rw Init.List.map_cons)
+         rfl)))))
+;; the view's `filter` tests by `if`, and so does Lean's once `List.filter_cons` is cited
+(theorem List.toInit_filter ((a Type implicit) (p (-> a Bool)) (xs (List a)))
+  (= (List.toInit (List.filter p xs)) (Init.List.filter p (List.toInit xs)))
+  (by
+    (induction xs
+      ((nil () (rw List.filter.eq_1) (rw List.toInit.eq_1) (rw Init.List.filter_nil) rfl)
+       (cons (x r ih) (rw List.filter.eq_2) (rw List.toInit.eq_2) (rw Init.List.filter_cons)
+         (cases (p x) ((false () (reduce) (rw ih) rfl) (true () (reduce) (rw ih) rfl))))))))
+;; the value carried changes at each element: stated for every one
+(theorem List.foldl_toInit
+  ((a Type implicit) (b Type implicit) (f (-> a b a)) (init a) (xs (List b)))
+  (= (List.foldl f init xs) (Init.List.foldl f init (List.toInit xs)))
+  (by
+    (have every
+      (forall ((acc a)) (= (List.foldl f acc xs) (Init.List.foldl f acc (List.toInit xs))))
+      (induction xs
+        ((nil () (intro acc) (rw List.foldl.eq_1) (rw List.toInit.eq_1) (rw Init.List.foldl_nil) rfl)
+         (cons (x r ih) (intro acc) (rw List.foldl.eq_2) (rw List.toInit.eq_2)
+           (rw Init.List.foldl_cons)
+           (exact (ih (f acc x)))))))
+    (exact (every init))))
+(theorem List.foldr_toInit
+  ((a Type implicit) (b Type implicit) (f (-> a b b)) (init b) (xs (List a)))
+  (= (List.foldr f init xs) (Init.List.foldr f init (List.toInit xs)))
+  (by
+    (induction xs
+      ((nil () (rw List.foldr.eq_1) (rw List.toInit.eq_1) (rw Init.List.foldr_nil) rfl)
+       (cons (x r ih) (rw List.foldr.eq_2) (rw List.toInit.eq_2) (rw Init.List.foldr_cons) (rw ih)
+         rfl)))))
+(theorem List.any_toInit ((a Type implicit) (xs (List a)) (p (-> a Bool)))
+  (= (List.any xs p) (Init.List.any (List.toInit xs) p))
+  (by
+    (induction xs
+      ((nil () (rw List.any.eq_1) (rw List.toInit.eq_1) (rw Init.List.any_nil) rfl)
+       (cons (x r ih) (rw List.any.eq_2) (rw List.toInit.eq_2) (rw Init.List.any_cons) (rw ih) rfl)))))
+(theorem List.all_toInit ((a Type implicit) (xs (List a)) (p (-> a Bool)))
+  (= (List.all xs p) (Init.List.all (List.toInit xs) p))
+  (by
+    (induction xs
+      ((nil () (rw List.all.eq_1) (rw List.toInit.eq_1) (rw Init.List.all_nil) rfl)
+       (cons (x r ih) (rw List.all.eq_2) (rw List.toInit.eq_2) (rw Init.List.all_cons) (rw ih) rfl)))))

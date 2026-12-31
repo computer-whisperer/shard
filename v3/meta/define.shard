@@ -2435,13 +2435,18 @@
 ;; After a native inductive is admitted: T.casesOn (its recursor with the hypotheses unused,
 ;; universe polymorphic as Lean's; the recursor of a type of a block — a constructor carrying
 ;; the type under List or another inductive, types that name each other — with the other
-;; types' motives constant PUnit and their minors PUnit.unit, Lean's own shape), and for a type without parameters and indices whose recursor
-;; eliminates into every universe, T.noConfusionType, T.noConfusion and T.c.inj per constructor
-;; with fields — Lean 4.33's shapes read off the export (Nat's; a parametric type's shape
-;; generalizes the parameters twice with HEq on the fields and eq_of_heq, and is not
-;; generated). They are built of Init's Eq, Eq.ndrec, Eq.refl, And and And.intro. K
-;; checks each declaration; the generator's failure is nothing generated, never a refusal of
-;; the type.
+;; types' motives constant PUnit and their minors PUnit.unit, Lean's own shape), and for a type
+;; without parameters and indices whose recursor eliminates into every universe,
+;; T.noConfusionType, T.noConfusion and T.c.inj per constructor with fields — Lean 4.33's
+;; shapes read off the export (Nat's; a parametric type's noConfusion generalizes the
+;; parameters twice with HEq on the fields and eq_of_heq, and is not generated). A type WITH
+;; parameters has T.c.inj all the same, Lean's statement, by a proof that goes through no
+;; noConfusion (gen_pinjs): equality derives at its instances by it. The proof of a type
+;; without parameters stays the one through noConfusion — a stored proof's key takes in what
+;; its statement reaches, a derived equality's injectivity among it, so another proof of the
+;; same statement would stale every stored proof over such a type. They are built of Init's
+;; Eq, Eq.ndrec, Eq.refl, And and And.intro. K checks each declaration; the generator's
+;; failure is nothing generated, never a refusal of the type.
 (fn confusion_bundle ((es ESt) (sc Scope) (env CheckedEnv) (ind Name)) (List Declaration)
   (match (env_find env ind)
     ((some (InductInfo _ nparams nindices _ ctors _ _ _ _))
@@ -2453,7 +2458,7 @@
           (match (gen_cases_on t ind u nparams ctors)
             ((AuxErr _ _ _) nil)
             ((AuxOk t1 cds)
-             (if (< 0 nparams) cds
+             (if (< 0 nparams) (append cds (pinjs_of t1 ind nparams ctors))
              (match (gen_nct t1 ind u ctors)
                ((AuxErr _ _ _) cds)
                ((AuxOk t2 nds)
@@ -2464,6 +2469,11 @@
                      ((AuxErr _ _ _) (append cds (append nds ncs)))
                      ((AuxOk _ ijs) (append cds (append nds (append ncs ijs)))))))))))))))))
     (_ nil)))
+;; the injectivity theorems of a type with parameters, or none where one cannot be stated
+(fn pinjs_of ((t Tr) (ind Name) (nparams Int) (ctors (List Name))) (List Declaration)
+  (match (gen_pinjs t ind nparams ctors ctors nil)
+    ((AuxErr _ _ _) nil)
+    ((AuxOk _ ijs) ijs)))
 ;; the recursor's one level parameter (the motive's universe); None for an eliminator into Prop
 (fn rec_level ((env CheckedEnv) (ind Name)) (Option Name)
   (match (env_find env (name_append ind (n1 (sym "rec"))))
@@ -2593,16 +2603,20 @@
          ((Prod.mk t1 ih) (open_ihs_dep t1 r motive u inds (cons ih acc))))
        (open_ihs_dep t r motive u inds acc)))))
 
-;; a constructor's fields as locals of a binder info, and the constructor applied to them
-;; (a type without parameters: the fields' types are closed)
-(fn open_ctor_bi ((t Tr) (c Name) (bi BinderInfo)) (Prod Tr (Option (Prod (List Expr) Expr)))
+;; a constructor's fields as locals of a binder info, at the locals `ps` of its type's
+;; parameters (none for a type without), and the constructor applied to both
+(fn open_ctor_bi ((t Tr) (c Name) (ps (List Expr)) (bi BinderInfo))
+  (Prod Tr (Option (Prod (List Expr) Expr)))
   (match (env_find (tr_env t) c)
     ((some info)
-     (match (ctor_locals t (ci_type info) bi nil (budget_depth))
-       ((Prod.mk t1 none) (Prod.mk t1 none))
-       ((Prod.mk t1 (some fvs))
-        (match (tr_apps t1 (mk_const c nil) fvs)
-          ((Prod.mk t2 cterm) (Prod.mk t2 (some (Prod.mk fvs cterm))))))))
+     (match (inst_params (Tr.w t) (ci_type info) ps)
+       ((Prod.mk w1 none) (Prod.mk (tr_set_w t w1) none))
+       ((Prod.mk w1 (some fty))
+        (match (ctor_locals (tr_set_w t w1) fty bi nil (budget_depth))
+          ((Prod.mk t1 none) (Prod.mk t1 none))
+          ((Prod.mk t1 (some fvs))
+           (match (tr_apps t1 (mk_const c nil) (append ps fvs))
+             ((Prod.mk t2 cterm) (Prod.mk t2 (some (Prod.mk fvs cterm))))))))))
     (none (Prod.mk t none))))
 (fn ctor_locals ((t Tr) (ty Expr) (bi BinderInfo) (acc (List Expr)) (fuel Int))
   (Prod Tr (Option (List Expr)))
@@ -2610,7 +2624,8 @@
   (if (< fuel 0) (Prod.mk t none)
   (match ty
     ((Pi _ n _ dom body)
-     (if (has_fvar dom) (Prod.mk t none)  ; a dependent field: the HEq shape, not generated
+     ;; a field whose type names a field before it: the HEq shape, not generated
+     (if (mentions_any dom (pd_fvar_ids acc)) (Prod.mk t none)
      (match (tr_local_bi t n dom bi)
        ((Prod.mk t1 fv)
         (match (tr_inst1 t1 body fv)
@@ -2693,7 +2708,7 @@
   (match ctors
     (nil (Prod.mk t (some (rev acc))))
     ((cons c r)
-     (match (open_ctor_bi t c BDefault)
+     (match (open_ctor_bi t c nil BDefault)
        ((Prod.mk t1 none) (Prod.mk t1 none))
        ((Prod.mk t1 (some (Prod.mk fs _)))
         (match (nct_inner t1 c fs p all nil)
@@ -2711,7 +2726,7 @@
   (match ctors
     (nil (Prod.mk t (some (rev acc))))
     ((cons c2 r)
-     (match (open_ctor_bi t c2 BDefault)
+     (match (open_ctor_bi t c2 nil BDefault)
        ((Prod.mk t1 none) (Prod.mk t1 none))
        ((Prod.mk t1 (some (Prod.mk fs2 _)))
         (match (if (name_eq c c2) (nct_same t1 fs fs2 p) (Prod.mk t1 (some p)))
@@ -2800,7 +2815,7 @@
   (match ctors
     (nil (Prod.mk t (some (rev acc))))
     ((cons c r)
-     (match (open_ctor_bi t c BDefault)
+     (match (open_ctor_bi t c nil BDefault)
        ((Prod.mk t1 none) (Prod.mk t1 none))
        ((Prod.mk t1 (some (Prod.mk fs _)))
         (match (nc_k_type t1 p fs)
@@ -2833,6 +2848,7 @@
         (match (tr_apps t1 (mk_const (nm_eq_refl) (list v)) (list fty f))
           ((Prod.mk t2 rf) (refls_of t2 r (cons rf acc)))))))))
 
+;; T.c.inj of a type WITHOUT parameters, through its noConfusion:
 ;; T.c.inj : ∀ {fs} {fs'}, Eq (c fs) (c fs') → And (Eq f1 f1') (And … ) — a constructor with fields
 ;;   := λ fs fs' h. T.noConfusion.{0} CONJ (c fs) (c fs') h (λ f_eqs. And.intro _ _ e1 (And.intro …))
 (fn gen_injs ((t Tr) (ind Name) (ctors (List Name)) (acc (List Declaration))) TrAux
@@ -2840,14 +2856,14 @@
   (match ctors
     (nil (AuxOk t (rev acc)))
     ((cons c r)
-     (match (open_ctor_bi t c BImplicit)
+     (match (open_ctor_bi t c nil BImplicit)
        ((Prod.mk t1 none)
         (AuxErr t1 (sym "equation_form") "inj: a constructor could not be opened"))
        ((Prod.mk t1 (some (Prod.mk fs cterm)))
         (match fs
           (nil (gen_injs t1 ind r acc))
           (_
-            (match (open_ctor_bi t1 c BImplicit)
+            (match (open_ctor_bi t1 c nil BImplicit)
               ((Prod.mk t2 none)
                (AuxErr t2 (sym "equation_form") "inj: a constructor could not be opened"))
               ((Prod.mk t2 (some (Prod.mk fs2 cterm2)))
@@ -2886,6 +2902,146 @@
                                   (let ((n (name_append c (n1 (sym "inj")))))
                                     (AuxOk t9 (list (ThmDecl (ConstantVal n nil ty) value (list n)))))))))))))))))))))))))
     ((Prod.mk t0 _) (AuxErr t0 (sym "equation_form") "inj: the type's sort"))))
+;; T.c.inj of a type WITH parameters, which has no noConfusion here:
+;; T.c.inj : ∀ {ps} {fs} {fs'}, Eq (c ps fs) (c ps fs') → And (Eq f1 f1') (And … ) — a constructor
+;; with fields; Lean's statement. The proof is direct, the equation's recursor at a motive
+;; that takes the right side apart —
+;;   := λ ps fs fs' h. Eq.ndrec.{0, w} (T ps) (c ps fs)
+;;        (λ x. T.casesOn.{1} ps (λ _. Prop) x (λ gs. CONJ fs gs)…) REFLS (c ps fs') h
+;; where c's own minor is the conjunction against the fields met, any other constructor's the
+;; conjunction of c's fields with themselves (a proposition that names none of its fields), and
+;; REFLS proves that one: And.intro _ _ (Eq.refl f1) …. K finds the motive at each side by
+;; unfolding casesOn at a constructor.
+(fn gen_pinjs
+  ((t Tr) (ind Name) (nparams Int) (all (List Name)) (ctors (List Name)) (acc (List Declaration)))
+  TrAux
+  (measure (struct ctors))
+  (match ctors
+    (nil (AuxOk t (rev acc)))
+    ((cons c r)
+     (match (gen_pinj t ind nparams all c)
+       ((AuxErr t1 e m) (AuxErr t1 e m))
+       ((AuxOk t1 ds) (gen_pinjs t1 ind nparams all r (append (rev ds) acc)))))))
+;; one constructor's theorem; none for a constructor without fields
+(fn gen_pinj ((t Tr) (ind Name) (nparams Int) (all (List Name)) (c Name)) TrAux
+  (match (env_find (tr_env t) ind)
+    (none (AuxErr t (sym "unknown_constant") (show_name ind)))
+    ((some info)
+     (match (open_params_bi t (ci_type info) nparams nil)
+       ((Prod.mk t1 none)
+        (AuxErr t1 (sym "equation_form") "inj: the parameters could not be opened"))
+       ((Prod.mk t1 (some ps))
+        (match (open_ctor_bi t1 c ps BImplicit)
+          ((Prod.mk t2 none)
+           (AuxErr t2 (sym "equation_form") "inj: a constructor could not be opened"))
+          ((Prod.mk t2 (some (Prod.mk fs cterm)))
+           (match fs
+             (nil (AuxOk t2 nil))
+             (_
+               (match (open_ctor_bi t2 c ps BImplicit)
+                 ((Prod.mk t3 none)
+                  (AuxErr t3 (sym "equation_form") "inj: a constructor could not be opened"))
+                 ((Prod.mk t3 (some (Prod.mk fs2 cterm2)))
+                  (gen_pinj_at t3 ind all c ps fs cterm fs2 cterm2))))))))))))
+(fn gen_pinj_at
+  ((t Tr)
+   (ind Name)
+   (all (List Name))
+   (c Name)
+   (ps (List Expr))
+   (fs (List Expr))
+   (cterm Expr)
+   (fs2 (List Expr))
+   (cterm2 Expr))
+  TrAux
+  (match (tr_apps t (mk_const ind nil) ps)
+    ((Prod.mk ta tyapp)
+     (match (tr_infer ta tyapp)
+       ((Prod.mk t0 (some (Sort _ w)))
+        (match (tr_apps t0 (mk_const (nm_eq) (list w)) (list tyapp cterm cterm2))
+          ((Prod.mk t1 hty)
+           (match (tr_local t1 (n1 (sym "h")) hty)
+             ((Prod.mk t2 h)
+              (match (conj_of t2 fs fs2)
+                ((Prod.mk t3 none) (AuxErr t3 (sym "equation_form") "inj: a field's type"))
+                ((Prod.mk t3 (some conj))
+                 (match (inj_refl t3 fs)
+                   ((Prod.mk t4 none) (AuxErr t4 (sym "equation_form") "inj: the conjunction"))
+                   ((Prod.mk t4 (some (Prod.mk same refls)))
+                    (match (inj_minors t4 c ps fs same all nil)
+                      ((Prod.mk t5 none)
+                       (AuxErr t5 (sym "equation_form") "inj: a constructor could not be opened"))
+                      ((Prod.mk t5 (some minors))
+                       (match (inj_motive t5 ind ps tyapp minors)
+                         ((Prod.mk t6 motive)
+                          (match
+                            (tr_apps t6 (mk_const (n2 (sym "Eq") (sym "ndrec")) (list LZero w))
+                              (list tyapp cterm motive refls cterm2 h))
+                            ((Prod.mk t7 value0)
+                             (let ((binders (append ps (append fs (append fs2 (list h))))))
+                               (match (tr_lams t7 binders value0)
+                                 ((Prod.mk t8 value)
+                                  (match (tr_pis t8 binders conj)
+                                    ((Prod.mk t9 ty)
+                                     (let ((n (name_append c (n1 (sym "inj")))))
+                                       (AuxOk t9
+                                         (list (ThmDecl (ConstantVal n nil ty) value (list n)))))))))))))))))))))))))
+       ((Prod.mk t0 _) (AuxErr t0 (sym "equation_form") "inj: the type's sort"))))))
+;; And (Eq f1 g1) (And …) over two openings of one constructor's fields
+(fn conj_of ((t Tr) (fs (List Expr)) (gs (List Expr))) (Prod Tr (Option Expr))
+  (match (field_eq_locals t fs gs nil)
+    ((Prod.mk t1 none) (Prod.mk t1 none))
+    ((Prod.mk t1 (some eqs))
+     (match (eq_types t1 eqs nil)
+       ((Prod.mk t2 none) (Prod.mk t2 none))
+       ((Prod.mk t2 (some etys)) (Prod.mk t2 (some (and_nest etys))))))))
+;; the conjunction of a constructor's fields with themselves, and its proof by Eq.refl
+(fn inj_refl ((t Tr) (fs (List Expr))) (Prod Tr (Option (Prod Expr Expr)))
+  (match (field_eq_locals t fs fs nil)
+    ((Prod.mk t1 none) (Prod.mk t1 none))
+    ((Prod.mk t1 (some eqs))
+     (match (eq_types t1 eqs nil)
+       ((Prod.mk t2 none) (Prod.mk t2 none))
+       ((Prod.mk t2 (some etys))
+        (match (refls_of t2 fs nil)
+          ((Prod.mk t3 none) (Prod.mk t3 none))
+          ((Prod.mk t3 (some refls))
+           (match (and_intro_nest t3 etys refls)
+             ((Prod.mk t4 none) (Prod.mk t4 none))
+             ((Prod.mk t4 (some proof)) (Prod.mk t4 (some (Prod.mk (and_nest etys) proof))))))))))))
+;; the minors of the motive's casesOn, one a constructor of the type: c's own the conjunction
+;; of its fields `fs` against the fields met, any other's `same`
+(fn inj_minors
+  ((t Tr)
+   (c Name)
+   (ps (List Expr))
+   (fs (List Expr))
+   (same Expr)
+   (ctors (List Name))
+   (acc (List Expr)))
+  (Prod Tr (Option (List Expr)))
+  (measure (struct ctors))
+  (match ctors
+    (nil (Prod.mk t (some (rev acc))))
+    ((cons d r)
+     (match (open_ctor_bi t d ps BDefault)
+       ((Prod.mk t1 none) (Prod.mk t1 none))
+       ((Prod.mk t1 (some (Prod.mk gs _)))
+        (match (if (name_eq c d) (conj_of t1 fs gs) (Prod.mk t1 (some same)))
+          ((Prod.mk t2 none) (Prod.mk t2 none))
+          ((Prod.mk t2 (some body))
+           (match (tr_lams t2 gs body)
+             ((Prod.mk t3 minor) (inj_minors t3 c ps fs same r (cons minor acc)))))))))))
+;; λ (x : T ps). T.casesOn.{1} ps (λ _. Prop) x minors…
+(fn inj_motive ((t Tr) (ind Name) (ps (List Expr)) (tyapp Expr) (minors (List Expr))) (Prod Tr Expr)
+  (match (const_motive t tyapp (mk_sort LZero))
+    ((Prod.mk t1 kmotive)
+     (match (tr_local t1 (n1 (sym "x")) tyapp)
+       ((Prod.mk t2 x)
+        (match
+          (tr_apps t2 (mk_const (nm_cases_on ind) (list (LSucc LZero)))
+            (append ps (cons kmotive (cons x minors))))
+          ((Prod.mk t3 body) (tr_lams t3 (list x) body))))))))
 ;; the types of the equation locals
 (fn eq_types ((t Tr) (eqs (List Expr)) (acc (List Expr))) (Prod Tr (Option (List Expr)))
   (measure (struct eqs))

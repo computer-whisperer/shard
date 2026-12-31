@@ -1,0 +1,254 @@
+;;; v3/std/list/list.shard — the implementation of the library's list, behind the view beside
+;;; it, in the view's order. No function here keeps a frame for an element: every recursion is
+;;; a loop that carries what it has made so far and hands it back at the end, so a list of any
+;;; length is walked in constant stack. `length` counts up; `reverse` turns the list onto an
+;;; empty one; `append` turns its first list and turns that onto the second; `take` collects
+;;; turned and turns back at the end; `replicate` puts the element onto what it has made;
+;;; `drop` and `get?` are loops as their equations read, and `head?` is one match. A loop's
+;;; defining equations are proven of the loop, from an invariant that says what it makes of
+;;; what it carries; the further requirements follow from the requirements above them, by
+;;; induction on the list. The helpers are private and named `l_…`.
+(use Init Eq Nat Not if_neg if_pos)
+(use Init.Option none some)
+
+;; ---- measured -----------------------------------------------------------------------------------
+;; the count so far, up by one an element
+(fn l_len ((a Type) (xs (List a)) (n Nat)) Nat
+  (measure (struct xs))
+  (match xs
+    (List.nil n)
+    ((List.cons _ r) (l_len r (+ n 1)))))
+(fn List.length ((a Type) (xs (List a))) Nat (l_len xs 0))
+;; a count begun at `n` is the count begun at 0, and `n` more
+(theorem l_len_acc ((a Type) (xs (List a))) (forall ((n Nat)) (= (l_len xs n) (+ (l_len xs 0) n)))
+  (by
+    (induction xs
+      ((nil () (intro n) (reduce) (arith))
+       (cons (x r ih) (intro n) (reduce) (rw (ih (+ n 1))) (rw (ih 1)) (arith))))))
+(fulfills List.length_nil (by rfl))
+(fulfills List.length_cons (exact (l_len_acc a xs 1)))
+
+;; ---- joined -------------------------------------------------------------------------------------
+;; a list turned onto another: the loop the join, the turn and the cut are made of
+(fn l_rev ((a Type) (xs (List a)) (acc (List a))) (List a)
+  (measure (struct xs))
+  (match xs
+    (List.nil acc)
+    ((List.cons x r) (l_rev r (List.cons x acc)))))
+;; the first list turned, and that turned onto the second
+(fn List.append ((a Type) (xs (List a)) (ys (List a))) (List a) (l_rev (l_rev xs List.nil) ys))
+;; a list turned onto `acc`, and that onto `ys`, is `acc` turned onto the two joined
+(theorem l_rev_rev ((a Type) (xs (List a)))
+  (forall ((acc (List a)) (ys (List a)))
+    (= (l_rev (l_rev xs acc) ys) (l_rev acc (List.append xs ys))))
+  (by
+    (induction xs
+      ((nil () (intro acc ys) rfl)
+       (cons (x r ih) (intro acc ys) (unfold List.append) (reduce) (rw (ih (List.cons x acc) ys))
+         (rw (ih (List.cons x List.nil) ys))
+         rfl)))))
+(fulfills List.nil_append (by rfl))
+(fulfills List.cons_append (exact (l_rev_rev a xs (List.cons x List.nil) ys)))
+(fulfills List.append_nil
+  (by
+    (induction xs
+      ((nil () (rw List.nil_append) rfl) (cons (x r ih) (rw List.cons_append) (rw ih) rfl)))))
+(fulfills List.append_assoc
+  (by
+    (induction xs
+      ((nil () (rw List.nil_append) (rw List.nil_append) rfl)
+       (cons (x r ih) (rw List.cons_append) (rw List.cons_append) (rw List.cons_append) (rw ih) rfl)))))
+(fulfills List.length_append
+  (by
+    (induction xs
+      ((nil () (rw List.nil_append) (rw List.length_nil) (arith))
+       (cons (x r ih) (rw List.cons_append) (rw List.length_cons) (rw List.length_cons) (rw ih)
+         (arith))))))
+
+;; ---- turned -------------------------------------------------------------------------------------
+;; the list turned onto an empty one
+(fn List.reverse ((a Type) (xs (List a))) (List a) (l_rev xs List.nil))
+;; a list turned onto `acc` is the list turned, joined to `acc`
+(theorem l_rev_acc ((a Type) (xs (List a)))
+  (forall ((acc (List a))) (= (l_rev xs acc) (List.append (l_rev xs List.nil) acc)))
+  (by
+    (induction xs
+      ((nil () (intro acc) rfl)
+       (cons (x r ih) (intro acc) (reduce) (rw (ih (List.cons x acc)))
+         (rw (ih (List.cons x List.nil)))
+         (rw List.append_assoc)
+         rfl)))))
+(fulfills List.reverse_nil (by rfl))
+(fulfills List.reverse_cons (exact (l_rev_acc a xs (List.cons x List.nil))))
+(fulfills List.length_reverse
+  (by
+    (induction xs
+      ((nil () rfl)
+       (cons (x r ih) (rw List.reverse_cons) (rw List.length_append) (rw ih) (rw List.length_cons)
+         (rw List.length_cons)
+         (rw List.length_nil)
+         (arith))))))
+(fulfills List.reverse_append
+  (by
+    (induction xs
+      ((nil () (rw List.nil_append) (rw List.reverse_nil) (rw List.append_nil) rfl)
+       (cons (x r ih) (rw List.cons_append) (rw List.reverse_cons) (rw ih) (rw List.reverse_cons)
+         (rw List.append_assoc)
+         rfl)))))
+(fulfills List.reverse_reverse
+  (by
+    (induction xs
+      ((nil () rfl) (cons (x r ih) (rw List.reverse_cons) (rw List.reverse_append) (rw ih) rfl)))))
+
+;; ---- cut ----------------------------------------------------------------------------------------
+;; the elements taken so far, last first, turned back where the count or the list ends
+(fn l_take ((a Type) (n Nat) (xs (List a)) (acc (List a))) (List a)
+  (measure (struct xs))
+  (match xs
+    (List.nil (l_rev acc List.nil))
+    ((List.cons x r) (if (= n 0) (l_rev acc List.nil) (l_take (- n 1) r (List.cons x acc))))))
+(fn List.take ((a Type) (n Nat) (xs (List a))) (List a) (l_take n xs List.nil))
+;; what the loop makes onto `acc` is `acc` turned onto what it makes onto nothing
+(theorem l_take_acc ((a Type) (xs (List a)))
+  (forall ((n Nat) (acc (List a))) (= (l_take n xs acc) (l_rev acc (l_take n xs List.nil))))
+  (by
+    (induction xs
+      ((nil () (intro n acc) rfl)
+       (cons (x r ih) (intro n acc) (rw l_take.eq_2) (rw l_take.eq_2)
+         (cases (Nat.decEq n 0)
+           ((isFalse (h) (rw (if_neg h)) (rw (if_neg h)) (rw (ih (- n 1) (List.cons x acc)))
+              (rw (ih (- n 1) (List.cons x List.nil)))
+              rfl)
+            (isTrue (h) (rw (if_pos h)) (rw (if_pos h)) rfl))))))))
+(fulfills List.take_zero (by (cases xs ((nil () rfl) (cons (x r) rfl)))))
+(fulfills List.take_nil (by rfl))
+(fulfills List.take_succ_cons (exact (l_take_acc a xs n (List.cons x List.nil))))
+;; a count that is not 0 is one more than the count before it: the form the laws of a count
+;; and a longer list are stated in
+(theorem l_pred ((n Nat) (h (Not (= n 0)))) (= n (+ (- n 1) 1))
+  (exact (Eq.symm (Nat.sub_add_cancel (Nat.pos_of_ne_zero h)))))
+;; three laws are proven for every count at once, by induction on the list: the length of
+;; what is taken, the length of what is left, and the two joined
+(theorem l_len_take ((a Type) (xs (List a)))
+  (forall ((n Nat)) (= (List.length (List.take n xs)) (Nat.min n (List.length xs))))
+  (by
+    (induction xs
+      ((nil () (intro n) (rw List.take_nil) (rw List.length_nil) (exact (Eq.symm (Nat.min_zero n))))
+       (cons (x r ih) (intro n)
+         (cases (Nat.decEq n 0)
+           ((isFalse (h) (rw (l_pred n h)) (rw List.take_succ_cons) (rw List.length_cons)
+              (rw List.length_cons)
+              (rw (ih (- n 1)))
+              (exact (Eq.symm (Nat.add_min_add_right (- n 1) (List.length r) 1))))
+            (isTrue (h) (rw h) (rw List.take_zero) (rw List.length_nil)
+              (exact (Eq.symm (Nat.zero_min (List.length (List.cons x r)))))))))))))
+(fulfills List.length_take (exact (l_len_take a xs n)))
+;; a loop as its equations read: the list is handed back where the count ends
+(fn List.drop ((a Type) (n Nat) (xs (List a))) (List a)
+  (measure (struct xs))
+  (match xs
+    (List.nil List.nil)
+    ((List.cons _ r) (if (= n 0) xs (List.drop (- n 1) r)))))
+(fulfills List.drop_zero (by (cases xs ((nil () rfl) (cons (x r) rfl)))))
+(fulfills List.drop_nil (by rfl))
+(fulfills List.drop_succ_cons (by rfl))
+(theorem l_len_drop ((a Type) (xs (List a)))
+  (forall ((n Nat)) (= (List.length (List.drop n xs)) (- (List.length xs) n)))
+  (by
+    (induction xs
+      ((nil () (intro n) (rw List.drop_nil) (rw List.length_nil) (exact (Eq.symm (Nat.zero_sub n))))
+       (cons (x r ih) (intro n)
+         (cases (Nat.decEq n 0)
+           ((isFalse (h) (rw (l_pred n h)) (rw List.drop_succ_cons) (rw List.length_cons)
+              (rw (ih (- n 1)))
+              (exact (Eq.symm (Nat.add_sub_add_right (List.length r) 1 (- n 1)))))
+            (isTrue (h) (rw h) (rw List.drop_zero) rfl))))))))
+(fulfills List.length_drop (exact (l_len_drop a xs n)))
+(theorem l_take_drop ((a Type) (xs (List a)))
+  (forall ((n Nat)) (= (List.append (List.take n xs) (List.drop n xs)) xs))
+  (by
+    (induction xs
+      ((nil () (intro n) (rw List.take_nil) (rw List.nil_append) (rw List.drop_nil) rfl)
+       (cons (x r ih) (intro n)
+         (cases (Nat.decEq n 0)
+           ((isFalse (h) (rw (l_pred n h)) (rw List.take_succ_cons) (rw List.drop_succ_cons)
+              (rw List.cons_append)
+              (rw (ih (- n 1)))
+              rfl)
+            (isTrue (h) (rw h) (rw List.take_zero) (rw List.nil_append) (rw List.drop_zero) rfl))))))))
+(fulfills List.take_append_drop (exact (l_take_drop a xs n)))
+
+;; ---- read ---------------------------------------------------------------------------------------
+;; a loop as its equations read, and one match
+(fn List.get? ((a Type) (xs (List a)) (i Nat)) (Option a)
+  (measure (struct xs))
+  (match xs
+    (List.nil none)
+    ((List.cons x r) (if (= i 0) (some x) (List.get? r (- i 1))))))
+(fulfills List.get?_nil (by rfl))
+(fulfills List.get?_cons_zero (by rfl))
+(fulfills List.get?_cons_succ (by rfl))
+(fn List.head? ((a Type) (xs (List a))) (Option a)
+  (match xs
+    (List.nil none)
+    ((List.cons x _) (some x))))
+(fulfills List.head?_nil (by rfl))
+(fulfills List.head?_cons (by rfl))
+
+;; ---- made ---------------------------------------------------------------------------------------
+;; the count down, the element put onto what is made so far
+(fn l_rep ((a Type) (n Nat) (x a) (acc (List a))) (List a)
+  (measure n)
+  (if (= n 0) acc (l_rep (- n 1) x (List.cons x acc))))
+(fulfills l_rep.dec_1 (by (intro a p h) (exact (Nat.sub_one_lt h))))
+(fn List.replicate ((a Type) (n Nat) (x a)) (List a) (l_rep n x List.nil))
+(theorem l_rep_zero ((a Type) (x a) (acc (List a))) (= (l_rep 0 x acc) acc)
+  (by (rw l_rep.eq_1) rfl))
+(theorem l_rep_succ ((a Type) (n Nat) (x a) (acc (List a)))
+  (= (l_rep (+ n 1) x acc) (l_rep n x (List.cons x acc)))
+  (by (rw l_rep.eq_1) rfl))
+;; the element put onto what the loop carries may stand first of what it makes
+(theorem l_rep_acc ((a Type) (n Nat) (x a))
+  (forall ((acc (List a))) (= (l_rep n x (List.cons x acc)) (List.cons x (l_rep n x acc))))
+  (by
+    (induction n
+      ((zero () (intro acc) (show (= (l_rep 0 x (List.cons x acc)) (List.cons x (l_rep 0 x acc))))
+         (rw l_rep_zero)
+         (rw l_rep_zero)
+         rfl)
+       (succ (m ih) (intro acc)
+         (show (= (l_rep (+ m 1) x (List.cons x acc)) (List.cons x (l_rep (+ m 1) x acc))))
+         (rw l_rep_succ)
+         (rw l_rep_succ)
+         (rw (ih (List.cons x acc)))
+         rfl)))))
+(fulfills List.replicate_zero (exact (l_rep_zero a x List.nil)))
+(fulfills List.replicate_succ
+  (by (unfold List.replicate) (rw l_rep_succ) (exact (l_rep_acc a n x List.nil))))
+(fulfills List.length_replicate
+  (by
+    (induction n
+      ((zero () (show (= (List.length (List.replicate 0 x)) 0)) (rw List.replicate_zero)
+         (rw List.length_nil)
+         rfl)
+       (succ (m ih) (show (= (List.length (List.replicate (+ m 1) x)) (+ m 1)))
+         (rw List.replicate_succ)
+         (rw List.length_cons)
+         (rw ih)
+         rfl)))))
+
+;; ---- the functions that take a function ---------------------------------------------------------
+;; the view states them in full; its two requirements of `map` are proven of that text
+(fulfills List.length_map
+  (by
+    (induction xs
+      ((nil () (rw List.map.eq_1) rfl)
+       (cons (x r ih) (rw List.map.eq_2) (rw List.length_cons) (rw List.length_cons) (rw ih) rfl)))))
+(fulfills List.map_append
+  (by
+    (induction xs
+      ((nil () (rw List.nil_append) (rw List.map.eq_1) (rw List.nil_append) rfl)
+       (cons (x r ih) (rw List.cons_append) (rw List.map.eq_2) (rw List.map.eq_2)
+         (rw List.cons_append)
+         (rw ih)
+         rfl)))))
