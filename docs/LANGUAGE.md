@@ -170,17 +170,25 @@ library — `missing_file`, which names where the file was looked for, or `missi
 for the text module a literal brings (`v3/pins/readings/far_text`; `std_test.sh`,
 `plain_test.sh`).
 
-**`Init`.** The loader is given one pinned export of Lean's `Init` library and an index
-of it (`--init`, `--init-index`). Every file sees it, and it is no file: it needs no import,
+**`Init`.** Lean's library `Init` is a reference: the standard library (`v3/std`) owns the
+definitions the toolchain and a program run, proven equal to Lean's in files no program loads
+(`v3/std/tie/`), and is to own all of them in time — text and bytes are the library's today,
+lists are next, the rest is still Init's (`LAW.md` §1 and §6, 58). TODAY every load still
+reads `Init`: the loader is given one pinned export of it and an index of that export
+(`--init`, `--init-index`), every file sees it, and it is no file: it needs no import,
 and `(import Init)` is refused. WHAT A FILE'S LINES DECIDE IS WHICH OF ITS NAMES ARE OPEN
 (`LAW.md` §6, 66). A name of Lean's library is cited IN FULL, `Init.Nat.add_comm`, from any
 file; or BARE under a `use` of `Init` — `(use Init Nat List)` for the names whose first
 component is `Nat` or `List`, `(use Init)` for all of them. A bare name no line opens is
 `unknown_constant: Nat: a name of Lean's library, which no line of this file opens — write
 Init.Nat, or open it: (use Init Nat)` (`unknown_type`, `unknown_head` for a program). The
-language's own forms turn on no line: a numeral, a string, `(= a b)`, `(+ a b)`, `(if …)`,
+language's own forms turn on no line: a numeral, `(= a b)`, `(+ a b)`, `(if …)`,
 `(match …)`, `(list …)` name Lean's constants by their identity, and so does every name a
 tool writes into source — a derived function, a measure's pair —, which is cited in full.
+That is the dependence on `Init` that remains beside the areas not yet ported, and why every
+load reads the export: this core is the last to move, and how is not designed. A string
+literal turns on no line either, and is the library's text ("A string literal is the
+library's text").
 A line is EXACT: it names the first components the file cites bare and no others, and the
 names of the blocks the file's sidecar holds count as the file's own, as for any `use`. An
 implementation is read after its view's leading directives, so what those open is open in
@@ -220,9 +228,9 @@ gets in"; what is believed for it: `LAW.md` §4).
   from a type it meets, which is neither in the file's text nor in the fixed set, is fetched when
   a reading of a declaration is refused for lack of it, and the declaration is read again
   (`init_fetch_second`).
-- `(import Init)` is no form: `LOAD-ERROR FILE bad_import: (import Init): Lean's library is no
-  file and needs no import — cite a name of it in full, Init.NAME, or open the names the file
-  cites: (use Init NAME…)` (`init_import_line`).
+- `(import Init)` is no form today: `LOAD-ERROR FILE bad_import: (import Init): Lean's library
+  is no file and needs no import — cite a name of it in full, Init.NAME, or open the names the
+  file cites: (use Init NAME…)` (`init_import_line`).
 - Where a name of Lean's library is open, a name of the file can meet it, and the two are
   refused, never chosen between (`LAW.md` §6, 11). A type `Bool` the file declares beside an
   open `Bool` of Init's is `ambiguous_type` where it is cited bare (`same_spelled`), and a
@@ -237,8 +245,10 @@ gets in"; what is believed for it: `LAW.md` §4).
 
 A library that is plain files is read by every load that imports it, and four fifths of such a
 load is the checking of proofs it has checked before. A load given `--proved DIR` (the view's
-`session_proved`) keeps, of each file it checks, a record of that check under DIR, and a later
-load that finds the same bytes takes the file's theorems by their statements. The source file
+`session_proved`) keeps, of each plain file it checks, a record of that check under DIR, and a
+later load that finds the same bytes takes the file's theorems by their statements. It serves
+plain files alone: no record is written of a view, of an implementation, nor of a file that
+sees a view ("Limits", below). The source file
 is the one artifact: a record holds no copy of it and no term, and a load without the flag
 checks every proof, as it always did.
 
@@ -330,7 +340,7 @@ is made: a `LINK` record is K's check, in that load, of everything under a view'
 caller sees to that. The count at a record's end is against accident, not against whoever can
 write DIR: a record written by hand makes a load pass over every proof it names.
 
-What it saves (`DECISIONS.md`, Measured): the library's thirteen files load in three fifths of
+What it saves (`DECISIONS.md`, Measured): the library loads in three fifths of
 the work, the x86 trial's proofs and the compile pass's theorem in three tenths.
 
 ### `use`
@@ -401,8 +411,12 @@ Programs resolve function and constructor names by the same candidates; their re
 
 ### The naming law
 
-Lean's declarations keep Lean's names, and nothing else may take them. A file gives an Init
-function a body that runs by attaching one (`realize`), never by declaring a namesake.
+No declaration takes the identity of a declaration of Lean's `Init`. The library's own
+function carries Lean's word for the same idea under the library's module
+(`std.string.String.append`), and a file opens the one or the other: a name two visible things
+answer is refused. A `realize` that attaches a program to one of Init's functions is the older
+route: the files beside the ties use it (`v3/std/tie/`), and the list file
+(`v3/std/list.shard`) until lists become a module of the library.
 
 | Rule | What is refused |
 |---|---|
@@ -602,10 +616,14 @@ DIR's. The **implementation** is `DIR/BASE.shard`, BASE being DIR's last compone
 | `type`, `def`, `abbrev`, `opaque`, `structure`, `inductive`, a trusted `axiom` | themselves, in full | as declared: a consumer's function matches on the `type`'s constructors, and its definitions and theorems over the others are accepted |
 | `(derive TYPE (CAPABILITY by NAME)…)` | a registration: at a type the view declares, the capability is the procedure the view names — `(derive Handle (eq by Handle.same))` under `(sig fn Handle.same ((a Handle) (b Handle)) (Decidable (= a b)))` | the entry, with the view: `(if (= a b) …)` at the type calls the procedure, and a type of the consumer's over it derives through it (`v3/pins/loader/view_derive`) |
 
-A view holds no `fn`, `extern`, `realize`, `fulfills` or `bin`, and no `derive` that generates
-functions (`LOAD-ERROR … view_form`),
-nor a `record`, which is refused as the functions it expands to (`view_form: fn: a view holds
-declarations and parameters, never bodies`). A registration for a type the view does not
+A view is its module's spec: what it declares, and what it states in full. TODAY it states
+types and definitions in full and holds no function with a program: a `fn`, `extern`,
+`realize`, `fulfills` or `bin` and a `derive` that generates functions are refused there
+(`LOAD-ERROR … view_form`), and so is a `record`, as the functions it expands to (the loader's
+words: `view_form: fn: a view holds declarations and parameters, never bodies`). That is the
+limit of what is built, not a principle: a function that takes a function is to stand in a
+view in full, since each consumer makes its own instance from the text, and that is not
+built. A registration for a type the view does not
 declare is `REFUSE DIR.derive view_derive` (`v3/pins/loader/view_derive_foreign`): an entry is
 visible wherever its module is, and a consumer registers for any other type itself. `sig` and
 `requirement` stand nowhere but in a view
@@ -1001,7 +1019,9 @@ still without a program (`v3/pins/loader/def_struct/main.shard`); it gets a prog
 `pending_obligation`. An axiom the file lists under `trusts` is recorded `PARAM NAME axiom`; one
 it does not list is refused, `POLICY NAME outside the policy: NAME`.
 
-**`realize`** attaches a program to a definition K already holds, typically one of Init's. The
+**`realize`** attaches a program to a definition K already holds. For one of Init's functions
+that is the older route ("The naming law"): the list file (`v3/std/list.shard`) and the files
+beside the ties use it, and lists are next to become a module of the library. The
 supplied form states the signature (checked against the erasure of the definition's type) and a
 body; one theorem per leaf of the body's leading matches, `NAME.realize_N`, states that the
 definition equals the body there, proven by `Eq.refl` or by the theorems an `(equations THM…)`
@@ -1025,8 +1045,10 @@ under the file's module path, and a `def` and a program-only `fn` may not share 
 NAME name_taken`. A Lean keyword with no form here (`partial`, `mutual`, `termination_by`,
 `noncomputable`, `universe`, `deriving`, `open`, `lemma`, `notation`, …) is `READ-ERROR FILE
 lean_form` with the spelling to use; `instance`, `class`, `namespace`, `section`, `variable` are
-`reserved_form`; anything else is `unknown_form`. In a view, `fn`, `extern`, `realize`, `derive`,
-`fulfills`, `bin` are `LOAD-ERROR … view_form`; outside one, `sig` and `requirement` are refused.
+`reserved_form`; anything else is `unknown_form`. In a view, `fn`, `extern`, `realize`,
+`fulfills`, `bin` and a `derive` that generates functions are `LOAD-ERROR … view_form` today,
+the limit of what is built ("What a view holds"); outside one, `sig` and `requirement` are
+refused.
 
 ## Terms
 
@@ -1090,6 +1112,8 @@ declaration; …` where a bare name is Init's and a constructor of the load was 
 binder is filled from a fixed table of Init's instances at `Nat`, `Int`, `Bool` and `List` (the
 arithmetic, order, bitwise, `DecidableEq`, `BEq`, `Zero`, `OfNat` and `Append` classes). Anything
 else is `instance_needed`: write the application with `@` and the instance (pin `elab_instance`).
+The table names Lean's constants by their identity, as the language's own forms do: part of
+the dependence on `Init` that remains ("`Init`").
 
 **Literals.** A numeral is a `Nat`. Where an `Int` is expected it is `Int.ofNat n`, a negative one
 `Int.negSucc`; a negative numeral anywhere else is `negative_numeral`. `"…"` is the library's
@@ -1718,7 +1742,7 @@ may cite one freely:
 a measure is never run. A function body that calls one in a runtime position cannot be erased:
 `no_realization: NAME: no realization attached — realize it first, or import the file that does`. The body is then read
 as a program, where the constant has no program either, and the record states the one refusal.
-`v3/std/list.shard` realizes the list functions: import it. Lean's text functions are realized by the two files beside the tie of the library's text to Lean's (`v3/std/tie/init_string.shard`, those that build a text; `v3/std/tie/init_utf8.shard`, those that decode one), which no program of the tree imports: a program's text is the library's (`v3/std/string`), and Init's functions that cut a text (`Init.String.startsWith`, `drop`, `split`) are realized nowhere — the module has its own (`String.startsWith`, `String.drop?`, `String.splitOn`). `Classical.choice`, `Acc.rec` and the `Quot` primitives in a runtime
+`v3/std/list.shard` realizes Init's list functions: import it. That is the older route ("The naming law"), which stands until lists are a module of the library. Lean's text functions are realized by the two files beside the tie of the library's text to Lean's (`v3/std/tie/init_string.shard`, those that build a text; `v3/std/tie/init_utf8.shard`, those that decode one), which no program of the tree imports: a program's text is the library's (`v3/std/string`), and Init's functions that cut a text (`Init.String.startsWith`, `drop`, `split`) are realized nowhere — the module has its own (`String.startsWith`, `String.drop?`, `String.splitOn`). `Classical.choice`, `Acc.rec` and the `Quot` primitives in a runtime
 position are `noncomputable`; a recursor, `T.brecOn` or `T.below` of an inductive type, or
 `WellFounded.fix`, written in a body is `recursion_structure` — the generated constants, never a
 function that only bears such a name (pin `fn_named_below`); a type or a proof in a runtime
@@ -1763,6 +1787,19 @@ or type arguments (`realize_descent`); more than 1,024 instances of one template
 
 ### `World` and the use check
 
+This section, "`extern` and `opaque`", "`bin`", "Effect traces" and "Host calls" describe THE
+OLDER PATH for effects: the seven host calls (`extern`s of `v3/std/host.shard`), the axioms
+about them and the `bin` form. The toolchain's own programs, `calc` and `shardfmt` still stand
+on it; it is frozen — no host function is added, no contract is added on axioms — and it goes
+in an arc of its own (`LAW.md` rule 10 and §6, 70). A program is to reach the outside through
+the kernel's view at the level of system calls (`v3/os/world`), with the platform's functions
+ordinary libraries over it (`v3/os/write.shard`, `read.shard`, `whole.shard`): what a call
+does there is a law proven of the machine's model, with no axiom, and the compiled programs
+(`v3/compile/examples`) stand on it today (`v3/os/README.md`, `COMPILE.md`). An engine does
+not yet run a program on the kernel's view: that the host becomes a second implementation of
+the view is the direction, and is not designed. What becomes of the `extern` form, of `bin`
+and of the check below is decided in that arc.
+
 Effects go through a token. A **World type** is the type of the last parameter of an `extern`,
 when that type is declared by a module (`std.host.World`, or a program's own `(type World (World
 Nat))`). A value of a World type is a *token*; a value whose type contains a World type — a pair
@@ -1798,6 +1835,11 @@ closure of a `bin`.
 
 ### `extern` and `opaque`
 
+The host's externs are the older path ("`World` and the use check"); a program is to reach
+the outside through the kernel's view (`v3/os/world`). The `extern` form has other users — a
+hole's constant, a function `find` is to find, the search's tasks —, and what becomes of it is
+decided with that path.
+
 `(extern NAME BINDERS RET)` declares an operation the host performs. In a program it is an extern
 call. In the logic it is an *opaque* constant of the declared type: K never unfolds it and it has
 no equations, so a function that calls it is defined as usual and theorems can speak about the
@@ -1810,11 +1852,16 @@ in `v3/std/host.shard`: `get_args`, `read_file`, `read_range`, `write`, `write_l
 `write_file`, `exit` ("Host calls").
 
 `(opaque NAME BINDERS TYPE VALUE)` is the logic's own form of the same idea: VALUE shows the type
-is inhabited and is never looked at again; there is no program. Its use here is to name what can
-be observed of a World — `(opaque w_output ((w World)) (List (List Nat)) List.nil)` — with axioms
-stating what each extern does to it.
+is inhabited and is never looked at again; there is no program. Its use on the older path is to
+name what can be observed of a World — `(opaque w_output ((w World)) (List (List Nat))
+List.nil)` — with axioms stating what each extern does to it.
 
 ### `bin`
+
+The form of the older path ("`World` and the use check"), which `calc`, `shardfmt` and the
+pins hold: no contract is added on axioms about host calls. A proven executable is made by a
+project's own build program over the compile system's libraries, from a claim over the
+kernel's view (`v3/os/world`; `COMPILE.md`), and no build reads a `bin` form.
 
 `(bin NAME (entry F) (externs E…) (trusts A…) (requires R…))` declares an executable; `entry` is
 required and appears once. The form is checked at the end of its file:
@@ -1872,6 +1919,12 @@ that orders effects) and whose result is the World. The evaluator `ev` (`v3/meta
 the definition of "run". A program runs under it from the command line, or as a native binary,
 which is held to `ev` by tests.
 
+In both, a program's effects are the host calls, the older path ("`World` and the use
+check"): an engine does not yet run a program on the kernel's view (`v3/os/world`). And the
+native binary of this section is made by `v3/build.sh`, the unproven interim chain through C:
+a proven executable is made by a project's own build program over the compile system's
+libraries (`COMPILE.md`).
+
 ### Under the evaluator: the loader's `--run`
 
 ```sh
@@ -1915,6 +1968,9 @@ evidence (`(h (Nat.lt n 10))` in `guarded`, `v3/pins/loader/handle_door/main.sha
 constructor with a proposition field, a type parameter, `Fin`, `BitVec` or `Subtype`.
 
 ### As a native binary
+
+`v3/build.sh` is the unproven interim chain through C: a proven executable is made by a
+project's own build program over the compile system's libraries (`COMPILE.md`).
 
 ```sh
 v3/build.sh v3/examples/calc/calc_main.shard /tmp/calc --root v3     # needs a current Init index
@@ -1963,6 +2019,10 @@ dropped them. `--run` holds the load's environment as well and refuses such an e
 
 ### Host calls
 
+The host calls are the older path ("`World` and the use check"): frozen, and to go, the
+kernel's view at the level of system calls (`v3/os/world`) and the platform's libraries over
+it in their place. What an engine runs still stands on them.
+
 A program reaches the host through `extern` declarations; the runner finds the host's operation
 by the extern's short name and builds and reads each value by the declared type. The seven of
 `v3/std/host.shard`, over `(type World (World Nat))`, each on plain data — a run of bytes is a
@@ -1979,8 +2039,8 @@ list of naturals, each below 256:
 | `exit` | `((code Int) (w World)) World` | the process ends with the code |
 
 Below them the file holds the same calls over the library's types, which are what a program
-writes — a text a `String`, a run of bytes a `ByteArray`: `print`, `print_line`, `write_bytes`,
-`write_bytes_line`, `args_text`, `args_bytes`, `read_file_at`, `read_file_at_bytes`,
+on this path writes — a text a `String`, a run of bytes a `ByteArray`: `print`, `print_line`,
+`write_bytes`, `write_bytes_line`, `args_text`, `args_bytes`, `read_file_at`, `read_file_at_bytes`,
 `read_range_at`, `write_file_at` (`AUTHORING.md` §14). A text goes to an extern as
 `(ByteArray.toNats (String.toUTF8 s))`, a run as `(ByteArray.toNats b)`, and what the host
 hands becomes a run by `(ByteArray.ofNats ns)`: ordinary functions of the library, so no
@@ -2046,7 +2106,8 @@ A refused step is the file's read error, and the file's reading ends there:
 the innermost block the step stands in; the record does not say which block. Steps build their
 terms from constants of Lean's `Init` (`Eq.mpr`, `congrArg`, `WellFounded.fix`, `Lean.Omega`'s
 lemmas). The loader fetches them for every file, whether or not the source spells
-them (pin `init_step_lemma`).
+them (pin `init_step_lemma`). They are named by their identity, as the language's own forms
+are: part of the dependence on `Init` that remains ("`Init`").
 
 ### The steps
 
@@ -2476,15 +2537,11 @@ What it reaches, measured by `prove --measure` (every hand-written proof's state
 the engine unaided): 54 of the 100 theorems of v3/examples/calc (v3/kernel/test/engine_calc.txt);
 and of the descent obligations (`F.dec_N`) in the closures of three of the toolchain's files —
 
-| closure of | obligations | engine version 2 | version 3 |
-|---|---|---|---|
-| `v3/meta/ev.shard` | 151 | 144 | 144 |
-| `v3/kernel/expr.shard` | 53 | 45 | 45 |
-| `v3/kernel/json.shard` | 20 | 18 | 18 |
-
-Version 3 is version 2 with its facts about `Int.natAbs` gone — it stated each as a `have`
-whose text it wrote from the goal as displayed — and `arith` closing those obligations itself.
-Version 1 closed 85 of the 210 these closures then had.
+| closure of | obligations | closed by the engine |
+|---|---|---|
+| `v3/meta/ev.shard` | 151 | 144 |
+| `v3/kernel/expr.shard` | 53 | 45 |
+| `v3/kernel/json.shard` | 20 | 18 |
 
 So an obligation of a measure is as a rule left to it: `(fulfills F.dec_N auto)`, then `prove`
 (v3/examples/auto/descent.shard: twelve obligations of the usual measures, every one delegated).
@@ -2541,7 +2598,7 @@ order of their text, byte for byte.
 |---|---|---|---|
 | Sidecar schema | 3 | `(sidecar 3 …)` | older: the `SIDECAR` report; newer: `sidecar_schema` |
 | Reconstruction version | 2 | `(sidecar … 2)` | the `RECON` report |
-| Engine version | 2 | the sidecar's first comment line; the `PROVE` header | none: it is not read back |
+| Engine version | 3 | the sidecar's first comment line; the `PROVE` header | none: it is not read back |
 
 Each tool runs under the bootstrap evaluator (`eval direct v3/tools/load.shard ARGS…`) and as a
 native binary under `v3/bin/`. The tests: v3/kernel/test/tactic_test.sh (blocks), engine_test.sh

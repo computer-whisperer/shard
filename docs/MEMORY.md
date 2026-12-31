@@ -44,9 +44,10 @@ choices of the agent that no word answered.
    with its rule of a call: a range handed over (what the lexer and the parser have); AN
    ALLOTTER HANDED OVER, the recommended default; and a range of the module's own asking
    (what the reader of a whole file has).
-3. **A layout is a library's**, stated for any type; the two sides of a seam share one small
-   file, the type's functions. A module that wants to be free to change a layout publishes
-   the statement's NAME with the laws a reader needs, and no definition.
+3. **A layout is a library's**, stated for any type. Which form a seam has follows from the
+   type. Of a PUBLIC type the two sides share one small file, the type's functions. Of a
+   PRIVATE type, opaque in its module's view, the view publishes the statement's NAME with the
+   laws a reader needs, and no definition.
 4. **Not enough memory**: by default an allotment is tested and the process ends with one
    declared status. "Cannot fail" is a stronger promise a view may make, and its price is a
    bound proven by hand.
@@ -125,7 +126,7 @@ one to the text. Their own lemmas of that are `lex_kit.shard` (190) and `flat_ki
 ### 2.4 What was never chosen with the owner, or does not work
 
 - A module handed a RANGE, one request carved in FIXED shares, and the sizes: the agent's,
-  reported and answered by no word (`DECISIONS.md`, "THREE MODULES, ONE PROGRAM").
+  reported and answered by no word (`DECISIONS.md`, Programs and the back end, "A compiled module is HANDED ITS MEMORY").
 - A layout published by a definition both sides import: the owner's for the tokens "as the
   pathfinder", for the tree "fine for now" (`LAW.md` §6, 63).
 - A share that fills ends the process though another has room; nothing is given back; no
@@ -238,18 +239,26 @@ that cites the library's.
   the library's statement applied to them. A change of layout changes the view's statement,
   so every reader's kept proof is stale and is proven again: that is in the tree already
   (`LAW.md` §6, 62).
-- **Published to be read, by default.** A value that STANDS can be read by any holder of the
+- **Which form a seam has follows from the type.** Of a PUBLIC type, stated in full in a view,
+  how a value stands is each dependent build's own choice, through a layout library; where two
+  compiled modules pass such a value, its layout is published, in the file both import. Of a
+  PRIVATE type the layout is hidden (below).
+- **A published value is given to be read, by default.** A value that STANDS can be read by any
+  holder of the
   statement, and the memory is its caller's to drop whole. The stronger form is a value
   published as OWNED — pieces that lie apart (`lib/own.shard`), which the receiver may
   overwrite and free one by one —; a layout's library brings, once, that what is owned
   stands. No seam publishes a value as owned today, and none of the formatter's needs it.
-- **A hidden layout.** A view may declare the statement's NAME with no definition, and as
+- **A hidden layout**, for a private type. A view may declare the statement's NAME with no
+  definition, and as
   requirements the laws a reader needs: that it holds on where its footprint is untouched;
   and either what a load at an offset answers — a reader still loads in place, and the
   module may change everything those laws do not fix — or the ties of functions that read
-  for it, a call a field. Inside one project the shared file stays (`LAW.md` §6, 63). The
-  consumer of this form is a module of the standard library, whose types are opaque
-  (`LAW.md` §6, 64), when one is first compiled.
+  for it, a call a field. How the code of the hidden functions reaches a dependent's build is
+  the module's BUILD LIBRARY's matter — APIs by which that build provisions what compiles the
+  module's hidden parts —, which is expected and not designed (`COMPILE.md` §8). The consumer of
+  this form is a module of the standard library whose private types a compiled program uses:
+  the first on its `ByteArray` or `String`.
 
 CONJECTURE: a view can declare a proposition's name as a signature, and a proof search can
 use a view's requirements as its lemmas. Neither is tried. What would refute it: step 4.
@@ -311,7 +320,7 @@ call. What would refute it: step 2.
 Still by hand after this, and not a matter of the seam: that what a module holds at its end
 is what it publishes (`toks_end_some`; `cst_stand.shard`, 537 lines). That is the layout's,
 and goes to a library when layouts with addresses in them are stated for any type
-(`FRONT.md` §3.3).
+(`FRONT.md` §3.2).
 
 Where the standard is written down: the libraries; a section of the brief a small model is
 handed (`v3/compile/PRODUCER.md`); and `v3/compile/README.md`.
@@ -349,7 +358,7 @@ handed (`v3/compile/PRODUCER.md`); and `v3/compile/README.md`.
   memory (`LAW.md` §6, 49).
 - **The stack**: one number a function, as it is (`LAW.md` §6, 38).
 - **One object freed across a seam; counting** (`LAW.md` §6, 46: "counting later").
-- **Layouts with addresses, for any type**: `FRONT.md` §3.3's third step. This plan does not
+- **Layouts with addresses, for any type**: `FRONT.md` §3.2, step 2. This plan does not
   wait on it.
 
 ## 7. Decisions this asks of the owner
@@ -364,10 +373,11 @@ handed (`v3/compile/PRODUCER.md`); and `v3/compile/README.md`.
    whole — recommended as the default: it is all the formatter needs. (b) Own it piece by
    piece, to overwrite and free: the stronger form, built when a program rewrites another
    module's structure in place.
-3. **A hidden layout**, as a direction: between modules of one project the shared file
-   stays (your ruling 63); a module that wants to be free to change publishes a name and
-   laws (§4.3), tried when the standard library's first module is compiled. Confirm, or say
-   if it should come sooner.
+3. **A hidden layout**, as a direction: the form follows from the type. A public type's layout
+   is published in a shared file where two compiled modules pass its value (your ruling 63); a
+   private type's view publishes a name and laws (§4.3), tried when the standard library's
+   first module is compiled, with the build library that brings its code. Confirm, or say if
+   it should come sooner.
 4. **Not enough memory.** (a) Tested, the process ends with one status, and "cannot fail" is
    a module's choice — recommended. (b) Every module answers a failure to its caller, which
    costs a test after every call and lets a caller go on.
@@ -409,10 +419,10 @@ none); 46 (regions are the way memory is given back, several at once); 48 to 50 
 nothing); 57 (tested allotments, "or ends with 75"); 62 (kept proofs go stale by their
 statement's key); 21 and 44, and §5 "explicit over automatic" (everything here is written
 by an author; nothing is made). It proposes a design for what `COMPILE.md` §8 leaves open:
-"what crosses a seam for a type", and "a view that hides the layout is not designed". It
+"what crosses a seam for a type", the form for a private type among it. It
 reopens no ruling given with reasons. It would replace three unanswered choices of the
-agent's under ruling 63 (§7, decision 1), keeps ruling 63's public layout for a project's
-own modules, and puts ruling 57's question of memory that grows as decision 5.
+agent's under ruling 63 (§7, decision 1), keeps ruling 63's public layout for public
+types, and puts ruling 57's question of memory that grows as decision 5.
 `LIBRARIES.md` §5 and `FRONT.md` are the agent's earlier proposals and are cited as such.
 
 ## 10. The owner's words

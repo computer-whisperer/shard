@@ -532,7 +532,7 @@ by `rfl`, so that a rule never says more than K computes. Where two terms do not
 written the checker rewrites each at its head by the first rule its arguments fit, until
 none does, and matches again; an argument is run only where a rule's pattern asks what it
 is, and a rule never settles a variable of the search. What has NO equation is not run: a
-`def`, which the definer gives none; and the base library's own functions and the kernel's
+`def`, which the definer gives none; and the functions of Lean's library and the kernel's
 arithmetic, which K computes by itself.
 
 **Arithmetic is the last way of a comparison**, as it is the judge's: on a goal whose target
@@ -596,7 +596,7 @@ judge's proof was made with (`findproof --both --measure`, `uses=`):
 | the proof wants | theorems |
 |---|---|
 | a `def` unfolded, which has no equation: a hypothesis that fits once one is (`lib/recs.shard` `rbtop_any`), an equation of one (`lnk.shard` `lk_wx_here`) | 2 |
-| the kernel's own evaluation of the base library: a product of a list's length (`lib/heap.shard` `len_step`), a pair taken apart or put together (`tie_at.shard` `pair_world`, `sys_f.shard` `opened_pair`), a machine word's number through a test of a list's length (`sys.shard`, three) | 6 |
+| the kernel's own evaluation of Lean's library: a product of a list's length (`lib/heap.shard` `len_step`), a pair taken apart or put together (`tie_at.shard` `pair_world`, `sys_f.shard` `opened_pair`), a machine word's number through a test of a list's length (`sys.shard`, three) | 6 |
 
 **Beside the judge inside a build** (a probe outside the tree: at every search a build asks
 the judge for, the first goal also translated and searched by the checker, the moments
@@ -627,7 +627,7 @@ nothing undecided with the others is proven once. Each needs something kept from
 the search has left, and subject code keeps nothing when the machine backtracks: they are
 the machine's to have or they are lost. The machine has neither for a goal's values
 (`docs/OPEN.md` §3). And what the judge has that the checker does not: K's evaluation
-where the checker has no equation to run by — a `def`, the base library, the kernel's
+where the checker has no equation to run by — a `def`, Lean's library, the kernel's
 arithmetic on numerals —; the words of an intermediate-code expression; a fact of memory
 said as pieces.
 

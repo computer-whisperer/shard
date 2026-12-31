@@ -47,13 +47,14 @@ it cannot be designed before there are examples. The proposal is that the common
 needed is far smaller than an object file's and is already agreed; and that what cannot yet
 be designed is elsewhere — what a view must say about a library's data and memory (§5).
 
-**Who needs it.** Every program of `v3/compile/examples` that uses a library: a library there
-holds definitions and lemmas and no code, so each program's module holds all the code it
-runs and its build proves all of it again (§2). And the first program larger than those.
+**Who needs it.** Every program of `v3/compile/examples` that uses a library of `lib/`: such a
+library holds definitions, lemmas and the code of a few operations, each program's module
+holds the code that uses it, and its build ties all of that code itself (§2). And the first program
+larger than those.
 
 ## 2. What the tree holds
 
-Read from the files on the day of the status line.
+Read from the files.
 
 | | where | what it is |
 |---|---|---|
@@ -62,7 +63,7 @@ Read from the files on the day of the status line.
 | the module's theorem | `x86/module.shard` `wmodule_realizes`, `wmodule_deep` | for EVERY table, base and `xs`: if the listing stands in the table at `base` and each outside function realizes its answer where `xs` says, each function of the module realizes its own |
 | moving a proof | `x86/seam_laws.shard` `realizes_sub`, `realizes_part` | code that realizes an answer realizes any answer that says no more, and in any table that has its rows at their addresses |
 | the link for one entered function | `x86/link.shard` `start_ends_top` | a file with a start-up and any lines after it, where the function the start-up calls realizes an answer, ends as the answer says |
-| a file made by a build | `x86/file.shard` | that theorem for ONE module and the platform's `write_all` |
+| a file made by a build | `x86/file.shard` | that theorem for a program's module after a LIST of modules, each with its imports |
 | a view, and the link in the logic | `LANGUAGE.md`, "Views" | a consumer is checked against the view; an implementation in its own fork; `--link` has K check the consumer once more with each parameter its implementation |
 
 What follows from the table:
@@ -78,25 +79,32 @@ What follows from the table:
   call's code, proven for any address a table has its rows at (`x86/sys.shard`). The six
   modules that stood behind views in the form before ruling 41, one of them with
   instructions written by hand, are retired (`LAW.md` §6, 51).
-- **Twenty-four programs whose proofs a build makes are one module each of their own**, and
-  every one is linked with the platform's module (below). A build program proves the
+- **Most programs whose proofs a build makes are one module of their own**, and
+  every file is linked with the platform's module (below). A build program proves the
   module's ties and its file. The tie's rules cover a call of a function
   of the same module (`tie_at.shard` `at_call`, `at_rec`), of `write_all` (`plat/wa.shard`
   `at_put2`) and of any outside function tied at a World (`ext_at.shard` `at_ext`).
-- **One has a library of its own** (`examples/tell`, test A of §8): its string-length loop stands in a
+- **`tell` has a library of its own** (`examples/tell`, test A of §8): its string-length loop
+  stands in a
   library behind a view, proven by the library's own build; the caller's ties close a call
   across the view by one rule (`ext_at.shard` `at_ext_pure`) with no proof written; one file
   has both, its theorem resting on the library's law in the caller's own build, and the link
   in the logic closes it. The session that links is the one that writes the file: the
   caller's build alone is refused one. The file is of a LIST of modules, and the link of as
   many views as the session names: §4.3 is built for compiled modules (§8).
-- **A library holds no code.** `v3/compile/lib/` is definitions of how values stand in
-  memory, lemmas, and pieces of a kit; no file there holds intermediate code. The code that
-  uses a library is written in each program's module — the loop that counts a string's bytes
-  stands in eighteen of them — and tied again by each program's build. The libraries with
-  code are two: `examples/tell/strlen/`, and THE PLATFORM'S MODULE, `plat/io/` — `write_all`
-  and `read_all` compiled, behind a view whose laws are the two loops' ties; every program's
-  file has it, and the session that links a program checks its directory with the kernel's.
+- **A library of `lib/` is not compiled on its own.** `v3/compile/lib/` is definitions of how
+  values stand in memory, lemmas, pieces of a kit, and the intermediate code of a few
+  operations (`heap.shard` `heap_alloc`, `shape.shard` `blk_mk2` and `blk_mk3`, `recs.shard`
+  `byte_push`). A program's module includes that code beside the code that uses the library —
+  the loop that counts a string's bytes stands in most of them —, and each program's build
+  ties all of it again.
+- **Six libraries are compiled modules behind views**, each proven by its own build: the
+  platform's three — `plat/io/`, `write_all` and `read_all`, its laws the two loops' ties,
+  which every program's file has; `plat/mem/`, memory asked of the kernel; `plat/whole/`, the
+  reader of a whole file —, `examples/tell/strlen/`, the formatter's lexer
+  (`examples/lex/lexer/`, called by `lex` and by `flat`) and its parser
+  (`examples/flat/parser/`). The session that links a program checks the directory of each it
+  uses, with the kernel's view's.
 
 So a library and its callers are each proven by a build, and a file of several modules is
 made by a build.
@@ -113,11 +121,13 @@ The owner's (§9):
 
 The agent's, from the tree:
 
-6. **What a build computes with cannot be behind a view.** K cannot compute through a
+6. **What a build computes with cannot, today, be behind a view.** K cannot compute through a
    function a view declares (`view_rfl`); the facts of a file — the pass answers this
-   listing, it stands at these addresses — are closed by computation. So code as data is
-   public and only laws about it are behind the view, as today: "The meaning and the code as
-   data are not behind the view" (`COMPILE.md` §5).
+   listing, it stands at these addresses — are closed by computation. So code as data stands
+   public, in a plain file, and only laws about it are behind the view. That is a limit of how
+   a file's facts are closed and not a principle: code is build material and no part of a
+   module's spec (`COMPILE.md` §5), and how a dependent's build has the code of what a view
+   hides is the first thing a module's build library has to solve.
 7. **A library's proofs should be checked in the library's build.** A build program's run
    holds 4 to 38 GB (`OPEN.md` §1), and its checked build checks the implementations of the
    toolchain's two views first: about three minutes, half a minute where those checks are
@@ -157,7 +167,7 @@ another way — written by hand, generated — needs an answer of its own, which
 earlier modules the answer is a low form's value where its evidence exists. A stack need is a
 number, or a number a level of a run's depth, as the pass's theorem has it (ruling 38).
 
-By constraint 6, `place` and what it computes with are ordinary public definitions, and
+By constraint 6, `place` and what it computes with are, today, ordinary public definitions, and
 `meets` is a law of the module's view: a dependent's file theorem rests on it as on any
 parameter, and the link in the logic closes it.
 
@@ -173,8 +183,8 @@ has chosen the addresses, and holds a theorem for whatever it chose.
 | **written by hand** — ruling 36's compute kernel | instructions that run at any address | the author's proof on the machine's model, for every base | ahead |
 | **generated** | a function of the library, run in the dependent's build with what the dependent chose: an element's type and how it stands in memory, a way to allot memory (ruling 37) | made in that run and checked there by K | at the dependent's build |
 
-A compiled object is the same for a second target. Its intermediate code is public data
-(constraint 6), so the root's build may read it (§4.5).
+A compiled object is the same for a second target. Its intermediate code is build material,
+public data today (constraint 6), so the root's build may read it (§4.5).
 
 A generator is a library's **build interface**: the same kind of program as an example's
 `NAME_build.shard`, offered to be called by a dependent's build program in place of being
@@ -208,9 +218,9 @@ leaves out what nothing calls.
 
 And does not write: any code of the library's, any lemma about what is inside it, any fact
 of where code stands. A caller's tie is closed at such a call by one rule of a tie, from
-the law the callee's view states — CONJECTURED: the rule exists for intermediate code
-(`ir_laws.shard` `wends_call_ext`) and for the walk only where the callee is `write_all`
-(§8, test A).
+the law the callee's view states: `ext_at.shard` `at_ext_pure` where the callee leaves the
+memory and the World as they were (§8, test A), `ext_f.shard` `fat_ext_g` where it leaves
+others.
 
 ### 4.5 Optimisation across modules
 
@@ -242,9 +252,9 @@ almost no inlining across modules" (ruling 20).
   a theorem K holds on no parameter, so by a session that linked, after the link. A theorem
   on a library's law says what the file does IF the law holds of the library's code, and K
   accepts it whatever that code is. Built for one library (`v3/compile/lib_build.shard`
-  `link_build`); the link's session makes the library's proof again, and the toolchain's link
-  takes no kept check in its place (`link_kept`) — what spares that for a large library is
-  not designed.
+  `link_build`); the link's session runs the library's kept proofs again, K checking each, and
+  the toolchain's link takes no kept check in their place (`link_kept`) — what spares that for
+  a large library is not designed.
 
 The check of a library's directory is kept. A load that is asked to (`--kept`) checks a
 directory behind its view on its own, keeps the outcome, and a later load that reads the
@@ -255,9 +265,10 @@ library's own proofs, where they are text in its directory, are checked once and
 each dependent. A directory with a proof inside a function's body has no record
 (`OPEN.md` §3).
 
-OPEN: what a library's BUILD PROGRAM made — the code, and the proofs of its ties, which are
-the outcome of a run and not text in the directory — and how a dependent's build has it
-without making it again. `COMPILE.md` §8 has it open ("how results are stored and reused
+The proofs a library's BUILD PROGRAM found are text in its directory too: kept beside the
+implementation (`DIR/DIR.kept.auto.shard`; `LAW.md` §6, 62) and run again, with nothing
+searched, by the library's build and by a session that links it. OPEN: sparing that replay in
+the session that links. `COMPILE.md` §8 has it open ("how results are stored and reused
 between builds").
 
 ## 5. What this does not answer: what a view must come to say
@@ -267,39 +278,45 @@ says, and for a library with data of its own that is the larger part. Each of th
 in `COMPILE.md` §8 and wants examples before a design — here the owner's caution applies in
 full.
 
-- **A type across a seam.** A view hides a function's body, but what it states of the
-  function names how its arguments stand in memory (ruling 41). A dependent that holds a
-  library's value holds an address. Two forms, both wanted at the bar of ruling 36: the representation
-  HIDDEN — the view states "a tree stands at this address" as a predicate no consumer can
-  open, with laws, and the dependent can only call the library —; or PUBLISHED — the layout
-  is in the view as a struct is in a C header, the dependent reads a field with its own
-  instruction, and a change of layout breaks it. Whether a view can hold a predicate as a
-  parameter has not been tried.
-- **What a function touches.** Today a function deep in a chain that comes to write another
-  buffer changes the view of every function above it (`COMPILE.md` §5, "A function that
-  writes"). Through several libraries that is the growth ruling 22 was given to stop. Wanted:
+- **A type across a seam.** What a view states of a function names how its arguments stand in
+  memory (ruling 41). A dependent that holds a library's value holds an address. Two forms, by
+  the type. Of a PUBLIC type, stated in full in the view, the layout is the dependent build's
+  own choice, through a layout library; where two compiled modules pass a value of it the layout
+  is PUBLISHED, as a struct is in a C header, the dependent reads a field with its own
+  instruction, and a change of layout breaks it. This form is built (the lexer's tokens, the
+  parser's tree). Of a PRIVATE type, opaque in the view, the representation is HIDDEN: the view
+  states "a tree stands at this address" as a predicate no consumer can open, with laws, and the
+  code that touches the value comes from the module's build library. This form is expected and
+  not designed; its first consumer is the first compiled program on the standard library's
+  `ByteArray` or `String`. Whether a view can hold a predicate as a parameter has not been
+  tried.
+- **What a function touches.** A view says what its function leaves alone, so a function deep in
+  a chain that comes to write another buffer changes the view of every function above it that
+  said that buffer was left. Through several libraries that is the growth ruling 22 was given to
+  stop. Wanted:
   a view that says "this changes the library's own state, which a consumer cannot see into,
   and nothing else".
 - **Needs reach the entry.** Memory is shown by one comparison at the entry (ruling 24) and
-  so is a recursion's stack (ruling 38). So a view states each need as something the root's
-  entry can compute from sizes it has, and a library cannot keep its need to itself.
-- **An outcome at a seam.** The views state answers that name nothing outside the process. A
-  library that writes or reads needs an answer that is an outcome.
+  so is a recursion's stack (ruling 38). Where a view states a need as something the root's
+  entry computes from sizes it has, the need is part of the spec. A library that keeps its need
+  to itself has two ways: the need the value of a hidden function the view declares, which the
+  entry calls (not tried); or the module asks for its memory itself and may end with the
+  declared status, as the reader of a whole file does (`plat/whole`).
 - **One statement of an answer for any signature**, where there is one a shape.
 - **A module's own constants and state.** A module has no place for constants (`COMPILE.md`
   §8); an object's rows may hold data, and what the statement says of it is not designed. A
   function that writes what no argument names is not tried.
-- **Hiding code as data.** It is public (constraint 6), so nothing stops a dependent's proof
-  from opening a library's intermediate code; a record does not show that it did. Hidden by
-  convention only.
+- **Keeping proofs off code as data.** Code is build material, and today it is public
+  (constraint 6), so nothing stops a dependent's proof from opening a library's intermediate
+  code; a record does not show that it did. Hidden by convention only.
 
 ## 6. Considered and not proposed
 
 | | why not |
 |---|---|
-| each library returns code and proofs in a shape of its own ("libraries just build and call what they need for now") | two libraries by different authors could not call each other without code written for the pair, and every dependent would carry code for each library it links. One statement at the seam is what lets modules compose whatever made them (ruling 20), and it costs nothing to fix: it is built. The freedom wanted is kept where it is free — in how an object is made |
+| each library returns code and proofs in a shape of its own, with nothing fixed between libraries | two libraries by different authors could not call each other without code written for the pair, and every dependent would carry code for each library it links. One statement at the seam is what lets modules compose whatever made them (ruling 20), and it is built. It stands beside a free-form build library ("libraries just build and call what they need for now", §9): which APIs a library offers a dependent's build, and how it makes an object, are its own matter |
 | an object file: bytes, symbols, relocation records | designs ahead of examples, which the owner declines; and is not needed where the linker can run the library's function and hold its theorem |
-| the dependent's build proves the library's code again | constraint 7; it is what the tree does today |
+| the dependent's build proves the library's code again | constraint 7; it is what the tree does today with the code of a `lib/` library |
 | every library as machine code only | loses the second target and optimisation across modules, and asks a proof on the machine of every author |
 | every library as intermediate code only | no hand-written kernel (ruling 36) and no library with a lowering of its own (ruling 20: "clean ways to escalate overrides and custom lowering approaches") |
 
@@ -313,13 +330,12 @@ None is asked now. If the proposal goes on, these are what it turns on:
    exception.
 3. That no format of bytes is designed.
 4. That optimisation across modules is on intermediate code only.
-5. How what a library's build program made is kept between builds (§4.6); the check of its
-   directory is kept.
+5. How the replay of a library's kept proofs is spared in the session that links (§4.6).
 6. For each matter of §5, its form — each when an example needs it.
 
 ## 8. Tests that would refute it
 
-Each is small and none is started.
+Each is small. A was run (below).
 
 | | test | what it measures | the proposal fails if |
 |---|---|---|---|
@@ -343,7 +359,7 @@ the meaning under a representation, with no low form — which the owner has sin
 form of a seam (§9; `LAW.md` §6, 41).
 
 **§4.3 was built, 2026-12-10, for compiled modules — outside the tree first, then in it**
-(`DECISIONS.md`, "The form of a linked file"): a file of the system call's code, a list of
+(`DECISIONS.md`, "A linked file is a list of modules"): a file of the system call's code, a list of
 library modules and the program's, each naming its imports, its theorem proven once by
 induction on what stands before a module (850 lines, the module's theorem used once a
 module). Every program of `v3/compile/examples` stands on it, each linked with the platform's
@@ -351,7 +367,7 @@ two functions as one module behind a view, one of them calling both. What it sho
 handed nothing of the link but each imported function's own lemma; and a call's rule is one
 for any library function only where the words passed tell every argument of the meaning. It
 did not test an object made another way (`place` is the pass's for every part but the system
-call's code), a link over views of their own, or a function that may nest.
+call's code) or a function that may nest.
 
 ## 9. The owner's words
 
@@ -399,6 +415,6 @@ The rulings it rests on are in `LAW.md` §6: 20 (one statement at the seam, what
 code), 22 and 41 (a caller's proof is given what the callee publishes, stated against its
 meaning, and nothing below), 23 (a
 function as a module, and the link), 24 and 38 (needs shown at the entry), 32 (a project
-owns its build; the compile system is libraries it calls), 34 (what is derived from a claim
-is made again by a build), 35 (a verdict is the word of whoever ran the check), 36 (the bar;
+owns its build; the compile system is libraries it calls), 62 (the proofs a build finds are
+kept and run again), 35 (a verdict is the word of whoever ran the check), 36 (the bar;
 hand-written proofs for key lowerings), 37 (how memory is allotted is a library's).

@@ -1,28 +1,26 @@
 # Meta: acting on shard from a shard program
 
-**Status: proposed 2026-11-27, being built in the order of §11.** Made: the facilities stand in
-`v3/meta/` behind a view (§10 choice 4), and the view offers the first calls — a session, a proof
-state, goals, steps, terms (§4.1, §4.4, §4.5) — which a program outside the directory uses
-(`v3/examples/prover/`); a source tree is written to text with its check (`source_text`, §4.7),
-the sidecar is written through it, and a checked term is written as source with its check
-(`term_source`); `arith` knows what an absolute value brings, and the engine's print and parse
-for it are gone (§10 choice 3). That is §11's step 2, whole. Step 3 is built too: a program
-makes a module in memory, hands it declarations as source trees, is asked for the proof of each
-`auto` and answers with a proof state (§4.2, §4.3; `v3/examples/prover/module_test.shard`); the
-records of a load are public data (`v3/ast/records.shard`). And step 4: what a search finds is
-a source tree, written from the program's term and read back as it (`v3/meta/code.shard`,
-§4.7). Ahead of step 7, a goal and a term are shown to a person by calls that always answer
-(`goal_show`, `term_show`, §4.7). Step 6 is built: the loader reads a module flat — the
+**Status: built, but for the four parts named below.** The facilities stand in `v3/meta/` behind
+a view (§10 choice 4), and the view offers a session, a proof state, goals, steps and terms
+(§4.1, §4.4, §4.5), which a program outside the directory uses (`v3/examples/prover/`); a source
+tree is written to text with its check (`source_text`, §4.7), the sidecar is written through it,
+and a checked term is written as source with its check (`term_source`); `arith` knows what an
+absolute value brings (§10 choice 3). A program makes a module in memory, hands it declarations
+as source trees, is asked for the proof of each `auto` and answers with a proof state (§4.2,
+§4.3; `v3/examples/prover/module_test.shard`); the records of a load are public data
+(`v3/ast/records.shard`). What a search finds is a source tree, written from the program's term
+and read back as it (`v3/meta/code.shard`, §4.7). A goal and a term are shown to a person by
+calls that always answer (`goal_show`, `term_show`, §4.7). The loader reads a module flat — the
 reading stops at an import as it stops at a question, and a loop outside it has the import
-loaded and resumes it (`loader.shard` `mod_follow`) —, and a file and a module in memory are
-read by one chain of stages, and the implementation's check of a directory is run the same
-way; in a build a file's `auto` is a question as well, and those loops answer it from the
-sidecar; `load` and `prove` are programs on the view (`v3/tools/`). Of the search the view has
-a search of a goal's values whose told functions the program answers, and one of a goal
-whose first arguments the program gives (§4.6). Not built: a
-search's answer with code through the view (§4.6), the other writers of §4.7, the toolchain's
-messages in one notation and the tactic libraries as linked provers (§11 steps 7 and 8). Where a call is built, this file gives it as the code states it
-(`v3/meta/mod.req.shard`, `v3/ast/`); the names of the others are placeholders. The owner's
+loaded and resumes it (`loader.shard` `mod_follow`) —, a file and a module in memory are read by
+one chain of stages, and the implementation's check of a directory is run the same way; in a
+build a file's `auto` is a question as well, and those loops answer it from the sidecar; `load`
+and `prove` are programs on the view (`v3/tools/`). Of the search the view has a search of a
+goal's values whose told functions the program answers, and one of a goal whose first arguments
+the program gives (§4.6). Not built: a search's answer with code through the view (§4.6), the
+other writers of §4.7, the toolchain's messages in one notation and the tactic libraries as
+linked provers (§11 steps 7 and 8). Where a call is built, this file gives it as the code states
+it (`v3/meta/mod.req.shard`, `v3/ast/`); the names of the others are placeholders. The owner's
 words it rests on are in §12.
 
 ## 1. In one page
@@ -32,34 +30,33 @@ runs them, searches for them — imports the toolchain as a library and calls it
 toolchain's own values. Nothing it does passes through text or through a file, unless the thing is
 to be kept.
 
-When this was proposed that was not possible. Each facility of the toolchain could be reached
-only through the format its command reads or prints, and the toolchain always held control:
+How a program reaches each facility of the toolchain:
 
-| facility | its only door then | now |
-|---|---|---|
-| the loader | a file path, or a file's bytes: a program could not hand it declarations it built | a program hands a module in memory its declarations as source trees (§4.2) |
-| proofs for a load | a sidecar entry, or a tactic library run under the interpreter: a program's own prover could not be called | a program is asked for the proof of each `auto` in a reading it holds — a module it builds, a file it opens — and answers with a proof state or a script (§4.3). `prove` is such a program, and `load` one that leaves every answer to the sidecar (`load_file`) |
-| a tactic library | bytes in, bytes out, through the command-line argument codec: it reads goals as printed and cannot ask the environment anything | the same (§11 step 8) |
-| proof steps | a script whose terms are source: a caller that holds a checked term printed it to use it | four steps take a checked term (§4.4) |
-| the search | printed answers, which its own caller parses again | its answers are values: a source tree for code, read back as the program that was replayed (§4.6, §4.7). A program outside the toolchain drives one whose goal calls functions that program answers (§4.6, "A search with a judge the program holds") |
+| facility | how a program reaches it |
+|---|---|
+| the loader | a program hands a module in memory its declarations as source trees (§4.2) |
+| proofs for a load | a program is asked for the proof of each `auto` in a reading it holds — a module it builds, a file it opens — and answers with a proof state or a script (§4.3). `prove` is such a program, and `load` one that leaves every answer to the sidecar (`load_file`) |
+| a tactic library | through text still: bytes in, bytes out, through the command-line argument codec; it reads goals as printed and cannot ask the environment anything (§11 step 8) |
+| proof steps | a script whose terms are source; four steps also take a checked term (§4.4) |
+| the search | its answers are values: a source tree for code, read back as the program that was replayed (§4.6, §4.7). A program outside the toolchain drives one whose goal calls functions that program answers (§4.6, "A search with a judge the program holds") |
 
 The interface is seven groups of calls on values (§4): a session, declarations in, a theorem
 and its proof, working a goal, terms, running and searching, writing back. An eighth, keeping
 what was found, is the sidecar and stays apart: it is for persistence and nothing else.
 
-What it changes in the existing toolchain:
+What the toolchain does for it:
 
 1. Reading a theorem is split at its statement: the statement is returned as a goal, and the
-   proof taken back as a term. Done.
-2. A list of forms is added to a module that exists only in memory. Done.
-3. The proof steps that take a term get a second entry that takes it checked. The steps
-   themselves already ran one at a time on a goal and are called as they are. Done for four.
-4. The search answers with source trees. Done.
-5. Every tree is written back by one set of functions: to a source tree, and a source tree to
-   text. Seven printers did it, each to bytes and each with losses of its own (§4.7). Done for
-   a source tree to text, a checked term to a source tree, and what a search finds — a
-   program's term — to a source tree.
-6. Four places that pass text between two parts of one run are deleted (§7). Two are.
+   proof taken back as a term.
+2. A list of forms is added to a module that exists only in memory.
+3. Four of the proof steps that take a term have a second entry that takes it checked. The
+   steps themselves run one at a time on a goal and are called as they are.
+4. The search answers with source trees.
+5. A tree is written back by one set of functions: to a source tree, and a source tree to
+   text. Built for a source tree to text, a checked term to a source tree, and what a search
+   finds — a program's term — to a source tree; printers of their own, each to text and each
+   with losses of its own, write the rest (§4.7).
+6. What passes text between two parts of one run goes away: §7 lists what is left.
 
 Three consequences reach past the code (§8): whose report of "accepted" is believed; a project
 with provers of its own is built by a program of its own; and a proof that is kept and names a
@@ -106,8 +103,10 @@ something different, and proofs that are kept depend on one of them (§8.3).
    source trees from bytes, and the writer, which makes bytes from a source tree (§4.7). Text
    meets the trees at that pair and nowhere else. It is for files and for people.
 2. No file is read or written for the caller's own material. Files read: a project's sources when
-   the caller asks for them, and Lean's base library, which a session fetches from its export as
-   declarations cite it. Files written: only by the calls of §4.8.
+   the caller asks for them, and today the export of Lean's library `Init`, which every session
+   fetches from as declarations cite it; the direction is a session that reads none unless a
+   project cites it (`LAW.md` §1, "The library owns what runs"). Files written: only by the
+   calls of §4.8.
 3. The caller drives. The interface never calls the caller. shard has no function values at run
    time, and none is needed: where the toolchain needs something from the caller, the call returns
    and says what it needs. The evaluator already works this way: at a call it has no code for it
@@ -127,8 +126,8 @@ something different, and proofs that are kept depend on one of them (§8.3).
 
 ## 4. The interface
 
-Signatures are in shard. "Today" names what exists, in `v3/meta/` unless it is K's; §6 collects
-the changes.
+Signatures are in shard. "Today" names what exists, in `v3/meta/` unless it is K's; §6 names
+the toolchain's function under each call.
 
 ### 4.1 A session
 
@@ -893,45 +892,42 @@ the session from before the hole — and then adds a theorem about it and proves
 project is to keep the code, it calls §4.8. The answer crosses from one branch to the other
 because it is a source tree.
 
-## 6. What exists, and what changes
+## 6. What stands under each call
 
-| call | today | change |
+| call | the toolchain's function under it | not built |
 |---|---|---|
-| `session_start`, `load_file`, `records`, the flags of a load, `session_linked` | `ld_start`, `load_root_file`, `ld_recs`, `ld_with_…`, `link_load` | none |
-| `module_open`, `module_close` | were inside the function that read a file's module | done: the two ends are functions of their own (`fx_start`; `module_joined`, `module_judged`, `module_recorded`), which a file's reading and a module in memory both call |
-| `add`, `file_open`, `check_open` | `load_forms` read a file's forms in order, to the end | done: a reading stops at an `auto`, the forms below kept, and goes on when answered; and it stops at an import, which whoever holds the reading has loaded — the build's loop (`mod_follow`) for `load_file`, the program for a reading it holds (`need_load`, or `need_open` and `need_met`). The stages — heads registered, directives, the demand of Lean's library, the declarations, the end — are one chain for a file's forms and for the forms of one `add` (`mod_list` to `mod_rests`) |
-| `theorem_close`, `theorem_leave`, `theorem_by`, `theorem_sided` | one function with the search for a proof, `read_auto` | done: split at the statement — the reader asks at every `auto` and looks for no proof; a build's loop answers from the sidecar (`asked_sided`), a program with a proof state, a script, or the sidecar's entry |
-| `step`, `run_script`, `goal_open` | `tac_step`, `tac_block`, `tac_open` | none |
-| a step given a checked term | each `step_…` elaborates, then works | a second entry after the elaboration, for the steps a consumer needs |
-| `engine_prove`, `script_source`, `script_read`, §4.5 | exist (`engine_goal`, `nodes_sx`, `read_block`) | none |
-| `program_text`, `facts_text`, `program_c`, `program_run` | `dump_prog`, `facts_lines`, `emit_prog`, `run_load` | none: in the view, for `load` |
-| `program_linked` | `ld_reached` (`loader.shard`, LINK BY REACH): the implementation behind each view a function within reach still stands at, checked on its own and its programs taken | none: in the view, for `load`, `prove` and any program that runs one |
-| `program_value` | `value_load` (`run.shard`): `ev`'s checked door on what the function reaches | none: in the view |
-| `program` | `prog_find` | none; not in the view |
-| `search` | `find_in`, code as text | done inside the toolchain: code as source trees, the goal's unknowns as values. In the view: a search of a goal's values whose told functions the program answers (`search_ground`, `search_start` and four more, §4.6); the answer with code is not |
-| writing back (§4.7) | seven printers, each to bytes, in seven files | one writer of text; one function from each tree to a source tree, exact or shown; four of the seven deleted as their callers move. Done: a source tree to text, a checked term, a program's term as a search finds it; the search's printer is deleted |
-| keeping | `sidecar.shard`; the writers are `v3/tools/prove.shard`, through the view, and `finder.shard` | none needed |
-
-Not sized: none of these has been measured. The loader's functions are a large group defined by
-measures with proofs, and a split shifts the numbering of their obligations.
+| `session_start`, `load_file`, `records`, the flags of a load, `session_linked` | `ld_start`, `load_root_file`, `ld_recs`, `ld_with_…`, `link_load` | — |
+| `module_open`, `module_close` | the two ends of a module's reading, functions of their own (`fx_start`; `module_joined`, `module_judged`, `module_recorded`), which a file's reading and a module in memory both call | — |
+| `add`, `file_open`, `check_open` | `load_forms`: a reading stops at an `auto`, the forms below kept, and goes on when answered; and it stops at an import, which whoever holds the reading has loaded — the build's loop (`mod_follow`) for `load_file`, the program for a reading it holds (`need_load`, or `need_open` and `need_met`). The stages — heads registered, directives, the demand of Lean's library, the declarations, the end — are one chain for a file's forms and for the forms of one `add` (`mod_list` to `mod_rests`) | — |
+| `theorem_close`, `theorem_leave`, `theorem_by`, `theorem_sided` | the reading of a theorem, split at its statement: the reader asks at every `auto` and looks for no proof; a build's loop answers from the sidecar (`asked_sided`), a program with a proof state, a script, or the sidecar's entry | — |
+| `step`, `run_script`, `goal_open` | `tac_step`, `tac_block`, `tac_open` | — |
+| a step given a checked term | each `step_…` elaborates, then works; four have a second entry after the elaboration (§4.4) | the entry of the other steps, each when a consumer needs it |
+| `engine_prove`, `script_source`, `script_read`, §4.5 | `engine_goal`, `nodes_sx`, `read_block` | — |
+| `program_text`, `facts_text`, `program_c`, `program_run` | `dump_prog`, `facts_lines`, `emit_prog`, `run_load`; in the view, for `load` | — |
+| `program_linked` | `ld_reached` (`loader.shard`, LINK BY REACH): the implementation behind each view a function within reach still stands at, checked on its own and its programs taken; in the view, for `load`, `prove` and any program that runs one | — |
+| `program_value` | `value_load` (`run.shard`): `ev`'s checked door on what the function reaches; in the view | — |
+| `program` | `prog_find` | the call in the view |
+| `search` | `find_in`: code as source trees, the goal's unknowns as values. In the view: a search of a goal's values whose told functions the program answers (`search_ground`, `search_start` and four more, §4.6) | the answer with code, in the view |
+| writing back (§4.7) | one writer of text, and a function from a tree to a source tree, exact or shown: a source tree to text, a checked term, a program's term as a search finds it | the other writers of §4.7; the printers named there write those trees still |
+| keeping | `sidecar.shard`; the writers are `v3/tools/prove.shard`, through the view, and `finder.shard` | — |
 
 ## 7. What goes away
 
+Two things are left to go:
+
 | what | where | replaced by |
 |---|---|---|
-| the engine printed a goal and parsed it to state facts about `Int.natAbs` | deleted: `arith` knows what an absolute value brings | choice 3, built |
-| the search returned code as text and its own writer parsed it | deleted: `Got` holds trees, `owner_pairs` takes them, `task.shard`'s printers are gone | source trees, written by `code.shard` — step 4, built |
 | a checked term is printed by three functions in two notations | `expr.shard` `show_expr`; `tactic.shard` `tc_show`, `goal_of`; `derive.shard` `dv_show_ty` | `term_show`, `goal_show` |
 | a tactic library is handed the printed goal and answers text | `producer.shard` `run_tactic`; `tactic.shard` `goal_sx`; `ev.shard` `val_of_text` for this use | choice 2 |
-| the reader chose where a proof comes from, by a mode | deleted: `Producers`, the modes `solve` and `measure`, the reader's imports of the engine and the evaluator. The load's mode that is left says what a reading reports besides (`goals`, `stated`), not who answers | choice 1, built |
 
 ## 8. Consequences
 
 ### 8.1 Whose report is believed
 
-Today one program reports what was accepted: `load`. A project's tactic library runs inside it,
-under the interpreter, and can do one thing: hand back steps, which the toolchain's own code
-replays. `LAW.md` §4 trusts "the loader's bookkeeping above K" and does not trust the automation.
+The toolchain's own programs, `load` and `prove`, report what was accepted. A project's tactic
+library runs inside `prove`, under the interpreter, and can do one thing: hand back steps, which
+the toolchain's own code replays. `LAW.md` §4 trusts "the loader's bookkeeping above K" and does
+not trust the automation.
 
 A program that links the toolchain is in a different position. K still checks every declaration
 inside it, and the bookkeeping is still done inside the interface's calls (rule 5). But the
@@ -970,7 +966,8 @@ program. The owner has ruled that it is (choice 2; `LAW.md` §6, rulings 32 to 3
 project owns whole. There is no generic compile driver and no configuration format: the compile
 system is libraries that a project's own program calls, and which checks that program runs, and
 whether anything checks its verdicts again, the project sets (§8.1). The first such programs are
-the compile step's (`v3/compile/NAME_build.shard`: seven, over one library).
+the compile step's (`v3/compile/examples/NAME/NAME_build.shard`: thirty-five, a program's or a
+module's, over the libraries `v3/compile/claim_build.shard` and `lib_build.shard`).
 
 With the interface behind a view (choice 4) such a program is checked against the view alone:
 the loader reads a view and nothing behind it. Not measured.
@@ -1004,9 +1001,9 @@ term, the term has to exist as source.
 
 ### 8.4 Compute
 
-Every program on this interface holds the toolchain, and its test runs on both engines. The
-suite's run on the Rust evaluator took 169, 174 and twice more than 180 of its 180 minutes in the
-last four pipelines that ran it. What a new test costs there is to be settled with that limit.
+Every program on this interface holds the toolchain, and its test runs on both engines. What a
+new test costs on the Rust evaluator is to be settled with the suite's time there, which is its
+longest entrypoint's (`KERNEL.md`, "Build and gates", *Durations*).
 
 ## 9. Limits, and what is not here
 
@@ -1031,8 +1028,8 @@ last four pipelines that ran it. What a new test costs there is to be settled wi
   joins the session's (`loader.shard` `Loaded`: the prefix its names take and what its `use`
   lines opened). A module made in memory has none until it is closed, so a search over a session
   with an open module writes no code for that module's holes (`no_place`).
-- **How the loader is divided.** It is 7,315 lines in one file. A separate decision; the move of
-  choice 4 moves it whole.
+- **How the loader is divided.** It is 8,590 lines in one file (`v3/meta/loader.shard`). A
+  separate decision.
 - **A library of forms.** A program builds a declaration from lists and symbols by hand, and eight
   files of the toolchain and the search each recognise a `fn` form by its head symbol and take it
   apart themselves. Shared builders and readers for the forms would serve both, and `decl_source`
@@ -1153,62 +1150,30 @@ settle a sign, `arith` refuses (`DECISIONS.md`, "The toolchain as a library").
 It also decides what §8.1 can say. With a view, "this program reaches the toolchain only through
 the interface" is something the loader checks. Without one it is a promise.
 
-**The owner's direction, 2026-11-28: the view now, if practical.** A trial in a scratch copy
-said it is, and the move was then made in the tree as the trial made it, with the public data
-in `v3/ast/` (point 1 below).
+**Ruled: the view** (§12), and it is built. The facilities are one module in `v3/meta/`, behind
+`v3/meta/mod.req.shard`, with the programs that declare `main` in `v3/meta/prog/` and the tests
+in `v3/meta/test/`; `v3/kernel/` keeps K and the data types K is written over, which is what
+`LAW.md` §4 counts as the trust core. What the arrangement comes with:
 
-*The move, as tried.* By script: 37 files into `v3/meta/` as one module of 43,900 lines and
-3,712 names, the search's four library files among them; the four programs that declare `main`
-into `v3/meta/prog/`; 15 test files into `v3/meta/test/`. 55 `import` lines, 470 `use` lines and
-one qualified name were re-spelled, and 131 paths in 34 shell scripts. `v3/kernel/` kept K, the
-eleven data files K imports, K's own driver, and three files of public vocabulary (`sexpr`,
-`prog`, `base`). One fix was made by hand: a pattern variable named like a function of another
-file, which the move puts in the same module (`tele`, two places).
-
-*What ran.*
-
-| check | result |
-|---|---|
-| every root of the build read by the Rust evaluator | 30 of 30, each with the program text it had before the move |
-| the loader built from the moved tree | built; it reads its own source unchecked in 10 s, as before |
-| its checked load of its own source | clean in 258 s at 10.9 GB; before the move 259 s at 10.6 GB |
-| every root of the build loaded checked (`toolchain_check.sh`) | 30 roots, 160,285 declarations, none refused |
-| the loader's pins and tests, built and run | `loader_pins_test` (383 pins), `reader_pins_test`, `loader_test`: no failure |
-| nine shell tests of the suite | the counts of the recorded run, none failed |
-| a program outside, importing the view | checked against the view alone in 3 s; runs on both engines |
-| the same program importing a private file | refused: `private_module` |
-| the directory's own check, and the link | clean in 247 s; the program's declarations accepted by K with the implementation in the parameter's place |
-
-Not run: the other 26 binaries, the whole suite on both engines, CI.
-
-*What the move has to settle*, each found by the trial:
-
-1. **Public types stand outside the directory.** Whatever lies under a sealed directory is
-   private, at any depth. A type that a consumer builds or matches on — `SExpr`, the program
-   trees, and later a proof step, a record — stands in a plain file outside, as K's data files
-   do. **Ruled 2026-11-28: a directory of their own**, `v3/ast/` (the name is the agent's): the
-   source tree with its reader and writer, the program trees with the registry of operators, the
-   base definitions. `v3/kernel/` keeps K and the data types K is written over, which is what
-   `LAW.md` §4 counts as the trust core. Each step of §11 that offers a type moves it out of its
-   private file into `v3/ast/`.
+1. **The toolchain's public types stand outside the directory**, in `v3/ast/` (the name is the
+   agent's): the source tree with its reader and writer, the program trees with the registry of
+   operators, the base definitions, a proof script's steps and a load's records. Whatever lies
+   under a sealed directory is private, at any depth, so a type that a consumer of the toolchain
+   builds or matches on stands in a plain file outside, as K's data files do. That is the
+   arrangement as built, and no rule for every module: a module's public types may equally be
+   stated in full in its view, as the library's are (`v3/std/uint`, `v3/std/string`).
 2. **Four functions are named like their file** (`elab`, `ev`, `unify`, `inhabit`). The program
-   dump then names them `anon`, and the parity test's check of one name to a function fails on 13
-   roots. Settled: the dump's rule changed, in both engines — a head keeps its last component.
-3. **The loader refused two view directories as roots in one of their two orders**
-   (`duplicate_name: kernel.k.CheckedEnv` with `v3/meta` before `v3/kernel/k`). The cause was
-   wider: any file a directory's implementation imports could not be loaded after that directory.
-   Settled: such a file loads in either order (`LANGUAGE.md`, Views; `DECISIONS.md`, Files,
-   modules and views).
+   dump, in both engines, keeps the last component of a head, so each is printed under its name.
+3. **A file a directory's implementation imports loads before that directory or after it**, and
+   so two view directories are roots of one load in either order (`LANGUAGE.md`, Views;
+   `DECISIONS.md`, Files, modules and views; what the order of roots still decides: `OPEN.md`
+   §1).
 4. **A load is checked or unchecked as a whole.** A checked program that links `v3/meta` has the
-   implementation checked again, four minutes. A builder made for a project (choice 2) needs the
-   implementation linked as already checked. The toolchain's own programs do not: they are read
-   unchecked, as now.
-5. **One space of names.** A pattern variable may not be named like a function of its module,
-   and the module is now 3,712 names. One clash in 43,900 lines today.
-
-**Ruled 2026-11-28: the move is made now**, as a step of its own before step 2 of §11, and the
-greater part of this migration is to stand before work on the `compiler` branch resumes on top
-of it.
+   implementation checked again, unless the load keeps checks (`LANGUAGE.md`, "A kept check"),
+   which is what a builder made for a project needs (choice 2). The toolchain's own programs
+   are read unchecked.
+5. **One space of names.** The files behind the view are one module, and a pattern variable may
+   not be named like a function of it.
 
 **5. Are the trees written to source trees, or straight to text? (§4.7)**
 
@@ -1227,46 +1192,41 @@ write, for people.
 
 ## 11. Order of work
 
-Each step lands with the text hop it replaces deleted, and with its gate.
+Each step lands with the text hop it replaces deleted, and with its gate. Steps 1 to 6 are
+built, step 7 in part, step 8 not.
 
-1. The view (choice 4): the facilities moved to `v3/meta/` behind a view, as the trial did it, with
-   the five points the trial found settled. Gate: both runs of the suite unchanged.
+1. The view (choice 4): the facilities in `v3/meta/` behind a view.
 2. The calls that exist, called from outside the toolchain: `step`, `run_script`, `goal_open`,
    §4.5. The second entries for `exact`, `apply`, `have` and `rw`. `source_text` and `term_source`
-   (§4.7). Choice 3, as ruled, with the print and parse in `abs_facts` deleted. Gate: the proof
-   tests; the engine's measure (193 of 210) no lower; the read-back test over the goals the
-   proof tests meet. Done: the measure is 207 of 224 on the tree as it stands, before and
-   after.
-3. `module_open`, `add`, `Wants`, `theorem_close` (§4.2, §4.3). Gate: the loader pins unchanged; a
-   new test program that builds and proves a module in memory. Done
-   (`v3/examples/prover/module_test.shard`).
-4. `code_source`, and the search answers with source trees. Gate: `find_test`. Done: its
-   records are what they were, byte for byte, and one problem was added for the refusal.
-5. The compile step moves onto 2 and 3: the first linked prover. Done
-   for seven programs: each one's build program (`v3/compile/NAME_build.shard`) hands a kit to
-   a library that builds its claim in memory and answers each `auto` by a walk over the code
-   (`v3/compile/claim_build.shard`, `walk.shard`); `v3/compile/test/claim_build.sh`.
-6. `load` and `prove` become clients (choice 1) and leave the directory behind the view.
-   Done: the link closes a client's loop that is defined by a measure
-   (`v3/pins/loader/view_link_measured`); the loader's reading is flat — a need where a form
-   imports, `mod_follow` the build's loop over needs — and one chain of stages reads a file
-   and a module in memory, every record of the suite what it was; the implementation's
-   check of a directory is such a reading too, run a step at a time in its fork and stopped
-   at an import (`ck_run`, `check_follow`); in a build a file's `auto` — a theorem's, an
-   obligation's, a requirement's in an implementation — is a question, and the two loops
-   answer it from the sidecar (`asked_sided`); the reader answers no `auto`, has no
-   `Producers` and no mode that names a prover, and imports neither the engine nor the
-   evaluator; `Added` has its third answer, `Needs`, and the view offers a file and a
-   directory's check as readings a program holds, the answers by script and from the sidecar,
-   the engine, the tactic libraries' runner and the sidecar's text; and `prove` is
-   `v3/tools/prove.shard`, a program on the view whose every record and sidecar is what the
-   command inside the directory wrote; and `load` is `v3/tools/load.shard`, on the view's
-   `load_file` with the flags of a load and what follows one as calls.
+   (§4.7). Choice 3.
+3. `module_open`, `add`, `Wants`, `theorem_close` (§4.2, §4.3), with a test program that builds
+   and proves a module in memory (`v3/examples/prover/module_test.shard`).
+4. `code_source`, and the search answers with source trees (`find_test`).
+5. The compile step on 2 and 3, the first linked prover: a program's build program
+   (`v3/compile/examples/NAME/NAME_build.shard`) hands a kit to a library that builds its claim
+   in memory and answers each `auto` by a walk over the code (`v3/compile/claim_build.shard`,
+   `walk.shard`), and a module behind a view has a build of its own over the same walk
+   (`lib_build.shard`): thirty-five build programs under `v3/compile/examples`;
+   `v3/compile/test/claim_build.sh`.
+6. `load` and `prove` are clients (choice 1), outside the directory behind the view: the link
+   closes a client's loop that is defined by a measure (`v3/pins/loader/view_link_measured`);
+   the loader's reading is flat — a need where a form imports, `mod_follow` the build's loop
+   over needs — and one chain of stages reads a file and a module in memory; the
+   implementation's check of a directory is such a reading too, run a step at a time in its
+   fork and stopped at an import (`ck_run`, `check_follow`); in a build a file's `auto` — a
+   theorem's, an obligation's, a requirement's in an implementation — is a question, and the
+   two loops answer it from the sidecar (`asked_sided`); the reader answers no `auto`, has no
+   mode that names a prover, and imports neither the engine nor the evaluator; `Added` has its
+   third answer, `Needs`, and the view offers a file and a directory's check as readings a
+   program holds, the answers by script and from the sidecar, the engine, the tactic libraries'
+   runner and the sidecar's text; `prove` is `v3/tools/prove.shard`, a program on the view; and
+   `load` is `v3/tools/load.shard`, on the view's `load_file` with the flags of a load and what
+   follows one as calls.
 7. Messages in one notation: `term_show`, `goal_show`, `code_show`; the goal display and the
    refusals that print through `show_expr` moved onto them; a run that stops shows its term. The
    pins that state a message's text change with the notation; they have not been counted.
-   Done ahead of the rest, for whoever writes a linked prover: `term_show` and `goal_show`, in
-   the view (`prover_test`). The toolchain's own messages have not moved.
+   Built of it, for whoever writes a linked prover: `term_show` and `goal_show`, in the view
+   (`prover_test`). The toolchain's own messages have not moved.
 8. The tactic libraries of the tree become linked provers (choice 2), the x86 model's first, and
    the text interface is deleted. `decl_source` and `write_file` with the first program that
    writes declarations to be kept.

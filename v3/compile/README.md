@@ -2,7 +2,7 @@
 
 The first pieces of the compile system (`docs/COMPILE.md` §5): an intermediate machine with its
 laws, the statement that crosses a module's seam, a pass from intermediate code to x86-64
-instructions with its theorem, a link theorem, and twenty-nine programs taken through every layer to
+instructions with its theorem, a link theorem, and programs taken through every layer to
 a file the processor runs — six functions over words with calls, a test and a loop; `argsum`,
 a program of its command-line arguments, proven for every list of them; `greet`, a program
 that writes, proven for every list of the kernel's answers; `say`, a program of its arguments
@@ -26,10 +26,11 @@ README each and a table by kind of task (`examples/README.md`); `test/` the test
 below says what each part is and how long it is meant to stay.
 
 No tool reads a `bin` form, and nothing turns a shard definition into intermediate code by
-rule. For twenty-seven programs — `greet`, `say`, `show`, `up`, `skip`, `tally`, `under`, `rev`, `thrice`, `nest`, `tree`, `lex`, `flat`, `tell`, `scratch`, and twelve more, `twice`,
+rule. For the programs `greet`, `say`, `show`, `up`, `skip`, `tally`, `under`, `rev`, `thrice`,
+`nest`, `duo`, `tree`, `lex`, `flat`, `tell`, `scratch`, and for `twice`,
 `echo`, `shout`, `wrap`, `digits`, `bars`, `flags`, `nums`, `back`, `sift`, `mirror` and `mend`, whose intermediate code and claim were written
 by a PRODUCER, a session of a small model handed the
-program's meaning and a brief (`PRODUCER.md`) — the proofs and the executable are made by the
+program's meaning and a brief (`PRODUCER.md`), the proofs and the executable are made by the
 program's own BUILD PROGRAM from a claim: no tie of theirs, no layer of their files and no
 lemma of their meanings is written by hand ("A program's file, made by its build", "The facts
 of a meaning, made by its build"). What is proven is proven for the files below.
@@ -345,8 +346,9 @@ in names; the third in which few steps it took. Now a program states its file in
   function answers, and was not asked what they are; that the evaluator computed the
   function is then believed (`docs/LAW.md` §4 and §6 ruling 55). The lexer's file is the
   one written so.
-- What it covers: a program whose module's one outside function is `write_all` and whose
-  entry is handed addresses of the start's words.
+- What it covers: a program whose module imports functions of any modules that stand before it
+  in its file ("A file of several modules" below) and whose entry is handed words, or
+  addresses of the start's words.
 
 ### The facts of a meaning, made by its build
 
@@ -1934,7 +1936,10 @@ the program's (`x86/file.shard`; `lnk.shard` names no machine).
 ## The compile system and its libraries
 
 How a value stands in memory, and how memory is allotted, is a LIBRARY's and no part of how
-shard is compiled (`docs/LAW.md` §6 ruling 37: a project is locked to no scheme). The line, in
+shard is compiled (`docs/LAW.md` §6 ruling 37: a project is locked to no scheme). Of a PUBLIC
+type, stated in full, the choice is each dependent build's; of a PRIVATE one, opaque in its
+module's view, it is the module's own, and how its code is to reach a dependent's build is not
+designed (`docs/COMPILE.md` §8). The line, in
 this directory (the compile system's own files stand at its top level and in `x86/`, the
 libraries in `lib/`):
 
@@ -1970,8 +1975,8 @@ libraries in `lib/`):
   allotting library's mark), `recs_as.shard` (a list of any type read as records, its
   lemmas stated once for every type), and `own.shard` with `own_at.shard` and `blocks.shard` (memory
   that code overwrites, said as pieces that lie apart; a pool that gives blocks back, with
-  `blocks_reg.shard`, such a pool made where a region stands). A
-  program's build program chooses: it names the lemmas and joins the pieces.
+  `blocks_reg.shard`, such a pool made where a region stands). Of
+  a public type a program's build program chooses: it names the lemmas and joins the pieces.
 - HELD (`compile/test/compile_file_test.sh`, by reading the files): the compile system's own
   import nothing but each other, the machine's model and the toolchain; the steps of a build
   name no constant of this directory but a tie's rules, the numbers' lemmas and the file's
@@ -2205,10 +2210,12 @@ the function answers the bytes a build read.
 
 ## Not here
 
-- the step from a definition to intermediate code by rule, and, for all but thirty-two build programs and two modules, the
-  proofs above the pass made by a tool: the intermediate code and the ties of `calls` and
-  `argsum` are by hand, but for the ties and the files of `greet`, `say`, `show`, `up`, `skip`,
-  `tally`, `under`, `rev`, `thrice`, `nest`, `duo`, `tree`, `lex`, `flat`, `tell`, `scratch`, `twice`, `echo`, `shout`, `wrap`, `digits`, `bars`, `flags`, `nums`, `back`, `sift`, `mirror` and `mend`, which each program's build
+- the step from a definition to intermediate code by rule, and, for `calls` and `argsum`, the
+  proofs above the pass made by a tool: their intermediate code and their ties are by hand,
+  where the ties and the files of `greet`, `say`, `show`, `up`, `skip`,
+  `tally`, `under`, `rev`, `thrice`, `nest`, `duo`, `tree`, `lex`, `flat`, `tell`, `scratch`,
+  `twice`, `echo`, `shout`, `wrap`, `digits`, `bars`, `flags`, `nums`, `back`, `sift`, `mirror` and
+  `mend` are what each program's build
   proves and writes — and the ties of `fills`, of `own`, of `ownf` and of `hop`, functions with no file, and of the lexer's module and the parser's —, and the code and claims of the last twelve and of `fills`, which a producer wrote; and no fact is made of a function of a meaning that matches on more than
   one argument or on one whose type is not a type by name, or whose measure counts on two arguments
   (`stop_walk.shard`): a lemma the kit names stands in;
@@ -2223,18 +2230,19 @@ the function answers the bytes a build read.
   use in the tree;
 - a module that keeps a low form, and a file linked by hand of modules behind views: the
   six modules that did are retired (`docs/LAW.md` §6, 51);
-- a library's function that writes a buffer its caller names, behind a view, with what each
-  caller above it then states of itself; two functions in one chain that write different
-  buffers, and a function that writes what its arguments do not name;
+- a function behind a view that is handed memory and hands a part of it on to another module's
+  function that writes it (`read_all`, the lexer and the parser each write a range their
+  caller names; the reader of a whole file asks the platform for its own);
 - `say`'s and `argsum`'s ties by the representations of `rep.shard`: each proves in place
   the facts those lemmas give;
 - a store of one byte, a division: `up` stores a word and writes its first byte, and code
   that fills a buffer stores a word a byte with eight bytes kept past the last
-  (`fill.shard`); a room of a program's own file whose size it asks for — `under` shows a
-  buffer of its file's data has room by a test of a length, and says what is done where it
-  has not; memory asked of the platform is the reader's, of a whole file —, a
-  list made back to front or in place, a function that stores more than one byte past the
-  list it reads and a program that writes two regions;
+  (`fill.shard`); a room of a program's own file whose size the input decides — `under` shows
+  a buffer of its file's data has room by a test of a length, and says what is done where it
+  has not; memory sized by the input is asked of the platform's memory module, by the reader
+  of a whole file and by `lex` and `flat` themselves —; in a buffer so filled, a
+  list made back to front or in place, and a function that stores more than one byte past the
+  list it reads;
 - a view that states a value of a type the meaning declares WITHOUT ITS LAYOUT: the lexer's
   view and the parser's publish the tokens' and the tree's ("Three modules, one program");
   `tell`'s library takes a string of bytes;
@@ -2244,14 +2252,10 @@ the function answers the bytes a build read.
 - a file of the tree's two hand-proven programs with data other than the sample's: the
   first program's entry takes the sample's three words, two of them addresses it does not
   use; a file whose data is initialized otherwise than by its start-up's pushes;
-- of what is outside a process: a function that reads, a descriptor other than the standard
-  output, a call of the evaluator's host
-  (`v3/std/host.shard`); a module behind a view whose answer is an outcome — the views state
-  answers that name nothing outside; a rule of a tie for a store and for a tail call of an
-  outside function — no tie here uses one; a program that writes what it computed: `say`
-  writes bytes the kernel left, `greet` bytes its file holds, two programs, `under` and `nums`, fill
-  a buffer and write it (`fill.shard`), and `lex` pushes its lines a byte at a time at the
-  allotting library's mark and writes the bytes between two marks (`recs.shard`); and a tool that writes a claim: the intermediate code of `greet`, `say` and
+- of what is outside a process: a file written other than the standard output, a `close`; a
+  rule of a tie for a tail call of an
+  outside function — no tie here uses one; and a tool that writes a claim: the intermediate code of
+  `greet`, `say` and
   `up`, the statements of their ties and the kits their build programs hand the walk are
   by hand — the proofs are not —, and the World a meaning takes is a parameter no code
   holds, which nothing in the language marks;

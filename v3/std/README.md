@@ -1,23 +1,28 @@
 # `v3/std` — the library
 
-Init — Lean's base library, read from the pinned export — is the library. A statement Init has is
-cited by Init's name. This directory holds three things: what Init lacks; the programs that Init's
-functions run as (a `realize` attaches a program to one of Init's functions and proves the two
-equal); and what is the library's own — its text (`string/`), a type and functions that
-name nothing of Lean's text, which every string literal and every name of the toolchain is,
-and its byte and run of bytes (`uint/`, `bytearray/`), which a text's bytes are —, with the files that prove them Lean's (`tie/string.shard`, `tie/char.shard`,
-`tie/bytes.shard`), which no program's file imports. The library is to own the definitions the system runs, with Init a
-reference it is proven against, and its work is to stand in modules behind views, a consumer's
-proof resting on a view's requirements (`docs/LAW.md` §6, 58, 61, 64 and 69); of that, `string/`,
-`uint/` and `bytearray/` are what is built, and the other files are plain files still.
-Everything here is in Init's vocabulary: a size, an address or a length is a `Nat`; a
-comparison is the proposition `(<= a b)`; `/` and `%` at `Int` are the Euclidean pair.
+The standard library owns the definitions the toolchain and a program run, and is to own all of
+them in time, its work standing in modules behind views, a consumer's proof resting on a view's
+requirements. Lean's library `Init`, read from the pinned export, is the reference those
+definitions are proven against (`docs/LAW.md` §1, "The library owns what runs"; §6, 58, 61, 64
+and 69). Built of that, and the library's own: its text (`string/`), a type and functions that
+name nothing of Lean's text, which every string literal and every name of the toolchain is, and
+its byte and run of bytes (`uint/`, `bytearray/`), which a text's bytes are, with the files that
+prove them Lean's (`tie/string.shard`, `tie/char.shard`, `tie/bytes.shard`), which no program's
+file imports. Lists are next; the rest is still Init's, and the other files here are plain files
+still. Today every load reads Init's export, and a file cites a name of Init's in full
+(`Init.NAME`) or bare under a `use` line: a statement Init has is cited by Init's name, and the
+plain files hold what Init lacks and the programs that Init's functions run as (a `realize`
+attaches a program to one of Init's functions and proves the two equal) — the older route, which
+the files beside the ties use, and the list file until lists are a module of the library.
+The names here are Lean's where Lean has one, on the library's own types where a type is ported
+and on Init's elsewhere: a size, an address or a length is a `Nat`; a comparison is the
+proposition `(<= a b)`; `/` and `%` at `Int` are the Euclidean pair.
 
 ## The files
 
 | file | module | what it holds | tests |
 |---|---|---|---|
-| `list.shard` | `std.list` | programs for Init's list functions, their equations, list lemmas, a sorted list | `std_test.sh`, `template_test.sh` |
+| `list.shard` | `std.list` | programs for Init's list functions, each a `realize` on Init's own function — the older route: lists are next to become a module of the library —, their equations, list lemmas, a sorted list | `std_test.sh`, `template_test.sh` |
 | `string/` | `std.string` | a MODULE behind a view (`string/mod.req.shard`, `string/string.shard`): the library's own text — what well-formed UTF-8 is, a decision for it, an opaque type whose values hold the evidence, and its functions: from bytes, joined, a list joined, compared and ordered, a number's digits written and read back, the cuts, a text found and replaced; a character stated in full, and a text as its characters | `std_test.sh`, `plain_test.sh` |
 | `tie/string.shard` | `std.tie.string` | the text module tied to Lean's: its definition of UTF-8 is Lean's `ByteArray.IsValidUTF8`, the library's `String` is Lean's `String` and back, and the functions that are Lean's by name and meaning are proven so — not the cuts, the digits read, the order. Proofs alone; a consumer of the module, imported by nothing | `std_test.sh` |
 | `tie/init_bytes.shard` | `std.tie.init_bytes` | LEAN's bytes as the tie's files need them: a byte of Lean's from a number, a byte array of Lean's from and to a list of its bytes and a list of numbers, and the programs of Lean's `BitVec.toNat` and `UInt8.toNat`. The tie's files beside it cite it; no program imports the file | `define_test.sh`, `std_test.sh` |
@@ -29,7 +34,7 @@ comparison is the proposition `(<= a b)`; `/` and `%` at `Int` are the Euclidean
 | `tie/bytes.shard` | `std.tie.bytes` | the two modules tied to Lean's: a byte is Lean's `UInt8` and back, a run of bytes Lean's `ByteArray` and back, and the functions that are Lean's by name and meaning are proven so; no program's file imports it | `std_test.sh` |
 | `derive.shard` | `std.derive` | equality, ordering and rendering for the basic types | `derive_test.sh` |
 | `fresh.shard` | `std.fresh` | a supply of fresh names | `define_test.sh` |
-| `host.shard` | `std.host` | the `World`, the seven host calls on plain data — a run of bytes a list of naturals —, and the same calls over the library's text and run of bytes; the toolchain's own programs import it as any program does | `define_test.sh`, `bin_test.sh` |
+| `host.shard` | `std.host` | THE OLDER PATH, frozen: the `World`, the seven host calls on plain data — a run of bytes a list of naturals —, and the same calls over the library's text and run of bytes; the toolchain's own programs import it, as every program an engine runs does | `define_test.sh`, `bin_test.sh` |
 | `map.shard` | `std.map` | a finite map over `Nat` keys | `std_test.sh`, `x86_test.sh` |
 | `mem.shard` | `std.mem` | a byte memory | `std_test.sh`, `x86_test.sh`, `plain_test.sh` |
 | `facts.shard` | `std.facts` | division, shift and bitwise facts | `std_test.sh` |
@@ -61,14 +66,19 @@ a name, a level, a term, a verdict's line, the counts —, compares two names by
 two by `String.compare` and reads a name's bytes by `String.toUTF8` and the byte array's
 `ByteArray.toNats` (`docs/LAW.md` §4). A text is a run of the library's bytes, so the text
 module's programs call the byte array's and the byte's (`bytearray/`, `uint/`). And the
-toolchain's programs reach the host by `host.shard`, as any program does: K's import and the
-replay's command print a line through it. So
+toolchain's programs reach the host by `host.shard`, as every program an engine runs does: K's
+import and the replay's command print a line through it. So
 `list.shard` and the three modules are in the closure of every toolchain program: a build reads
 them as programs alone, as it reads K (`LANGUAGE.md`, `--unchecked`), the modules linked by
 reach (`v3/build.sh`), the Rust bootstrap reads them by the table of
 Init's facts (`v3/kernel/init.facts`), and `toolchain_check.sh` checks them with K's sources.
 
 ## `list.shard`
+
+The older route: the list functions here are Init's own, each given its program by a `realize`,
+and the file is a plain one, whose bodies a consumer's proof can step into. Lists are next to
+become a module of the library behind a view, its functions the library's own under Lean's
+words, as the text's are (`std.string.String.append`).
 
 **Programs for Init's functions.** `List.length`, `List.append`, `List.reverseAux`, `List.reverse`,
 `List.take`, `List.drop`, `List.get?Internal`, `List.getD` and `List.get` each have a body here and
@@ -154,8 +164,10 @@ Two rules a body here follows. A `realize`'s signature names no evidence. A func
 that needs its own to build its value (`Char.ofNatAux`, `BitVec.ofNatLT`, `Option.get`) has no
 body, and its caller builds the value by constructors or goes another way; one that takes
 evidence and whose value does not turn on it has a body that takes none, and the theorem of
-its equation takes the evidence (`ByteArray.get`). And the library has no function of its own
-that takes evidence: a build's load does not read a call of one (`docs/OPEN.md` §1).
+its equation takes the evidence (`ByteArray.get`). And a library file in a toolchain program's
+closure can call no function of its own that takes evidence: a build's load does not read such a
+call (`docs/OPEN.md` §1). The text module has two that take it (`String.fromUTF8`,
+`String.fromUTF8Nats`), and its own code makes a text by the constructor, the evidence in place.
 
 `(= s t)` at two of Lean's `String`s has no row in the elaborator's table of decisions: a
 program tests two of the library's texts, by the decision the text module's view registers,
@@ -205,8 +217,8 @@ Nothing of the tree runs them but the tie's proofs' statements.
 
 `string/mod.req.shard` is the view and all a consumer knows; `string/string.shard` implements it.
 A consumer writes `(import "…/std/string")` and `(use std.string)` — or holds a string literal,
-and is given the view —, and the loader is given the directory with the root file, before
-it (`v3/build.sh` gives a build it itself). A load whose root holds no `std`
+and is given the view —, and names no directory to run its program: the loader links the
+implementation by reach (`docs/LANGUAGE.md`, "Linked by reach"). A load whose root holds no `std`
 is given where the library lies (`--std-root DIR`, the directory that holds `std`): every
 path that begins `std/` is read there, under the names it has in every load. The module's own files name
 nothing of LEAN's text — no `Init.String`, `Init.ByteArray`, `Init.UInt8` or `Init.Char`: the
@@ -382,8 +394,10 @@ How it goes. Lean's validator walks a byte array by an index, tests a first byte
 a character's bits together as a 32-bit word and tests that value's range; the module's
 decision walks a list and tests each byte's range. `tie/init_utf8.shard` holds Lean's loop and
 tests as equations over a byte's number, and the tie cites them; it and `tie/init_string.shard`
-stand beside the tie for that, as the programs Lean's functions would run as, and are to be
-taken into the tie's proofs as plain equations (`docs/OPEN.md` §3). A fact of one byte, or of a class's first byte and the six
+stand beside the tie for that, as the programs Lean's functions would run as, which nothing
+runs — the older route. Their equations taken into the tie as plain theorems, and the two files
+deleted, is proof work nobody needs yet (`docs/OPEN.md` §3).
+A fact of one byte, or of a class's first byte and the six
 bits after it, is tried on every such number, K running the test (`all_below`); an assembled
 value is arithmetic on its bytes' low bits, and the bits the later bytes add cross none of the
 bounds. To check: the tie with the module is 55 ×10⁹ instructions on the loader's binary,
@@ -537,6 +551,14 @@ supply's prefix and an index. `Fresh.next_ne` proves that two successive names o
 
 ## `host.shard`
 
+THE OLDER PATH, frozen. A program is to reach the outside through the kernel's view at the level
+of system calls (`v3/os/world`), the platform's functions ordinary libraries over it, where what
+a call does is a law proven of the machine's model, with no axiom (`docs/LAW.md` rule 10, §6, 42
+and 70); the compiled programs (`v3/compile/examples`) stand on it today. This file is what the
+toolchain's own programs, `calc` and `shardfmt` still stand on. No host function is added to it
+and no contract is added on its axioms; it is not to become a view over the seven externs, and
+it goes with the host calls, in an arc of its own (`docs/OPEN.md` §3).
+
 `(type World (World Nat))` and the seven host calls, each an `extern` on PLAIN DATA — a run of
 bytes is a list of naturals, each below 256, beside Init's `List`, `Option`, `Prod`, `Bool`
 and `Int` —, so that no engine knows a type of the library's: the Rust evaluator's handler
@@ -580,12 +602,15 @@ says where it is text.
 
 A host call has no body in the logic: it is an opaque constant, and what a program's theorems may
 assume of it is stated as axioms in the program's contract, over the externs as they are
-declared here (`v3/examples/calc/calc_bin.shard`). The functions over the library's types are
-ordinary definitions, which such a proof opens by their equations.
+declared here (`v3/examples/calc/calc_bin.shard`): assumed, where the kernel's view has a law
+proven. The functions over the library's types are ordinary definitions of a plain file, which
+such a proof opens by their equations, so a change of one's body reaches the two contracts'
+proofs (`calc_bin.shard`, `v3/tools/shardfmt/shardfmt_bin.shard`).
 
-A program that is PROVEN of has another World, and not this one: the kernel behind a view,
-`v3/os/world` (`v3/os/README.md`). The token above is what the evaluator's host calls
-thread; nothing joins the two (`docs/OPEN.md` §2).
+The World of the direction is another, and not this one: the kernel behind a view, `v3/os/world`
+(`v3/os/README.md`), which a compiled program's meaning is a function over. The token above is
+what the engines' host calls thread: no engine runs a program on the kernel's view yet, and
+nothing joins the two (`docs/OPEN.md` §2).
 
 ## `map.shard` and `mem.shard`
 

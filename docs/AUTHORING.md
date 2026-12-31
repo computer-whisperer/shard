@@ -1,11 +1,15 @@
 # Writing shard
 
 An ordinary program is a `.shard` file under a package root (`v3` here), written over the types of
-Init — Lean's base library, read from a pinned export, which every file sees. Its functions run, and
+the standard library (`v3/std`) and of Lean's library `Init`. The library owns the definitions a
+program runs and is to own all of them in time: text and bytes are its own today, lists are next,
+and the rest is still Init's — the reference the library is proven against, which every load
+reads from a pinned export today. A program's functions run, and
 most of them are also definitions in the logic, so theorems can be stated about them. The forms
 below are copied from files of the tree; where a table names no file, the form was run as written.
-The system's own code under `v3/kernel`, `v3/ast` and `v3/meta` is written the same way; about a quarter of its
-functions are definitions in the logic. Section 8 shows how to call it.
+The system's own code under `v3/kernel`, `v3/ast` and `v3/meta` is written the same way; nearly
+all of its functions are definitions in the logic (`LANGUAGE.md`, "Toolchain files and ordinary
+files", has the count). Section 8 shows how to call it.
 
 ## 1. A file
 
@@ -42,7 +46,9 @@ declared later in the file; a theorem cites only what stands above it.
 | `(import "FILE")` | loads the file once and makes its declarations citable by their full names; opens nothing |
 | `(import "DIR")` | the same for a directory that has a view (section 8) |
 
-Every file sees Lean's `Init` with no import, and a file's lines say which of its names are
+Today every file sees Lean's library `Init` with no import — every load still reads its export,
+for the language's own forms and for the types the library does not yet own —, and a file's
+lines say which of its names are
 open (`LANGUAGE.md`, "`Init`"). A name of it is cited in full from anywhere,
 `Init.Nat.add_comm`, or bare under a `use` of `Init` that names its first component:
 `(use Init Nat List Eq)` opens `Nat`, `Nat.succ`, `Nat.add_comm`, `List.length`, `Eq.refl`.
@@ -58,7 +64,9 @@ The numerals, `(= a b)`, `(+ a b)`, `(if …)`, `(match …)` and `(list …)` n
 item nothing in the file needs is reported, `UNUSED M use=Init(ITEM)`: delete it. The loader
 fetches from the export only what the file cites and what the toolchain builds on, so a lemma
 anywhere in Init is cited by its name and nothing else; section 15 shows how to find a
-lemma's name. An `(import Init)` line is refused with what to do:
+lemma's name. Init's lemmas are for the types still Init's: a fact about a type of the
+library's own is a requirement of its view (section 14). An `(import Init)` line is refused
+with what to do:
 
 ```
 LOAD-ERROR FILE bad_import: (import Init): Lean's library is no file and needs no import —
@@ -222,19 +230,24 @@ have no program; a measure may cite them, and the function still runs. This is t
 from a value into children it holds in a `List`, where structural recursion does not reach. A
 function that only walks the list by its tail still says `(measure (struct ns))` (`em_keep`).
 
-## 8. Walling off code that has no meaning in the logic
+## 8. A module behind a view
 
-A directory `D/` with a *view* `D/mod.req.shard` shows its consumers only signatures, such as
+A directory `D/` with a *view* `D/mod.req.shard` is a module, and the view is its spec: the
+types, signatures and requirements it declares, and what it states in full (below). A consumer
+knows the module by its view alone: the implementation is hidden from a consumer's proofs and
+may change freely, and a change of the view reaches its consumers. A signature reads
 `(sig fn reads_same ((a ByteArray) (b ByteArray)) Bool)` (`v3/tools/shardfmt/reads/mod.req.shard`).
 The implementation is `D/D.shard`; it may import the toolchain's public files, whose lists and
 options are Init's (`v3/tools/shardfmt/reads/reads.shard` imports the source reader,
 `v3/ast/sexpr.shard`). A
 consumer writes `(import "reads") (use tools.shardfmt.reads)` and sees `reads_same` as an opaque
-function: its own functions are definitions, and its theorems hold for any implementation. Files
+function: its own functions are definitions, and its theorems hold for any implementation, one
+that has no meaning in the logic among them. Files
 inside `D/` are private, and so is a directory with a view nested inside `D/`; importing one from
-outside is refused `private_module`. Give the directory
-to the loader and to `v3/build.sh` after the root file, so that the implementation is checked and
-linked: the record is `DISCHARGE D.f fn` for a linked function and `DISCHARGE D.f defined` where
+outside is refused `private_module`. A run and a build name no directory: the implementation
+behind each view the program reaches is checked and linked by the loader itself (section 13). A
+load given the directory after the root file checks the implementation and prints its records:
+`DISCHARGE D.f fn` for a function that is a program only and `DISCHARGE D.f defined` where
 the implementation is itself a definition (`tools.shardfmt.print.print`). A view may also state
 `(sig type T)` and `(requirement NAME (BINDERS) STATEMENT)`, proven in the implementation by
 `(fulfills NAME …)` (`v3/pins/loader/view_basic`). The implementation of a `sig type` is a `type`
@@ -253,7 +266,20 @@ proof field erased in the program. And a fact the implementation needs is a `req
 it fulfills, never a `theorem` of the view: the check of an implementation does not hold
 the view's theorems (`OPEN.md` §1).
 
-## 9. A binary and its contract
+## 9. A binary and its contract: the older path
+
+This section describes THE OLDER PATH for effects: the seven host calls (`extern`s of
+`v3/std/host.shard`), axioms about them, and the `bin` form. The toolchain's own programs,
+`calc` and `shardfmt` still stand on it. It is frozen — no host function is added and no
+contract is added on axioms — and it goes in an arc of its own (`LAW.md` rule 10 and §6, 70).
+A new proven program reaches the outside through the kernel's view at the level of system
+calls (`v3/os/world`), with the platform's functions ordinary libraries over it
+(`v3/os/write.shard`, `read.shard`, `whole.shard`): what a call does there is a law proven of
+the machine's model, with no axiom, and the program's executable is made by a build program of
+its own over the compile system's libraries, as those of `v3/compile/examples` are
+(`COMPILE.md`; `v3/os/README.md`). An engine does not yet run a program on the kernel's view:
+under `--run` and in a binary of `v3/build.sh` (section 13) a program's effects are the host
+file's calls.
 
 The program is a `main` that takes the `World` last and returns it, over the host calls of
 `v3/std/host.shard` — its functions over the library's types (`print_line`, `write_bytes`,
@@ -293,7 +319,9 @@ speaks of rests on building it from the file the contract imports. The contract
   `read_file_output`. Every axiom is named in the file's `(trusts …)`
   and in the bin's. `v3/examples/calc/calc_bin_model.shard` proves calc's nine on a model host.
   The program calls the host file's functions over the library's types, and a proof opens each
-  by its equation to reach the extern: `(rw write_bytes.eq_1)`, `(rw args_bytes.eq_1)`.
+  by its equation to reach the extern: `(rw write_bytes.eq_1)`, `(rw args_bytes.eq_1)`. That
+  is this path's alone — the host file is a plain file still —, and nothing new is proven so:
+  a proof about a module of the library rests on its view's requirements (section 14).
 - **Requirements** speak of `main`'s observables only. The formatter states its contract as a
   function into `Bool` over the three observables and proves it `true`: every case of a run has an
   answer, and the proof walks the program's cases once, a lemma per function. It speaks of the
@@ -311,7 +339,7 @@ speaks of rests on building it from the file the contract imports. The contract
 |---|---|---|
 | open a function | `(rw main.eq_1)` or `(unfold valI)` | `calc_bin.shard`, `calc_show.shard` |
 | compute both sides | `(reduce) rfl`; one side `(reduce lhs)` | `calc_reconcile_tests.shard` |
-| split on a call's result and keep the equation | `(cases (get_args w) hg ((Prod.mk (lines w1) STEP…)))`, once `(rw args_bytes.eq_1)` has opened the host file's function to its extern; then `(reduce)` fires the match; where the call also stands under the match, `(reduce) (rw hr) (reduce)` | `calc_bin.shard`; `shardfmt_bin.shard` `fmt_gate` |
+| split on a call's result and keep the equation | `(cases (get_args w) hg ((Prod.mk (lines w1) STEP…)))`, once `(rw args_bytes.eq_1)` has opened the host file's function to its extern (the older path, section 9: nothing new is proven so); then `(reduce)` fires the match; where the call also stands under the match, `(reduce) (rw hr) (reduce)` | `calc_bin.shard`; `shardfmt_bin.shard` `fmt_gate` |
 | split an `if` on a comparison | `(cases (Nat.decEq k 0) ((isFalse (h) (rw (if_neg h)) …) (isTrue (h) (rw (if_pos h)) …)))` | `layout.shard` `em_keep_le` |
 | induct with another variable free | put `(forall ((acc Int)) …)` in the statement; `(induction ds ((nil () (intro acc) …) (cons (x r ih) (intro acc) … (rw (ih …)) …)))` | `calc_show.shard` |
 | induct on a measure | `(wf n (Int.natAbs n) ih STEP…)` | `calc_show.shard` `show_correct` |
@@ -386,6 +414,9 @@ gated. Comments are kept as written. Nothing checks the order of a file's direct
 
 ## 13. Build and run
 
+`v3/build.sh` below is the unproven interim chain through C: a proven executable is made by a
+project's own build program over the compile system's libraries (`COMPILE.md`).
+
 ```
 read EXPORT INDEX < <(v3/kernel/test/init_index.sh)        # the export and its index
 E=./rust_bootstrap/target/release/eval; I="--init $EXPORT --init-index $INDEX"
@@ -424,12 +455,17 @@ written: build again.
 
 **Every build of your program is checked.** `v3/build.sh` has no flag that skips the check,
 and it refuses a word beginning with `--` that it does not know, so none reaches the loader's
-command. For a program that consumes a view, the implementation behind the view is
+command. The check is the load's, of the source's types and proofs; the binary is the unproven
+chain's, held to the evaluator by tests. For a program that consumes a view, the
+implementation behind the view is
 checked once and kept (`v3/build.sh --keep`; `v3/bin/kept/`): a client of `v3/meta`'s view
 builds in about half a minute on the kept checks, and in about three minutes the one time
 they are made (`--native`, the dev box).
 
-**A library you are not editing need not be proven again by each load.** Give the loader a
+**A library of plain files you are not editing need not be proven again by each load.** This
+serves plain files alone: no record is written of a view, of an implementation, or of a file
+that sees a view — a file that holds a string literal is one —, which is always read whole.
+Give the loader a
 directory of your own, which must exist: `v3/bin/load … --proved DIR FILE`. The first load
 writes, of each plain file it checked, a record of that check under DIR; a later load takes
 the theorems of every file whose bytes — and the bytes of everything it imports — are the
@@ -437,17 +473,21 @@ record's by their statements, checks the file you edited and whatever imports it
 what it passed over (`FILES: N theorems of M files by statement …`). The records it prints
 are those of the load without the flag, which checks everything and is the one to trust
 where it matters: a record is believed, not checked (`LANGUAGE.md`, "A file's proofs taken
-as checked"). A file that sees a view is always read whole, and `v3/build.sh` gives no load
+as checked"). `v3/build.sh` gives no load
 the flag. Keep one directory for one loader binary: after `v3/build.sh --all`, start a new
 one.
 
 ## 14. The library
 
-`v3/std/README.md` describes every file of `v3/std`. What a program calls most, each with the
+`v3/std/README.md` describes every file of `v3/std`. All of the library's work is to stand in
+modules behind views (`LAW.md` §6, 64): the text, the byte and the run of bytes do, and the
+rest is plain files still. What a program calls most, each with the
 import and `use` that reach it; `a` and `b` are type parameters, which a call does not write.
 
-**`v3/std/host.shard`**, `(use std.host)`: the `World`, the seven host calls, and the same
-calls over the library's types. An extern hands and takes PLAIN DATA: a run of bytes is a list
+**`v3/std/host.shard`**, `(use std.host)`, a plain file of the older path (section 9): the
+`World`, the seven host calls, and the same calls over the library's types. The path is frozen
+and to go, and what an engine runs still stands on it. An extern hands and takes PLAIN DATA: a
+run of bytes is a list
 of naturals, each below 256. A contract's axioms are stated of these (section 9).
 
 | name | binders, result | does |
@@ -463,7 +503,8 @@ of naturals, each below 256. A contract's axioms are stated of these (section 9)
 What a program calls is the same file's functions over the library's types — a text is a
 `String` (`v3/std/string`) and a run of bytes a `ByteArray` (`v3/std/bytearray`), both below —,
 ordinary functions over the externs, each of which a proof opens by its equation
-(`(rw write_bytes.eq_1)`). A file's content is a run of bytes: what reads it says where it is
+(`(rw write_bytes.eq_1)`): the older path's way, by which nothing new is proven (section 9).
+A file's content is a run of bytes: what reads it says where it is
 text.
 
 | name | binders, result | does |
@@ -592,8 +633,11 @@ types are Lean's is proven in `v3/std/tie/bytes.shard`, which a program does not
 | `Nat.renderOnto` | `((n Nat) (rest (List Nat))) (List Nat)` | the decimal digits of `n`, as character codes, before `rest`: `(ByteArray.ofNats (Nat.renderOnto n nil))` is `n`'s digits as a run of bytes (`v3/std/bytearray`) |
 | `Int.renderOnto` | `((n Int) (rest (List Nat))) (List Nat)` | the same with a leading `-` for a negative number |
 
-**`v3/std/list.shard`**: the programs of Init's list functions. They keep Init's names, so they
-need the import and no `use`; without the import a `fn` that calls one is refused: `REFUSE F
+**`v3/std/list.shard`**, a plain file: the programs of Init's list functions, attached by
+`realize`. That is the older route: lists are next to become a module of the library, as text
+and bytes are. Today the functions keep Init's names: a file imports the list file and
+cites them as any name of Init's, in full or under its `use` of `Init`, with no `use` of the
+list file; without the import a `fn` that calls one is refused: `REFUSE F
 no_realization: List.length: no realization attached — realize it first, or import the file that
 does`.
 
@@ -620,7 +664,10 @@ Nat)`, the type `Sorted`, `sorted_insert ((x Nat) (s Sorted)) Sorted`.
 
 ## 15. Finding a lemma of Init
 
-A fact that is not linear arithmetic is usually a lemma of Init, cited under Lean's name
+A fact about a type of the library's own — a text, a byte, a run of bytes — is a requirement
+of its view, cited by name (section 14). Init's lemmas are for the types still Init's (`Nat`,
+`Int`, `List`, `Option` and the rest): there a fact that is not linear arithmetic is usually a
+lemma of Init, cited under Lean's name
 (`Nat.sub_lt`, `List.length_append`; `LEAN.md` list 1 gives the grammar of the names). No tool
 looks a name up or prints a statement, and a wrong name gets no suggestion
 (`unknown_constant: step 1: Nat.div_lt_slf`). Two things work.

@@ -3,6 +3,10 @@
 A program that writes or reads does so through a `World`: one caller's conversation with what
 is outside its process. Here the World stands BEHIND A VIEW at the level of system calls
 (`docs/LAW.md` §6 ruling 42), and the platform's functions are ordinary libraries over it.
+This is the direction for a program that is run as well as for one that is proven of
+(`docs/LAW.md` rule 10; §6 ruling 70). The compiled programs (`v3/compile/examples`) stand on it
+today; the toolchain's own programs, `calc` and `shardfmt` do not yet: they call the seven host
+calls (`v3/std/host.shard`), the older path, which is frozen and goes in an arc of its own.
 
 | file | module | what it holds |
 |---|---|---|
@@ -24,5 +28,6 @@ both engines.
 Not here: a whole-file read an engine can run as written — its rounds are bounded by a list
 of 2^47, which no engine builds (`docs/OPEN.md` §2) —; `close`; a file changed while it is read (a file is what it was when the process
 started); a call the model has no rule for is stuck there, not failed. The view's second
-part names the x86 model's state: a second implementation — a host's, for a program an engine
-runs — is not designed (`docs/OPEN.md` §2).
+part names the x86 model's state: a second implementation — the host's, by which an engine
+would run a program on this view — is the direction and is not designed, so no engine runs a
+program on it yet (`docs/OPEN.md` §2).

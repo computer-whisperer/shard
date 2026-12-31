@@ -15,9 +15,11 @@ system has rules against.
 | [`docs/SHAPE.md`](docs/SHAPE.md) | the system as it stands: its parts, what is solid, what is weak. Start here. |
 | [`docs/LAW.md`](docs/LAW.md) | the rules the system and the work are held to; the trust base; the owner's rulings |
 | [`docs/OPEN.md`](docs/OPEN.md) | known defects, what is missing, and who needs it |
-| [`docs/COMPILE.md`](docs/COMPILE.md) | the statement the compile system is to be built to; of it the tree holds a machine's model, a trial of low-level code, and a first pass with two programs through every layer |
+| [`docs/COMPILE.md`](docs/COMPILE.md) | the statement the compile system is to be built to; of it the tree holds a model of the machine and of the kernel's calls, an intermediate machine, a pass to x86-64 instructions with its theorem, a link theorem, and programs proven from their meaning to the file that runs, modules behind views among them; no tool reads a definition yet (`docs/SHAPE.md` §6) |
 | [`docs/META.md`](docs/META.md) | the interface by which a shard program uses the toolchain as a library — declarations, proofs, runs and searches in memory; built in the order of its §11, and what stands is in its status |
 | [`docs/LIBRARIES.md`](docs/LIBRARIES.md) | proposed, not ratified, not built: how a compiled library hands a program that depends on it code and proof — one statement fixed at a function's entry, no format of bytes; and what a view must still come to say of a library's data and memory |
+| [`docs/FRONT.md`](docs/FRONT.md) | not ratified: measurements of what an author writes today for a compiled function, counted on the formatter's modules, and a proposal for what a library ships |
+| [`docs/MEMORY.md`](docs/MEMORY.md) | proposed, not ratified, not built: memory between modules — how a value that crosses a seam stands in memory, whose memory it is, what happens when there is not enough, and how long it stays |
 | [`docs/AUTHORING.md`](docs/AUTHORING.md) | how to write a program and prove something about it |
 | [`docs/LANGUAGE.md`](docs/LANGUAGE.md) | reference: every form, every proof step, every record the loader prints |
 | [`docs/KERNEL.md`](docs/KERNEL.md) | reference: the toolchain's files, the checker, the trust base in detail, build and gates |
@@ -36,12 +38,13 @@ generation's tree and every document written before the cleanup) and `v2-kernel-
 |---|---|
 | `v3/kernel/` | the trust core, written in shard: the checker K (`k/`, behind a view) and the data it is written over; the shell tests of the whole toolchain in `test/` |
 | `v3/ast/` | the public data of the language: the source tree with its reader and writer, the program trees with the registry of operators, the base definitions |
-| `v3/meta/` | the rest of the toolchain, one module behind a view: elaborator, proof steps, loader, evaluator, compiler, search; its programs (`load`, `prove`, `find`, `initindex`) in `prog/`, its tests in `test/` |
-| `v3/std/` | the library beyond Lean's `Init` |
+| `v3/meta/` | the rest of the toolchain, one module behind a view: elaborator, proof steps, loader, evaluator, compiler, search; its programs `find` and `initindex` in `prog/`, its tests in `test/` |
+| `v3/std/` | the standard library, which owns the definitions the toolchain and a program run and is to own all of them in time: text and bytes today, modules behind views (`string/`, `uint/`, `bytearray/`), proven to be Lean's in files no program loads (`tie/`); the rest plain files still. What is not yet ported is still Lean's library `Init`, the reference |
+| `v3/os/` | the kernel as a program has it: the `World` behind a view at the level of system calls (`world/`), and the platform's functions as ordinary libraries over it (`write.shard`, `read.shard`, `whole.shard`) |
 | `v3/models/x86/` | a model of the x86-64 processor under Linux, begun, and a trial of low-level code: three functions over buffers, their listing compiled by hand, its contracts proven |
-| `v3/compile/` | the compile system (top level and `x86/`), its libraries (`lib/`), one directory an example program (`examples/`) and its tests (`test/`). Its first pieces: an intermediate machine, a pass to x86-64 instructions with its theorem, two programs proven from their definitions to their files' exit status, a compiled caller linked against hand-written instructions and against compiled ones, and three functions deep with each function a module behind a view |
+| `v3/compile/` | the compile system (top level and `x86/`), libraries of how values stand in memory (`lib/`), the platform's modules (`plat/`), one directory an example program (`examples/`) and its tests (`test/`): an intermediate machine, the statement that crosses a module's seam, a pass to x86-64 instructions with its theorem, a link theorem, and programs on the kernel's view that their own build program proves, from a claim, down to the file that runs, for every list of the kernel's answers — the formatter's lexer, parser and flat printer as one program of three modules among them. Intermediate code is written by hand or by a producer: no tool reads a definition (`docs/SHAPE.md` §6) |
 | `v3/examples/` | `calc` and small worked examples of each feature; `prover/`, a program that drives the toolchain through its view |
-| `v3/tools/shardfmt/` | the source formatter |
+| `v3/tools/` | `load` and `prove`, two commands written on the toolchain's view (`load.shard`, `prove.shard`); `shardfmt/`, the source formatter |
 | `v3/search/` | `find`'s README and its test (the code is in `v3/meta/`): search for the unknown values, the fillings of a function's holes and the function bodies that make a goal answer yes; what is found for a hole goes to the file's sidecar, beside the proofs `prove` finds |
 | `v3/pins/` | small sources, each stating the outcome it expects |
 | `rust_bootstrap/` | the Rust evaluator the toolchain runs on |

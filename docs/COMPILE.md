@@ -4,7 +4,7 @@ Status: the owner agreed to it as the statement to build to (`LAW.md` §6, 18), 
 form a function has between the two ends (`LAW.md` §6, 20). Of it the tree holds a machine's model
 and a trial of low-level code (§4, `v3/models/x86`), and of §5 the pass with its theorem, the
 first program of §8 through every layer, and programs whose proofs a build program of their
-own makes (`v3/compile`); no build that reads a `bin` form. It fixes one
+own makes (`v3/compile`). It fixes one
 statement, the two ends of the first chain and what crosses from one module to another, and leaves
 the rest of the middle open on purpose (§8).
 
@@ -90,8 +90,9 @@ program counter, decodes one instruction and executes it. A program is bytes, so
 a representation. The model covers the instructions a consumer has needed and no others. Bytes it
 does not decode, and an access outside what is mapped, have no rule: a run that reaches one has no
 outcome, and no fact can be stated of it. A partial model is sound for that reason, and it grows
-by an instruction when a consumer needs one. A machine word is one of Init's bit vectors, so its
-range is its type and Init's lemmas apply to it.
+by an instruction when a consumer needs one. A machine word is today one of Init's bit vectors and
+a buffer's contents one of Init's lists, so a word's range is its type and Init's lemmas apply: the
+compile system is not ported to the standard library's types (`LAW.md` §6, 68).
 
 **Notations stand above the floor: several, none universal.** A list of instructions with labels,
 a structured form, low-level shard. Each is tied to the bytes by a step with its fact; for the
@@ -109,7 +110,7 @@ linking: code that calls a function may be joined with anything the callee is re
 | machine | its code | today |
 |---|---|---|
 | the logic | a function | a `fn`'s definition |
-| shard run | a program as data (`ast/prog.shard`) under `ev.shard`, each host call answered from the input | `ev`'s machine is a definition, by its fuel (`ev_term`); the loop over host calls that answers each from an input is not written: the toolchain's own (`run_loop`) asks the host, and is a definition by a count of the calls a run may make |
+| shard run | a program as data (`ast/prog.shard`) under `ev.shard`, what it asks of the outside answered from the input | `ev`'s machine is a definition, by its fuel (`ev_term`); the toolchain's own loop (`run_loop`) performs the host calls, the older path (`LAW.md` §6, 70), and is a definition by a count of the calls a run may make. An engine that performs the calls of the kernel's view (`v3/os/world`) is the direction and is not designed |
 | x86-64 under Linux | the bytes of an executable file, run on the answers the kernel gives its calls | `v3/models/x86`, begun: sixteen instructions, laws for them, what a kernel leaves at a process's stack pointer — its arguments —, the system calls `write`, `read` and `open` under every answer a kernel may give them, `mmap` and `munmap`, by which the ranges a process may touch change — those it was started with and those granted since are two lists of the state —, a kernel's files, three contracts of code written by hand and one file proven by them to exit as its functions compute; files of compiled code proven so, each of those that deal with the kernel through one piece of hand-written code that the compiled code calls (§5), and two files of compiled code that write — one in a loop over its arguments —, each proven to end as its program's value on a World says (§6) |
 | others | a shader language, another processor | when a consumer comes; its floor may be a stated model above the bytes |
 
@@ -227,18 +228,23 @@ A module is the unit that is compiled, and a function is what crosses from one m
 
 **A function as a module.** What a module publishes of a function it exports is a view
 (`LANGUAGE.md`, "Views"; the owner's direction, `LAW.md` §6, 22, 23 and 41). It states WHAT A
-CALLER IS GIVEN: where the arguments stand in memory as a representation says — a library's
-definition of how a value is laid out (`LAW.md` §6, 37) —, a call answers the word the meaning
-gives, with what the view says of the memory and the World after. That statement is of an
+CALLER IS GIVEN: where the arguments stand in memory as a representation says, a call answers
+the word the meaning gives, with what the view says of the memory and the World after. The
+representation is a published definition of how a value is laid out, a library's (`LAW.md` §6,
+37), where the type is public; for a type the view keeps opaque it is to be an opaque statement
+of the module's own, which is not designed (§8). That statement is of an
 outside function and names no code and no low form; a caller's proof has it as a hypothesis.
 And it states, as a LAW, that the module's code is tied so; the law's proof is the module's
 own, made by its build. A caller, the author of hand-written instructions for the function,
 and a file that links the code are checked against the view: the checker holds the view's laws
 as constants with a type and no value, so no proof step reaches what is behind it, and each
 proof is listed with what it rests on. A caller's proofs rest on the view of what it calls and
-on nothing below it: the callee's callee is the callee's own matter. The meaning and the code
-as data are not behind the view — a file's theorem is stated with the one, and the pass reads
-the other. A file's theorem, proven against the views, is closed by the link: the checker
+on nothing below it: the callee's callee is the callee's own matter. The meaning
+is public: a file's theorem is stated with it. The code as data is BUILD MATERIAL and no part
+of the spec: a dependent's build may read it, and a dependent's proof may not rest on it. Today
+it is ordinary public definitions in a plain file, which the law names, the pass reads and a
+dependent's build imports by name; nothing enforces that no proof opens it. A file's theorem,
+proven against the views, is closed by the link: the checker
 accepts it once more in an environment where each parameter is the implementation's constant,
 and there it rests on no parameter. An executable is written only of a theorem so closed
 (`LAW.md` §6, 40): one that rests on a view's law says what the file does if the law holds of
@@ -320,8 +326,9 @@ back inside a call the statement says nothing.
 
 What a caller's proof is given of a function outside its module is stated against that
 function's meaning (`LAW.md` §6, 41; before it, the callee's low form: ruling 22): where the
-arguments stand in memory as the view's representation says, the call returns the word the
-meaning gives and leaves the memory and the World as the view says. Whether the arguments stand
+arguments stand in memory as the view's representation says — a published definition, or a
+statement of the module's own —, the call returns the word the meaning gives and leaves the memory
+and the World as the view says. Whether the arguments stand
 so is a question in the logic, which no program decides. The *answer* the seam's statement is
 stated with depends on what made the code. Of a compiled function it is the outcome of its
 intermediate code's run, where the run has one (`v3/compile/ext_at.shard` `run_ext`): no
@@ -392,21 +399,23 @@ generated code; how a tool is handed a definition to read (§8).
 
 ## 6. The first instance: a binary
 
-For `(bin NAME (entry main) …)` and the bytes `b` of an executable file:
+For a program's entry `main`, a function on a World — the kernel's view at the level of system
+calls (`v3/os/world`; `LAW.md` §6, 42) —, and the bytes `b` of an executable file:
 
-> The run of `main`'s program is refined by the run of `b` on x86-64 under Linux. On the same
-> arguments and the same answers from outside, `b` makes the system calls that realize `main`'s
-> host calls, in order, and exits with its code; or it stops early with a declared failure and a
-> reserved exit code, having made a prefix of them.
+> `main` is refined by the run of `b` on x86-64 under Linux. On the same arguments and the same
+> answers of the kernel, `b` ends as the value of `main` on the World the process starts with
+> says: with its status and what it has written, or ended by the kernel; or it stops early with
+> a declared failure and a reserved exit code, having written a beginning of what that value
+> writes.
 
-A `bin`'s requirements are theorems about `main`. None is restated for the binary: each holds of
-what the binary did, up to the point of a declared failure.
+What is required of a program is theorems about `main`. None is restated for the binary: each
+holds of what the binary did, up to the point of a declared failure. What becomes of the `bin`
+form, by which the toolchain's own programs state theirs, is not decided (`LAW.md` §6, 70).
 
-Only the two ends are fixed. The chain between them is assembled from facts: definition → program
-(the erasure, believed today) → passes → instructions → bytes.
-
-§5's chain for one function starts at its definition and passes through no program and no
-erasure. It reaches a function that returns, and twenty functions that write, three of them
+Only the two ends are fixed. The chain between them is assembled from §5's facts: definition →
+intermediate code (the tie) → instructions (the pass) → bytes (the link). It starts at the
+definition and passes through no program and no erasure. It reaches a function that returns, and
+twenty functions that write, three of them
 told here (the seventeen more — loops over arguments, a test of a byte, a count, a line made in a buffer, a chain of cells built in a region, cells of a pool freed and used again, a function that calls itself and goes on — are
 `v3/compile/README.md`'s). `greet`
 (`v3/compile/examples/greet/greet_src.shard`) is a function on a World — the kernel behind a view at the level of system calls (`v3/os/world`; `LAW.md` §6, 42) — whose file is proven to end as its value
@@ -440,11 +449,9 @@ function answers the bytes, and the evaluator's value is compared with them. `fl
 as one program of three modules, and it has the clause three ways: the kernel had no
 memory, a part of the one range it asked for does not hold the tree or the text, or the
 tree would stand more than a thousand frames deep — where its meaning, which has no
-limit, goes on. The host call there is the
+limit, goes on. What writes there is the
 platform's `write_all`, an ordinary function over the system calls of the kernel's view
 (`v3/os/world`, `v3/os/write.shard`) and no extern (`LAW.md` §3, 10; §6, 42).
-How this section's fact, which names `main`'s program and the evaluator's host calls, is
-assembled from §5's is open (§8).
 
 ## 7. Trust, before and after
 
@@ -455,7 +462,7 @@ assembled from §5's is open (§8).
 | the lowering, the C generator, `rt.h`, `cc`, libc | believed, compared by test | gone |
 | the machine's model and the Linux boundary | none | believed; tested against the processor and the kernel |
 | an engine's run of a proven pass | none | believed where K did not compute it, named in the record, repeatable under `ev.shard`; the engines are today's, C-built ones included, until the compiler compiles itself |
-| host-call axioms | believed, per `bin` | the same at first; the aim is to derive them from the boundary's model |
+| what a call of the outside does | the axioms about the host calls, believed, per `bin` | no axiom: a law of the kernel's view (`v3/os/world`), proven of the machine's model; the host calls and their axioms are to go (`LAW.md` §6, 70) |
 
 ## 8. The first build, and what stays open
 
@@ -466,14 +473,15 @@ Two programs go through every layer before any layer is widened:
    with its fact, then the same chain.
 
 Done means: each binary runs on the owner's machine; K accepts its fact, and the record lists what
-it rests on; the build is a shard program that reads the `bin` form; and a fault planted at each
+it rests on; the build is the project's own shard program, run on its claim; and a fault planted at
+each
 joint — a wrong byte, a wrong instruction, a pass that drops a branch, an undeclared failure — is
 refused. After that the chain widens by what `calc`, `shardfmt` and the loader refuse; a refusal
 is a defect of the compiler.
 
 The first stands in the tree from its definition to its file's exit status, the fault at
 each joint refused when planted by hand (`v3/compile/README.md`): six functions over words,
-the front step by hand, and nothing reads a `bin` form. What its file enters is called by the
+the front step by hand. What its file enters is called by the
 start-up of the tree's one sample, on that sample's three words. A function that calls
 another is tied to its definition from the callee's tie alone, by a rule of the intermediate
 machine for a call that returns.
@@ -493,7 +501,9 @@ written (`v3/compile/test/seam_link.sh`).
 
 Open on purpose: how integers of any size, constructors and reclaimed memory are represented
 (§4's form of low-level code does not reach them); the calling convention and the linking rule's
-exact form; events and their prefixes at the Linux boundary above the machine's model — the model has a process's writes and the kernel's answers to them (§4's table), and the platform's `write_all` is tied to them; no call of the evaluator's host is —; registers; floats; a second target;
+exact form; events and their prefixes at the Linux boundary above the machine's model — the model
+has a process's writes and the kernel's answers to them (§4's table), and the platform's
+`write_all` is tied to them —; registers; floats; a second target;
 how results are stored and reused between builds; names and directories.
 
 Open in §5's form, each found by the trial or by the review before it:
@@ -510,8 +520,7 @@ Open in §5's form, each found by the trial or by the review before it:
   a buffer of their file's data and write it, `under` and `nums`, showing the buffer's room by a test of
   a length — `v3/compile/lib/fill.shard` —, three build a chain of cells at a mark in a region of that data and follow it, `rev` and two producers' programs, `back` and `sift` — `v3/compile/lib/region.shard` —, one frees cells one at a time and uses them again, `thrice`, on a pool of blocks beside a region — `v3/compile/lib/blocks.shard` —, one asks the platform's memory module for a page and gives it back, `scratch`, one reads a whole file into memory that doubles, `show` — the reader under it asks for a size it computed and keeps what it was granted from round to round —, and the lexer's tokens stand in a range so asked for, an allotting library started in it, which its entry keeps to the process's end; no library asks for more as it fills, and none gives a block back to the platform); a World a program
   splits or
-  hands to a second thread of control; an outcome at a seam of a function behind a view —
-  the views state answers that name nothing outside; and how a definition's World parameter,
+  hands to a second thread of control; and how a definition's World parameter,
   which no code holds, is dropped by a tool: the tie is by hand and nothing in the language
   marks such a parameter;
 - the order of a module's functions: the pass compiles a call, and a tail call, only of a
@@ -571,9 +580,17 @@ Open in §5's form, each found by the trial or by the review before it:
   (`v3/compile/README.md`, "Memory a program overwrites"); one program's file stands on it,
   `thrice`'s, beside a region whose facts are of the whole memory;
 - what crosses a seam for a type: how memory holds a value of it, its size, the ranges it stands
-  in. A view's statement names the value and its representation (`LAW.md` §6, 41), so the layout
-  of a value that crosses is part of the interface, and a library that changes it changes its
-  view; a view that hides the layout is not designed (`LIBRARIES.md` §5). Three functions are so
+  in. A view's statement names the value and its representation (`LAW.md` §6, 41), in one of two
+  forms, by the type. Of a PUBLIC type, stated in full, how a value stands is each dependent
+  build's own choice, through a layout library (`LAW.md` §6, 37); where two compiled modules
+  pass such a value its layout is published, in a file both import, and a module that changes it
+  changes its view. Of a PRIVATE type, opaque in its view, the layout and the code that touches
+  it are the module's own: a caller is to be given an opaque statement of how a value stands,
+  with laws, and the code that reaches a value by the module's BUILD LIBRARY, by which a
+  dependent's build provisions what compiles the module's hidden parts. Neither choice is the
+  compile system's. The second form is expected and not designed (`LIBRARIES.md` §5); its first
+  consumer is the first compiled program on the library's `ByteArray` or `String`. The first is
+  what is built: three functions are so
   published: one of a string of bytes, and two of values of types the meaning declares — the
   lexer's tokens and the parser's tree, each layout a file both modules import (`LAW.md` §6,
   63: the owner's ruling for the tokens, as the pathfinder; the tree's by the same reading,
@@ -593,7 +610,6 @@ Open in §5's form, each found by the trial or by the review before it:
   writes memory or keeps a frame;
 - values narrower than a word; the processor's features; the stack's alignment;
 - a witness, for each statement at a seam, that its hypotheses can be met;
-- which end §6's fact names once a chain is built as §5 has it;
 - what a tool writes: the name under which a seam's statement cites generated code; a tool's
   reading of a definition, and its stating of a lemma (the proofs of a claim's ties are
   found by a walk over the code, kept, and run again by each build — `v3/compile/README.md`
