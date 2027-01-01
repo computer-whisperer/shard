@@ -35,7 +35,7 @@
 //!   settle.rs  static types, the operators by their operands' types, the rows
 //!   out.rs     the canonical text (`eval dump`), the evaluator's Module
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 pub mod facts;
@@ -143,7 +143,7 @@ pub struct EDemand {
     pub shapes: Vec<EShape>,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Decl {
     Ind { name: Name, nparams: usize, ctors: Vec<(Name, Vec<ETy>)> },
     /// `body` is None until the body is read, and stays None where it has no reading
@@ -436,6 +436,9 @@ pub struct Tables {
     pub impl_of: Option<Name>,
     /// what was left unread: the identity (or the file), the reason
     pub unread: Vec<(Name, Unread)>,
+    /// the identities two programs were brought under (`name_taken`): their program is left
+    /// out, and stays out
+    pub taken: HashSet<Name>,
 }
 
 impl Tables {
@@ -490,10 +493,32 @@ impl Tables {
 
     pub fn add_decl(&mut self, d: Decl) {
         let n = d.name().clone();
+        if self.taken.contains(&n) {
+            return;
+        }
         if !self.decls.contains_key(&n) {
             self.order.push(n.clone());
         }
         self.decls.insert(n, d);
+    }
+
+    /// ONE IDENTITY, ONE PROGRAM. A name is the source's, a function a file declares, or a
+    /// tool's, made of a form: a template's instance, a lifted lambda. Where both stand
+    /// under one name the loader refuses the load (etable.shard es_add_decl, `name_taken`);
+    /// this reader, which refuses nothing, reads neither: the identity's program is left
+    /// out, a run that reaches it stops with its name, and the text says why. It had kept
+    /// whichever was entered last, so which of the two a call reached turned on the order
+    /// of the source.
+    pub fn name_taken(&mut self, n: &str) {
+        if self.taken.insert(n.to_string()) {
+            self.unread.push((
+                n.to_string(),
+                Unread("name_taken", "two programs stand under this name and are not one: a function the source declares and a name made of a form".into()),
+            ));
+        }
+        if let Some(Decl::Fn { body, .. }) = self.decls.get_mut(n) {
+            *body = None;
+        }
     }
 
     /// An inductive of Init that is an E type, registered under the module Init on its first

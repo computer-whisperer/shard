@@ -62,6 +62,7 @@
 (use meta.MtInd)
 (use meta.MtPat)
 (use kernel.name.Name)
+(use meta.CtorAt)
 (use meta.Cx)
 (use meta.Defd)
 (use meta.Resolved)
@@ -889,7 +890,12 @@
   (match (resolve (el_cx e) n)
     (RNone (EErr (sym "unknown_constant") (String.append (show_name n) (lean_unopened (el_cx e) n))))
     ((RAmbiguous a b)
-     (match (expected_ctor e n expected)
+     ;; the position decides between two constants K holds. Where one of the two is a head
+     ;; with no constant (scope.shard ahead_at) nothing decides: the readings of programs
+     ;; hold that head and may not hold the other — a constructor of Lean's is no head of
+     ;; theirs until a form names its type —, so a pick here by the expected type was the
+     ;; constructor to this reading and the file's function to them (pin `ahead_pick`)
+     (match (if (both_held e a b) (expected_ctor e n expected) none)
        ((some k)
         (elab_const_at e n k
           (match (const_arity (el_cx e) k)
@@ -916,6 +922,14 @@
        (String.append (show_name k)
          " is pending: it admits nothing, and citing it is the obligation")))
     ((RName k arity) (elab_const_at e n k arity ls has_univ))))
+;; the two names are constants: K holds each, or the form declares it
+(fn both_held ((e El) (a Name) (b Name)) Bool
+  (match (const_arity (el_cx e) a)
+    (none false)
+    ((some _)
+     (match (const_arity (el_cx e) b)
+       (none false)
+       ((some _) true)))))
 ;; an ambiguous bare name at an expected inductive type: its constructor of that name
 (fn expected_ctor ((e El) (n Name) (expected (Option Expr))) (Option Name)
   (match expected
@@ -2101,17 +2115,19 @@
         (String.append ", where "
           (String.append (show_expr xw)
             " is expected: the form's cells follow the scope and not the position — open the module of the list expected, or make the one list of the other"))))))
-;; what `List` names in the file's scope as a type: one hit, Lean's by identity where there
-;; is none, nothing where two answer. A FILE'S OWN `List` IS IN ITS SCOPE FROM ITS FIRST FORM
-;; (scope.shard sc_own_list), as the other two readings have it: above its declaration the
-;; form is that type's, and where another list is visible there two answer
+;; what `List` names in the file's scope as a type: one hit; where no constant answers, the
+;; type of that name a visible file declares that K does not hold yet — the file's own,
+;; declared below the form (scope.shard ahead_type), which is the form's list to the other
+;; two readings there too — and Lean's by identity where there is none; nothing where two
+;; answer, a constant beside such a type among them (scope.shard resolve)
 (fn list_of_scope ((e El)) (Option Name)
-  (let ((sc (cx_scope (el_cx e))))
-    (match (resolve (cx_with_etype (el_cx e) true) (n1 (sym "List")))
-      ((RName k _)
-       (if (bool_and (sc_own_list sc) (bool_not (name_eq k (qualify sc (n1 (sym "List")))))) none
-       (some k)))
-      (RNone (some (if (sc_own_list sc) (qualify sc (n1 (sym "List"))) (n1 (sym "List")))))
+  (let ((c (cx_with_etype (el_cx e) true)))
+    (match (resolve c (n1 (sym "List")))
+      ((RName k _) (some k))
+      (RNone
+        (match (ahead_type c (n1 (sym "List")))
+          ((some k) (some k))
+          (none (some (n1 (sym "List"))))))
       (_ none))))
 (fn head_is ((x Expr) (k Name)) Bool
   (match (get_app_fn x)
@@ -2638,8 +2654,8 @@
        (match (name_of_sym x)
          (none none)
          ((some n)
-          (match (pat_ctor e n ty)
-            ((some (Prod.mk c (Prod.mk k _)))
+          (match (pat_ctor_at e n ty)
+            ((PcCtor c _ k _ _)
              (if (= k 0) none
              (some
                (String.append "the row "
@@ -2652,7 +2668,7 @@
                              (String.append (String.ofNat k)
                                (String.append " field(s) — write ("
                                  (String.append (sym_str x) " NAME…)")))))))))))))
-            (none
+            (_
               (some
                 (String.append "the row "
                   (String.append (sym_str x)
@@ -2664,10 +2680,11 @@
                               (String.append (sym_str x)
                                 " is in scope — write the constructor as its type spells it, or make a catch-all the last row")))))))))))))))
     (_ none)))
-;; a pattern at its type: `_`, a name — the constructor of the type's inductive it names when
-;; that constructor has no fields, else a variable bound for the body —, or a constructor on
-;; its fields' patterns. The state with the variables bound, the pattern, its term, the next
-;; slot, the variables' locals in slot order
+;; a pattern at its type: `_`, a name — the field-less constructor it names (pat_ctor_at: the
+;; scope's, which must be the matched type's; the matched type's own where the scope names
+;; none), else a variable bound for the body —, or a constructor on its fields' patterns. The
+;; state with the variables bound, the pattern, its term, the next slot, the variables'
+;; locals in slot order
 (type PtRes (PtOk El MtPat Expr Int (List Expr)) (PtErr Symbol String))
 (fn el_pat_var ((e El) (n Name) (ty Expr) (slot Int) (vars (List Expr))) PtRes
   (match (el_local e n ty BDefault)
@@ -2689,24 +2706,34 @@
        (match (name_of_sym x)
          (none (PtErr (sym "bad_name") (sym_str x)))
          ((some n)
-          (match (pat_ctor e n ty)
-            ((some (Prod.mk c (Prod.mk k head)))
-             (if (= k 0) (PtOk e (MtCtor c nil) head slot vars)
-             (if (name_dotted n) (PtErr (sym "pattern_name") (pattern_fields n))
-             (el_pat_var e n ty slot vars))))
-            (none (el_pat_name e n ty slot vars)))))))
+          (match (pat_ctor_at e n ty)
+            ((PcErr r m) (PtErr r m))
+            ((PcCtor c _ k head named)
+             (if (= k 0)
+               (PtOk e (MtCtor c nil) head slot vars)
+               ;; a constructor with fields written with none: the scope's is the readings of
+               ;; programs' refusal (classify.shard read_epat); one only the matched type has
+               ;; is no name of this file's, and the word is the pattern's variable
+               (if named
+                 (PtErr (sym "pattern_arity")
+                   (String.append (show_name c)
+                     (String.append " has " (String.append (String.ofNat k) " fields"))))
+               (if (name_dotted n) (PtErr (sym "pattern_name") (pattern_fields n))
+               (el_pat_var e n ty slot vars)))))
+            (PcNone (el_pat_name e n ty slot vars)))))))
     ((SList (cons (SSym h) subs))
      (if (sym_eq h (sym "quote"))
        (PtErr (sym "no_quote") "a symbol is written (sym \"x\"): there is no quote form")
        (match (name_of_sym h)
          (none (PtErr (sym "bad_name") (sym_str h)))
          ((some n)
-          (match (pat_ctor_type e n ty)
-            (none
+          (match (pat_ctor_at e n ty)
+            ((PcErr r m) (PtErr r m))
+            (PcNone
               (PtErr (sym "pattern_constructor")
                 (String.append (show_name n)
                   (String.append " is not a constructor of " (show_expr (el_zonk e ty))))))
-            ((some (Prod.mk c (Prod.mk (Prod.mk cty nfields) head)))
+            ((PcCtor c cty nfields head named)
              (if (bool_not (= (List.length subs) nfields))
                (PtErr (sym "pattern_arity")
                  (String.append (show_name c)
@@ -2740,27 +2767,37 @@
              ((Prod.mk w2 b)
               (el_pat_fields (el_set_w e1 w2) r b c (mk_app acc t) (cons mp ps) slot1 vars1 fuel))))))
        (_ (PtErr (sym "pattern_arity") (show_name c)))))))
-;; the constructor a pattern head names at this type: its identity, its fields' telescope at
-;; the type's levels and parameters with their number, and the constructor applied to the parameters
-(fn pat_ctor_type ((e El) (n Name) (ty Expr)) (Option (Prod Name (Prod (Prod Expr Nat) Expr)))
+;; A PATTERN'S HEAD AT ITS TYPE (scope.shard scope_ctor: the scope's constructor, and the
+;; matched type's own only where the scope names none): the constructor — its identity, its
+;; fields' telescope at the type's levels and parameters with their number, the constructor
+;; applied to the parameters, and whether the SCOPE named it —, nothing, or the refusal: the
+;; scope names constructors of that name and none of the matched type (`pattern_type`), or
+;; one K does not hold yet (`unknown_constant`: the form waits, or is read as a program, as
+;; where a term cites such a name). A value whose type is no inductive is asked the same of
+;; the scope: a constructor's name there is no variable
+(type PatCtor (PcCtor Name Expr Nat Expr Bool) (PcNone) (PcErr Symbol String))
+(fn pat_ctor_at ((e El) (n Name) (ty Expr)) PatCtor
   (match (mt_ind_of (el_w e) (el_zonk e ty))
-    ((Prod.mk _ (MtNoInd _ _)) none)
-    ((Prod.mk w1 (MtInd ind ls params _))
-     (match (resolve_ctor (el_cx e) n ind)
-       (none none)
-       ((some c)
-        (match (mt_ctor_type w1 c ls params)
-          ((Prod.mk _ none) none)
-          ((Prod.mk _ (some tn)) (some (Prod.mk c (Prod.mk tn (mk_app_n (mk_const c ls) params)))))))))))
-(fn pat_ctor ((e El) (n Name) (ty Expr)) (Option (Prod Name (Prod Nat Expr)))
-  (match (pat_ctor_type e n ty)
-    ((some (Prod.mk c (Prod.mk (Prod.mk _ nfields) head)))
-     (some (Prod.mk c (Prod.mk nfields head))))
-    (none none)))
+    ((Prod.mk w1 (MtNoInd _ _)) (pat_ctor_pick e w1 n ty Anon nil nil))
+    ((Prod.mk w1 (MtInd ind ls params _)) (pat_ctor_pick e w1 n ty ind ls params))))
+(fn pat_ctor_pick
+  ((e El) (w1 W) (n Name) (ty Expr) (ind Name) (ls (List Level)) (params (List Expr)))
+  PatCtor
+  (match (scope_ctor (el_cx e) n ind)
+    ((CaScope c) (pat_ctor_of w1 c ls params true))
+    ((CaType c) (pat_ctor_of w1 c ls params false))
+    (CaNone PcNone)
+    ((CaOther k) (PcErr (sym "pattern_type") (ctor_other_msg n k (show_expr (el_zonk e ty)))))
+    ((CaAhead _) (PcErr (sym "unknown_constant") (show_name n)))))
+(fn pat_ctor_of ((w1 W) (c Name) (ls (List Level)) (params (List Expr)) (named Bool)) PatCtor
+  (match (mt_ctor_type w1 c ls params)
+    ((Prod.mk _ none) PcNone)
+    ((Prod.mk _ (some (Prod.mk cty nfields)))
+     (PcCtor c cty nfields (mk_app_n (mk_const c ls) params) named))))
 ;; a pattern descends by its fuel, and a constructor's fields at one fuel by their list
 (fulfills el_pat.dec_1
   (by
-    (intro x1 x2 x3 x4 x5 x6 x7 x8 x9 x10 x11 x12 x13 x14 x15 x16 x17 x18 x19)
+    (intro x1 x2 x3 x4 x5 x6 x7 x8 x9 x10 x11 x12 x13 x14 x15 x16 x17 x18 x19 x20)
     (apply Prod.Lex.left (apply natAbs_pred (arith)))))
 (fulfills el_pat_fields.dec_1
   (by

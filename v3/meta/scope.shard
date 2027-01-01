@@ -55,6 +55,17 @@
 ;; entry is visible where its module and its procedure are — a registration in a module the
 ;; file does not import is not the file's, whatever was loaded before it
 (type Derived (Derived Expr Symbol Name Name))
+;; A HEAD: an identity as the table of programs registers it (etable.shard es_register) — a
+;; file's fns, externs, types with their constructors, a view's sig fns and sig types, all
+;; before any body of the file is read; a realization, a lifted lambda and an instance when
+;; it is made —: the identity, the module that registered it, its inductive where it is a
+;; constructor (Anon where it is none), and whether it is a type. WHAT A VISIBLE FILE DECLARED
+;; IS IN SCOPE WHETHER OR NOT K HOLDS IT: a declaration that stands below the form being read
+;; has no constant yet, and a function that is a program alone never has one; the two
+;; readings of programs (classify.shard, the Rust reader) resolve against these heads, and a
+;; resolution that asked K's environment alone answered a file otherwise than they do
+;; (docs/LAW.md rule 24; resolve, scope_ctor below)
+(type HeadEnt (HeadEnt Name Name Name Bool))
 (type Vis
   ;; a scratch scope, of no file: everything the environment holds is visible. It knows
   ;; which names are Lean's library's by the load's table of them (empty where no load
@@ -62,12 +73,14 @@
   ;; says so, as in a file, and what is written from it cites that library in full
   (VisAll (IntMap (List (Prod Name Int))))
   (VisOnly (List Name) (IntMap (List (Prod Name Name))) (List Name) (List Derived)
-    (IntMap (List (Prod Name Int)))))
+    (IntMap (List (Prod Name Int)))
+    (IntMap (List HeadEnt))))
 ;; the visible modules (the file's import closure and itself), declaration → module for every
 ;; native declaration (a constant absent from the table is Init's, and every file sees
 ;; Init), the pending
 ;; names, the derivation table, declaration → the export's ordinal for every
-;; declaration the load imported from Init (what tells Init's own constant from a namesake)
+;; declaration the load imported from Init (what tells Init's own constant from a namesake),
+;; and the heads the load's files declared (HeadEnt, above)
 ;; the module prefix a file's declarations take (the sealed directory's for a file
 ;; directly inside one, as in k/) and its hash, the file's own module (the tag
 ;; visibility and the E table's registration go by), the opened prefixes, the visible set
@@ -230,7 +243,7 @@
 (fn visible_at ((sc Scope) (key Int) (k Name)) Bool
   (match (sc_vis sc)
     ((VisAll _) true)
-    ((VisOnly mods tbl _ _ _)
+    ((VisOnly mods tbl _ _ _ _)
      (match (tbl_find_at tbl key k)
        ((some m) (mem_name m mods))
        (none true)))))  ; a constant no module of the load declared is Lean's: visible from every file — what a file's lines decide is whether its NAME is open (bare_cited)
@@ -264,19 +277,6 @@
 ;; text module's own files, which are never given it — a literal is refused (`no_text`). No
 ;; file can bear the name: the module `shard` is the system's own
 (fn text_marker () Name (n2 (sym "shard") (sym "string")))
-;; A FILE THAT DECLARES A TYPE `List` OF ITS OWN sees this name among its modules from its
-;; first form on (loader.shard list_seen): the reading of programs alone and the Rust reader
-;; know a file's types before any body, and the `(list …)` form is that type's cells to them
-;; above its declaration too; the load that checks reads forms in order, and without this
-;; would take the scope as it stands at the form (elab.shard list_of_scope). The name is the
-;; declaring module's identity with a number after it — no file bears a number in its path —,
-;; so a file that imports the module sees the name among what the module sees and is not
-;; taken for one that declares a `List`
-(fn list_marker ((m Name)) Name (Num m 0))
-(fn sc_own_list ((sc Scope)) Bool
-  (match (sc_vis sc)
-    ((VisAll _) false)
-    ((VisOnly mods _ _ _ _) (mem_name (list_marker (sc_module sc)) mods))))
 ;; THE LIST A LITERAL'S BYTES ARE WRITTEN OUT AS: the library's `List` (v3/std/list), BY ITS
 ;; IDENTITY, with its two constructors — the list the text module's function from numbers
 ;; takes. The text module's view imports the list's, so the type is in every reading that was
@@ -287,7 +287,7 @@
 (fn sc_text ((sc Scope)) Bool
   (match (sc_vis sc)
     ((VisAll _) false)
-    ((VisOnly mods _ _ _ _) (mem_name (text_marker) mods))))
+    ((VisOnly mods _ _ _ _ _) (mem_name (text_marker) mods))))
 ;; A CHARACTER LITERAL, `(char "x")` (docs/LAW.md §6, 66), is the library's character of
 ;; the one character written. Its number: the scalar value of bytes that are ONE well-formed
 ;; character of UTF-8 — none where they are no UTF-8, no character, or more than one. A
@@ -324,7 +324,7 @@
 (fn derived_for ((sc Scope) (ty Expr) (cap Symbol)) (List Name)
   (match (sc_vis sc)
     ((VisAll _) nil)
-    ((VisOnly mods _ _ ds _) (derived_among sc mods ds ty cap nil))))
+    ((VisOnly mods _ _ ds _ _) (derived_among sc mods ds ty cap nil))))
 (fn derived_among
   ((sc Scope) (mods (List Name)) (ds (List Derived)) (ty Expr) (cap Symbol) (acc (List Name)))
   (List Name)
@@ -344,7 +344,7 @@
 (fn derived_visible ((sc Scope) (cap Symbol)) (List (Prod Expr Name))
   (match (sc_vis sc)
     ((VisAll _) nil)
-    ((VisOnly mods _ _ ds _) (derived_pairs sc mods ds cap))))
+    ((VisOnly mods _ _ ds _ _) (derived_pairs sc mods ds cap))))
 (fn derived_pairs ((sc Scope) (mods (List Name)) (ds (List Derived)) (cap Symbol))
   (List (Prod Expr Name))
   (measure (struct ds))
@@ -359,14 +359,14 @@
 (fn native_decl_at ((sc Scope) (key Int) (k Name)) Bool
   (match (sc_vis sc)
     ((VisAll _) false)
-    ((VisOnly _ tbl _ _ _)
+    ((VisOnly _ tbl _ _ _ _)
      (match (tbl_find_at tbl key k)
        ((some _) true)
        (none false)))))
 (fn pending_name ((sc Scope) (k Name)) Bool
   (match (sc_vis sc)
     ((VisAll _) false)
-    ((VisOnly _ _ p _ _) (mem_name k p))))
+    ((VisOnly _ _ p _ _ _) (mem_name k p))))
 
 ;; the universe arity of a citable constant: being declared here, or in the environment
 (fn const_arity ((c Cx) (n Name)) (Option Int) (const_arity_at c (env_key n) n))
@@ -383,13 +383,87 @@
     (nil none)
     ((cons (Defd m k t) r) (if (name_eq n m) (some (Defd m k t)) (find_defd n r)))))
 
+;; the heads registered so far (etable.shard es_register) with one more
+(fn heads_add ((t (IntMap (List HeadEnt))) (id Name) (m Name) (ind Name) (ty Bool))
+  (IntMap (List HeadEnt))
+  (let ((key (env_key id)))
+    (im_insert t key
+      (cons (HeadEnt id m ind ty)
+        (match (im_find t key)
+          ((some b) b)
+          (none nil))))))
+;; the head registered under the identity k by a module this scope sees (Init's, which an
+;; inductive of Lean's library registers under, is seen by every file: etable.shard
+;; mod_visible). A scratch scope holds no heads
+(fn head_seen ((sc Scope) (key Int) (k Name)) (Option HeadEnt)
+  (match (sc_vis sc)
+    ((VisAll _) none)
+    ((VisOnly mods _ _ _ _ hs)
+     (match (im_find hs key)
+       ((some b) (head_in b k mods))
+       (none none)))))
+(fn head_in ((b (List HeadEnt)) (k Name) (mods (List Name))) (Option HeadEnt)
+  (measure (struct b))
+  (match b
+    (nil none)
+    ((cons (HeadEnt id m ind ty) r)
+     (if (bool_and (name_eq id k) (bool_or (name_eq m (init_module)) (mem_name m mods)))
+       (some (HeadEnt id m ind ty))
+       (head_in r k mods)))))
+;; A HEAD THAT K DOES NOT HOLD: the candidate k is a head this scope sees, the environment
+;; has no constant of the name and the form is not declaring it — a declaration that stands
+;; below, in this file or in a group still being read, or a function that is a program alone
+(fn ahead_at ((c Cx) (key Int) (k Name)) (Option HeadEnt)
+  (match (head_seen (cx_scope c) key k)
+    (none none)
+    ((some h)
+     (match (const_arity_at c key k)
+       ((some _) none)
+       (none (some h))))))
+
 ;; resolution: the module's own declarations, each opened prefix in
 ;; order, then the name as written where it is a full identity (bare_cited). Two hits =
 ;; ambiguous.
 ;; A candidate is a hit when it is being declared by this form or is a
-;; visible constant; a pending candidate is the obligation itself.
+;; visible constant; a pending candidate is the obligation itself. AND A HEAD THAT K DOES NOT
+;; HOLD COUNTS BESIDE A HIT: where one constant answers and a visible file declares another
+;; candidate that has no constant (ahead_at), two answer, and the citation is ambiguous
+;; wherever in the file it stands — the readings of programs resolve it against the heads and
+;; met both, so this one, answering the constant, read the file as another program
+;; (docs/LAW.md rule 24 and §6, 11; pins `ahead_ambiguous`, `list_form_below`). In an E-type
+;; position only a head that is a TYPE stands beside the constant, as the readings of
+;; programs ask only the types there (etable.shard only_types): a type of a block still
+;; being read is cited beside the head of its own constructor of that name —
+;; `(type EArm (EArm …))` — and is the type. A head alone answers
+;; nothing, as before: the citation is `unknown_constant`, and the loader parks the form,
+;; binds the callee or reads the form as a program (loader.shard callee_state)
 (type Resolved (RName Name Int) (RNone) (RAmbiguous Name Name) (RPend Name))
-(fn resolve ((c Cx) (n Name)) Resolved (resolve_go c n (scope_keyed (cx_scope c) n) RNone))
+(fn resolve ((c Cx) (n Name)) Resolved
+  (let ((cands (scope_keyed (cx_scope c) n)))
+    (match (resolve_go c n cands RNone)
+      ((RName f a) (ahead_beside c cands f a))
+      (r r))))
+(fn ahead_beside ((c Cx) (cands (List (Prod Name Int))) (f Name) (a Int)) Resolved
+  (measure (struct cands))
+  (match cands
+    (nil (RName f a))
+    ((cons (Prod.mk k key) r)
+     (if (name_eq k f) (ahead_beside c r f a)
+     (match (ahead_at c key k)
+       (none (ahead_beside c r f a))
+       ((some (HeadEnt _ _ _ ty))
+        (if (bool_and (cx_etype c) (bool_not ty)) (ahead_beside c r f a) (RAmbiguous f k))))))))
+;; the first of the scope's candidates for n that is a TYPE no constant stands for yet: what
+;; `List` names in a file that declares its own below the form (elab.shard list_of_scope)
+(fn ahead_type ((c Cx) (n Name)) (Option Name) (ahead_type_in c (scope_keyed (cx_scope c) n)))
+(fn ahead_type_in ((c Cx) (cands (List (Prod Name Int)))) (Option Name)
+  (measure (struct cands))
+  (match cands
+    (nil none)
+    ((cons (Prod.mk k key) r)
+     (match (ahead_at c key k)
+       ((some (HeadEnt _ _ _ true)) (some k))
+       (_ (ahead_type_in c r))))))
 (fn scope_candidates ((sc Scope) (n Name)) (List Name) (keyed_names (scope_keyed sc n)))
 ;; the candidates, each with its key in the environment (`env_key`): n's bytes are gone
 ;; through once, and a candidate's key is its prefix's hash folded over n's components
@@ -421,7 +495,7 @@
 ;; write, the library being no file and needing no import —, or through an open of `Init`,
 ;; `(use Init)` or `(use Init Nat List)`: the prefix `Anon` among the opened (prefixed).
 ;; Nothing is opened that no line opens. What tells a declaration imported from Init is the
-;; load's table of them (VisOnly's last field); a name the load does not hold stays a
+;; load's table of them (VisOnly's table of Init's); a name the load does not hold stays a
 ;; candidate and answers nothing — where a reading is refused for it, the loader asks the
 ;; export for the word (loader.shard settle_missed), and read again it is refused as Lean's
 (fn bare_cited ((sc Scope) (n Name) (key Int)) (List (Prod Name Int))
@@ -455,7 +529,7 @@
 (fn sc_inits ((sc Scope)) (IntMap (List (Prod Name Int)))
   (match (sc_vis sc)
     ((VisAll inits) inits)
-    ((VisOnly _ _ _ _ inits) inits)))
+    ((VisOnly _ _ _ _ inits _) inits)))
 (fn keyed_under ((p Name) (h Int) (n Name) (cs (List Int))) (Prod Name Int)
   (Prod.mk (name_append p n) (key_under h cs)))
 (fn keyed ((n Name)) (Prod Name Int) (Prod.mk n (env_key n)))
@@ -639,8 +713,9 @@
 
 ;; a constructor by the type a position expects: the name under the
 ;; inductive's own prefix first (`Add` at an expected `Exp` is `Exp.Add`), then the scope's
-;; candidates — the first that is a citable constructor of that inductive. A pattern's head
-;; resolves through here; a term's does when the plain resolution is ambiguous
+;; candidates — the first that is a citable constructor of that inductive. A term's head
+;; resolves through here when the plain resolution is ambiguous between two constants
+;; (elab.shard expected_ctor); a pattern's head does NOT (scope_ctor, below)
 (fn resolve_ctor ((c Cx) (n Name) (ind Name)) (Option Name)
   (first_ctor_of c ind (cons (keyed (name_append ind n)) (scope_keyed (cx_scope c) n))))
 (fn first_ctor_of ((c Cx) (ind Name) (cands (List (Prod Name Int)))) (Option Name)
@@ -654,6 +729,87 @@
           (some k)
           (first_ctor_of c ind r)))
        (_ (first_ctor_of c ind r))))))
+
+;; A PATTERN'S CONSTRUCTOR IS THE SCOPE'S. The readings of programs carry no type to a
+;; pattern: its head is the constructor the scope names, and the scrutinee's own constructor
+;; of that name only where the scope names none (classify.shard read_epat; the Rust reader).
+;; This reading looked under the matched type FIRST, so in a file that opens the `nil` and
+;; `cons` of one list a match on a value of another was read as that other's constructors
+;; here and as the opened ones there — accepted, two programs (docs/LAW.md rule 24). So, of
+;; the name n at a value of the inductive `ind` (Anon where the value's type is none):
+;;   CaScope   the scope names a constructor of the matched type: it, whatever else of that
+;;             name the scope holds — two types of a file that each have a `None` are told
+;;             apart by the value matched, as a term's head is by the type expected
+;;             (elab.shard expected_ctor; the readings of programs refuse two, so no reading
+;;             takes another);
+;;   CaOther   the scope names a constructor, and none of the matched type: the pattern is
+;;             refused — a reading of programs would take that constructor;
+;;   CaAhead   the scope names none that K holds and one that K does not hold yet — a type
+;;             declared below —: the form cannot be read yet, as where it cites such a name
+;;             in a term;
+;;   CaType    the scope names none, and the matched type has a constructor of the name;
+;;   CaNone    neither: a variable, or the caller's refusal.
+(type CtorAt (CaScope Name) (CaType Name) (CaNone) (CaOther Name) (CaAhead Name))
+;; what a walk of the scope's candidates has met, the first of each kind and the kinds in
+;; this order: a constructor of the matched type that K holds; one of another type; a
+;; constructor's head K does not hold; nothing
+(type CtorMet (CmOf Name) (CmOther Name) (CmAhead Name) (CmNone))
+(fn met_join ((m CtorMet) (x CtorMet)) CtorMet
+  (match m
+    ((CmOf _) m)
+    ((CmOther _)
+     (match x
+       ((CmOf _) x)
+       (_ m)))
+    ((CmAhead _)
+     (match x
+       ((CmOf _) x)
+       ((CmOther _) x)
+       (_ m)))
+    (CmNone x)))
+(fn ctor_cand ((c Cx) (key Int) (k Name) (ind Name)) CtorMet
+  (match (env_find_at (cx_env c) key k)
+    ((some (CtorInfo _ i _ _ _ _))
+     (if (bool_or (is_defining c k) (visible_at (cx_scope c) key k))
+       (if (name_eq i ind) (CmOf k) (CmOther k))
+       CmNone))
+    ((some _) CmNone)
+    (none
+      (match (ahead_at c key k)
+        ((some (HeadEnt _ _ i _))
+         (match i
+           (Anon CmNone)
+           (_ (CmAhead k))))
+        (none CmNone)))))
+(fn ctors_met ((c Cx) (cands (List (Prod Name Int))) (ind Name) (m CtorMet)) CtorMet
+  (measure (struct cands))
+  (match cands
+    (nil m)
+    ((cons (Prod.mk k key) r) (ctors_met c r ind (met_join m (ctor_cand c key k ind))))))
+(fn scope_ctor ((c Cx) (n Name) (ind Name)) CtorAt
+  (match (ctors_met c (scope_keyed (cx_scope c) n) ind CmNone)
+    ((CmOf k) (CaScope k))
+    ((CmOther k) (CaOther k))
+    ((CmAhead k) (CaAhead k))
+    (CmNone
+      (match ind
+        (Anon CaNone)
+        (_
+          (let ((k (name_append ind n)))
+            (match (env_find (cx_env c) k)
+              ((some (CtorInfo _ i _ _ _ _))
+               (if (bool_and (name_eq i ind) (bool_or (is_defining c k) (visible (cx_scope c) k)))
+                 (CaType k)
+                 CaNone))
+              (_ CaNone))))))))
+;; what the refusals of a pattern's head say
+(fn ctor_other_msg ((n Name) (k Name) (ty String)) String
+  (String.append (show_name n)
+    (String.append " is "
+      (String.append (show_name k)
+        (String.append " in this file's scope, and the value matched is a "
+          (String.append ty
+            ": a pattern's constructor is the one the scope names — write the matched type's constructor in full, or open it in place of the other"))))))
 
 ;; the position of a name in a list (the classifier's bound names)
 (fn index_of ((n Name) (bs (List Name)) (i Nat)) (Option Nat)

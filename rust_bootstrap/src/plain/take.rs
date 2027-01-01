@@ -345,11 +345,17 @@ const INSTANCE_BUDGET: usize = 1024;
 /// reading lifts and the instances it demands in turn, to a fixpoint.
 pub fn enter(t: &mut Tables, sc: &Rc<Scope>, taker: &str, lifted: Vec<Decl>, demands: Vec<EDemand>, fuel: usize) {
     for d in lifted {
-        if t.find_decl(d.name()).is_none() {
-            if let Decl::Fn { name, params, .. } = &d {
-                t.register(name, &sc.tag, EInfo::Fn(params.len()));
+        match t.find_decl(d.name()) {
+            None => {
+                if let Decl::Fn { name, params, .. } = &d {
+                    t.register(name, &sc.tag, EInfo::Fn(params.len()));
+                }
+                t.add_decl(d);
             }
-            t.add_decl(d);
+            // the lambda read again
+            Some(d0) if *d0 == d => {}
+            // another declaration under the lambda's name: a function of the source
+            Some(_) => t.name_taken(d.name()),
         }
     }
     for d in demands {
@@ -357,6 +363,12 @@ pub fn enter(t: &mut Tables, sc: &Rc<Scope>, taker: &str, lifted: Vec<Decl>, dem
             if *d0 != d {
                 t.unread.push((taker.to_string(), Unread("instance_clash", d.name.clone())));
             }
+            continue;
+        }
+        // a declaration under the instance's name that is no instance: a function of the
+        // source, whose signature was read before any body
+        if t.find_decl(&d.name).is_some() {
+            t.name_taken(&d.name);
             continue;
         }
         if fuel == 0 {

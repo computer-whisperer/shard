@@ -186,12 +186,23 @@
         (match (ctor_shapes n ctors 0 nil)
           (none (PreErr (sym "bad_constructor") "a constructor is (CTOR FIELD-TYPE…)"))
           ((some shapes)
-           (PreOk
-             (es_register_all
-               (es_register es n (sc_tag sc) (EIInd (List.length params) (shape_names shapes)))
-               (sc_tag sc)
-               shapes))))))))
+           ;; a constructor takes no name the table holds: a fn `T.A` above `(type T (A …))`
+           ;; stood there with the constructor, one identity and two things
+           (match (held_name es (shape_names shapes))
+             ((some c) (PreErr (sym "duplicate_name") (show_name c)))
+             (none
+               (PreOk
+                 (es_register_all
+                   (es_register es n (sc_tag sc) (EIInd (List.length params) (shape_names shapes)))
+                   (sc_tag sc)
+                   shapes))))))))))
     (_ (PreOk es))))
+;; the first of the names that the table registers
+(fn held_name ((es ESt) (ns (List Name))) (Option Name)
+  (measure (struct ns))
+  (match ns
+    (nil none)
+    ((cons c r) (if (es_has es c) (some c) (held_name es r)))))
 (fn ctor_shapes ((ind Name) (cs (List SExpr)) (i Int) (acc (List (Prod Name EInfo))))
   (Option (List (Prod Name EInfo)))
   (measure (struct cs))
@@ -1581,7 +1592,7 @@
 ;; variables, and the names it gives erased fields (proofs). A constructor's name is the E
 ;; table's in scope; a name the scope does not resolve is the constructor it names under the
 ;; scrutinee's own inductive (`CAtom` at a `CNode` is `CNode.CAtom`), as the typed route reads
-;; a pattern's head (scope.shard resolve_ctor)
+;; a pattern's head (scope.shard scope_ctor: the same order, the scope first)
 (type PRes (POk EPat (List Name) (List Name)) (PErr Symbol String))
 ;; a pattern's variable is one word; a dotted name that is no constructor in scope is refused
 ;; (scope.shard pattern_dotted; elab.shard el_pat_name)

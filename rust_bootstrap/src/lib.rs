@@ -944,6 +944,46 @@ type app.P 2 (app.P.MkP ?0 ?1)
         let _ = std::fs::remove_dir_all(root);
     }
 
+    /// One identity, one program: a function of the source named as the instance another
+    /// function takes of a template, above it and below it, and one named as a lambda it
+    /// lifts. The reader reads neither under such a name — it had kept whichever it entered
+    /// last — and says so; the loader refuses the load (`name_taken`).
+    #[test]
+    fn plain_reader_leaves_a_name_two_programs_claim() {
+        for app in [
+            r#"
+(use Init Int)
+(fn tw ((f (-> Int Int)) (n Int)) Int (f (f n)))
+(fn inc ((n Int)) Int (+ n 1))
+(fn app_tw.of.app_inc_0 ((n Int)) Int 1000)
+(fn caller ((n Int)) Int (tw inc n))
+"#,
+            r#"
+(use Init Int)
+(fn tw ((f (-> Int Int)) (n Int)) Int (f (f n)))
+(fn inc ((n Int)) Int (+ n 1))
+(fn caller ((n Int)) Int (tw inc n))
+(fn app_tw.of.app_inc_0 ((n Int)) Int 1000)
+"#,
+        ] {
+            let (root, l) = closure(&[("app.shard", app)], "");
+            let said: Vec<(&str, &str)> = l.t.unread.iter().map(|(n, u)| (n.as_str(), u.0)).collect();
+            assert_eq!(said, [("app.app_tw.of.app_inc_0", "name_taken")], "{:?}", l.t.unread);
+            assert!(matches!(l.t.find_decl("app.app_tw.of.app_inc_0"), Some(plain::Decl::Fn { body: None, .. })));
+            let _ = std::fs::remove_dir_all(root);
+        }
+        let lam = r#"
+(use Init Int)
+(fn tw ((f (-> Int Int)) (n Int)) Int (f (f n)))
+(fn caller.lam_1 ((x Int)) Int (+ x 1000))
+(fn caller ((n Int)) Int (tw (fun ((y Int)) Int (+ y 1)) n))
+"#;
+        let (root, l) = closure(&[("app.shard", lam)], "");
+        let said: Vec<(&str, &str)> = l.t.unread.iter().map(|(n, u)| (n.as_str(), u.0)).collect();
+        assert_eq!(said, [("app.caller.lam_1", "name_taken")], "{:?}", l.t.unread);
+        let _ = std::fs::remove_dir_all(root);
+    }
+
     /// What has no reading is named and left out: a derivation that writes functions.
     #[test]
     fn plain_reader_names_what_it_leaves() {

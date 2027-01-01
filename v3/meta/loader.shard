@@ -834,7 +834,25 @@
     (none (with Load l (pre (some env0))))))
 (fn ld_add_param ((l Load) (n Name)) Load
   (with Load l (params (cons n (Load.params l))) (pset (names_add (Load.pset l) n))))
-(fn ld_with_e ((l Load) (es ESt)) Load (with Load l (etab es)))
+;; the table of programs set. ONE IDENTITY, ONE PROGRAM: a name a second, other program was
+;; brought under (etable.shard es_add_decl: an author's function and a template's instance of
+;; one name, a lambda's, in either order, where K held no constant of one of them to refuse
+;; the other) is refused here, once — the table holds the first, and a load with a refusal
+;; runs nothing (pins `instance_name_taken`, `instance_name_below`)
+(fn ld_with_e ((l Load) (es ESt)) Load
+  (match (es_dups es)
+    (nil (with Load l (etab es)))
+    (ns (dup_recs (with Load l (etab (es_undup es))) ns))))
+(fn dup_recs ((l Load) (ns (List Name))) Load
+  (measure (struct ns))
+  (match ns
+    (nil l)
+    ((cons n r)
+     (dup_recs
+       (ld_rec l
+         (RClassify n (sym "name_taken")
+           "two programs stand under this name and are not one: a function the source declares and a name the toolchain makes of a form — a template's instance, a lifted lambda —, or a function a view states in full and a program its implementation supplies for it. The table holds the first, and the second is not entered"))
+       r))))
 (fn ld_add_typed ((l Load) (n Name) (sc Scope) (s SExpr)) Load
   (with Load l (typed (cons (Prod.mk n (Prod.mk sc s)) (Load.typed l)))))
 (fn ld_add_template ((l Load) (n Name) (tm Template)) Load
@@ -1064,12 +1082,14 @@
 ;; line has no name of it open
 (fn fx_scope ((l Load) (f Fx)) Scope
   (scope_of (Fx.ident f) (Fx.module f) (Fx.opened f)
-    (VisOnly (Fx.vis f) (Load.tbl l) (Load.pending l) (Load.derived l) (Load.inits l))))
+    (VisOnly (Fx.vis f) (Load.tbl l) (Load.pending l) (Load.derived l) (Load.inits l)
+      (es_heads (Load.etab l)))))
 ;; the scope of a module the load holds, as its file left it: what a form put into that file
 ;; now would be read in
 (fn loaded_scope ((l Load) (m Loaded)) Scope
   (scope_of (Loaded.ident m) (Loaded.path m) (Loaded.opened m)
-    (VisOnly (Loaded.closure m) (Load.tbl l) (Load.pending l) (Load.derived l) (Load.inits l))))
+    (VisOnly (Loaded.closure m) (Load.tbl l) (Load.pending l) (Load.derived l) (Load.inits l)
+      (es_heads (Load.etab l)))))
 
 ;; ---- the forms -------------------------------------------------------------------------
 (type Form
@@ -1248,7 +1268,7 @@
 (fn imported_decl ((sc Scope) (a Name)) Bool
   (match (sc_vis sc)
     ((VisAll _) true)
-    ((VisOnly _ _ _ _ inits)
+    ((VisOnly _ _ _ _ inits _)
      (match (ords_find inits a)
        ((some _) true)
        (none false)))))
@@ -2040,25 +2060,60 @@
   (match (admit_core l f ds)
     ((Prod.mk l1 none) (Prod.mk l1 f))
     ((Prod.mk l1 (some recs)) (bundle_after (add_e_twin l1 f s) (mix_recs f recs) ds))))
-(fn admit_core ((l Load) (f Fx) (ds (List Declaration))) (Prod Load (Option (List Rec)))
+;; NO CONSTANT IS ADMITTED UNDER THE NAME OF A PROGRAM THAT HAS NONE. A fn or an extern of
+;; the table with no constant of K behind it (program_named: a function that is a program
+;; alone) keeps its name: a declaration under it would give the name a meaning its program
+;; does not have, and a typed function citing it would be defined against the one and run
+;; the other. The form's own name was held so (load_decl; pin def_takes_fn); what a form
+;; GENERATES was not — a structure's projections and constructor, a type's recursor, an
+;; equation, a matcher —: an author's program-alone `P.a` above `(structure P () (a Nat) …)`
+;; was the program of every `(P.a p)` below, and a theorem by `rfl` said 1 where the three
+;; readings ran 1000 (pin `projection_name_taken`). So every name the declarations declare
+;; is asked, here, where K's answer is at hand and nothing is yet kept of it. NOT a
+;; function's own definition, admitted after its program was entered (admit_own), nor a
+;; hole's constant, admitted after its extern (program_among)
+(fn program_among ((l Load) (ns (List Name))) (Option Name)
+  (measure (struct ns))
+  (match ns
+    (nil none)
+    ((cons n r)
+     ;; a hole's constant is admitted after its extern was entered, the two one thing
+     ;; (elab.shard elab_hole; etable.shard es_add_hole)
+     (if (bool_and (program_named l n) (bool_not (es_is_hole (Load.etab l) n))) (some n)
+     (program_among l r)))))
+(fn program_taken ((n Name)) Rec
+  (RClassify n (sym "name_taken")
+    (String.append (show_name n)
+      " is a fn or an extern of the program with no constant of K behind it: a declaration under its name — here one a form generates, a structure's projection or constructor, a type's own — would give the name a meaning its program does not have. Name the function otherwise")))
+(fn admit_policy ((l Load) (f Fx) (ds (List Declaration)) (env1 CheckedEnv))
+  (Prod Load (Option (List Rec)))
+  (match (policy_pass l f env1 (Load.memo l) ds nil)
+    ((PolBound n)
+     (Prod.mk
+       (ld_rec (ld_with_env l (Load.env l) (memos_empty))
+         (RLoadErr (fx_file f) (sym "closure_bound") (show_name n)))
+       none))
+    ((PolOut n out)
+     (Prod.mk (ld_rec (ld_with_env l (Load.env l) (memos_empty)) (RPolicy n out)) none))
+    ((PolOk memo1 recs)
+     (Prod.mk
+       (recs_add
+         (ld_with_tbl (ld_with_env l env1 memo1)
+           (tbl_add_all (Load.tbl l) (decls_declare env1 ds) (Fx.module f)))
+         recs)
+       (some recs)))))
+(fn admit_with ((l Load) (f Fx) (ds (List Declaration)) (guard Bool))
+  (Prod Load (Option (List Rec)))
   (match (admit_under l f ds)
     ((AdRefused subj reason) (Prod.mk (ld_rec l (refusal_rec l ds subj reason)) none))
     ((AdOk env1)
-     (match (policy_pass l f env1 (Load.memo l) ds nil)
-       ((PolBound n)
-        (Prod.mk
-          (ld_rec (ld_with_env l (Load.env l) (memos_empty))
-            (RLoadErr (fx_file f) (sym "closure_bound") (show_name n)))
-          none))
-       ((PolOut n out)
-        (Prod.mk (ld_rec (ld_with_env l (Load.env l) (memos_empty)) (RPolicy n out)) none))
-       ((PolOk memo1 recs)
-        (Prod.mk
-          (recs_add
-            (ld_with_tbl (ld_with_env l env1 memo1)
-              (tbl_add_all (Load.tbl l) (decls_declare env1 ds) (Fx.module f)))
-            recs)
-          (some recs)))))))
+     (match (if guard (program_among l (decls_declare env1 ds)) none)
+       ((some n) (Prod.mk (ld_rec l (program_taken n)) none))
+       (none (admit_policy l f ds env1))))))
+(fn admit_core ((l Load) (f Fx) (ds (List Declaration))) (Prod Load (Option (List Rec)))
+  (admit_with l f ds true))
+(fn admit_own ((l Load) (f Fx) (ds (List Declaration))) (Prod Load (Option (List Rec)))
+  (admit_with l f ds false))
 ;; a native inductive just admitted gets its constructor-structure bundle (define.shard's
 ;; confusion_bundle): casesOn, and with Init's Eq in scope noConfusionType,
 ;; noConfusion and the c.inj theorems — ACCEPT records of their own, checked by K; each type
@@ -2604,17 +2659,19 @@
   (match res
     ((CErr e m) (Prod.mk (ld_rec l1 (RClassify k e m)) f))
     ((COk d)
+     (if (runs_under l1 h (edecl_name d)) (Prod.mk (ld_rec l1 (under_constant (edecl_name d))) f)
      (Prod.mk
        (ld_rec (ld_with_e l1 (es_add_decl (Load.etab l1) d)) (RRun h (edecl_name d) why route ""))
-       f))
+       f)))
     ;; the lambdas the body lifted added, then the instances it takes built — programs, no L half
     ((COkT d lifted eds)
+     (if (runs_under l1 h (edecl_name d)) (Prod.mk (ld_rec l1 (under_constant (edecl_name d))) f)
      (match (build_e_demands (add_e_lifted l1 f lifted why route) f (edecl_name d) eds)
        ((Prod.mk l2 none) (Prod.mk l2 f))
        ((Prod.mk l2 (some f2))
         (Prod.mk
           (ld_rec (ld_with_e l2 (es_add_decl (Load.etab l2) d)) (RRun h (edecl_name d) why route ""))
-          f2))))))
+          f2)))))))
 ;; A NAME THE LOAD HOLDS ALREADY IS A LIFTED LAMBDA READ AGAIN ONLY WHERE WHAT IT HOLDS IS THE
 ;; LAMBDA. A lambda of CALLER's body is lifted to `CALLER.lam_N`, and a body read a second
 ;; time regenerates the same. Any other declaration under the name — an author's function so
@@ -2821,6 +2878,7 @@
                   ;; no definition: the fn read and its types checked, so it has its program —
                   ;; the erasure — and the reason with its sentence (LAW.md rule 25)
                   ((DfSkip why m)
+                   (if (runs_under l1b (sym "fn") k) (Prod.mk (ld_rec l1b (under_constant k)) f1b)
                    (both_noted
                      (Prod.mk
                        (ld_rec
@@ -2833,7 +2891,7 @@
                      sc
                      s
                      d
-                     lifted))
+                     lifted)))
                   ((DfAux es2 auxs)
                    (if (< fuel 1)
                      (Prod.mk
@@ -3753,7 +3811,7 @@
     ((cons (GrpDef _ dd _) r)
      (match ds
        ((cons d dr)
-        (match (admit_core (ld_with_e l (es_add_decl (Load.etab l) d)) f (list dd))
+        (match (admit_own (ld_with_e l (es_add_decl (Load.etab l) d)) f (list dd))
           ((Prod.mk l1 none) (Prod.mk l1 none))
           ((Prod.mk l1 (some recs)) (group_definitions l1 (mix_recs f recs) dr r))))
        (nil (Prod.mk l (some f)))))))
@@ -3787,8 +3845,9 @@
      (match ds
        ((cons d dr)
         (group_runnable
+          (if (runs_under l (sym "fn") k) (ld_rec l (under_constant k))
           (ld_rec (ld_add_typed (ld_with_e l (es_add_decl (Load.etab l) d)) k sc s)
-            (RRun (sym "fn") k why (sym "typed") m))
+            (RRun (sym "fn") k why (sym "typed") m)))
           sc
           r
           dr
@@ -3833,7 +3892,7 @@
   (match (admit_obligations l0 f0 obls)
     ((Prod.mk l f)
      (let ((k (edecl_name d)))
-       (match (admit_core l f (list dd))
+       (match (admit_own l f (list dd))
          ((Prod.mk l1 none) (Prod.mk l1 f))
          ((Prod.mk l1 (some recs))
           (match (admit_core l1 (mix_recs f recs) thms)
@@ -3870,6 +3929,19 @@
   (match ts
     (nil false)
     ((cons t r) (if (= t s) true (taken_has r s)))))
+;; A `fn` THAT SETTLES AS A PROGRAM ALONE WHILE K HOLDS A CONSTANT OF ITS NAME is refused as it
+;; is at its form (load_e_form). A fn that waits for a function below it is read again later,
+;; and a declaration between the two may have taken the name: `(fn P.a …)` calling a helper
+;; below, then `(structure P () (a Nat) …)` — the projection was admitted, the fn then
+;; settled as a program under the projection's name, and a theorem by `rfl` said 1 where the
+;; check's own run wrote 1000 (pin `parked_name_taken`). So too where K refuses the fn's own
+;; definition for the name (`already_declared`), which was recorded as a program alone
+(fn runs_under ((l Load) (h Symbol) (k Name)) Bool
+  (bool_and (sym_eq h (sym "fn")) (env_has (Load.env l) k)))
+(fn under_constant ((k Name)) Rec
+  (RClassify k (sym "name_taken")
+    (String.append (show_name k)
+      " is an admitted constant: a declaration took the name before this function, which waited for one it calls, was read — realize the constant, or declare another name")))
 ;; an S form's citations of the environment's E-eligible inductives enter the E table first
 (fn scan_form ((l Load) (f Fx) (s SExpr)) Load
   (ld_with_e l (es_scan_init (Load.etab l) (fx_scope l f) (Load.env l) s)))
@@ -5261,40 +5333,6 @@
   (if (text_asked l rel forms) (cons (text_import rel) forms) forms))
 (fn text_seen ((l Load) (rel (List String)) (forms (List SExpr)) (f Fx)) Fx
   (if (text_asked l rel forms) (fx_see f (list (text_marker))) f))
-;; A FILE THAT DECLARES A TYPE `List` OF ITS OWN sees the marker of it from its first form
-;; (scope.shard list_marker): a `type`, an `inductive`, a `structure`, a `record` or a view's
-;; `sig type` so named, anywhere among its forms
-(fn list_seen ((forms (List SExpr)) (f Fx)) Fx
-  (if (declares_list forms) (fx_see f (list (list_marker (Fx.ident f)))) f))
-(fn declares_list ((forms (List SExpr))) Bool
-  (measure (struct forms))
-  (match forms
-    (nil false)
-    ((cons s r) (if (form_declares_list s) true (declares_list r)))))
-(fn form_declares_list ((s SExpr)) Bool
-  (match s
-    ((SList (cons (SSym h) (cons nm rest)))
-     (if
-       (bool_or (sym_eq h (sym "type"))
-         (bool_or (sym_eq h (sym "inductive"))
-           (bool_or (sym_eq h (sym "structure")) (sym_eq h (sym "record")))))
-       (names_list nm)
-       (if (sym_eq h (sym "sig"))
-         (match rest
-           ((cons nm2 _) (bool_and (names_sym nm (sym "type")) (names_list nm2)))
-           (nil false))
-         false)))
-    (_ false)))
-(fn names_sym ((s SExpr) (x Symbol)) Bool
-  (match s
-    ((SSym y) (sym_eq y x))
-    ((SSymU y _) (sym_eq y x))
-    (_ false)))
-;; `List`, `List.{u}`, `(List a …)`
-(fn names_list ((s SExpr)) Bool
-  (match s
-    ((SList (cons h _)) (names_sym h (sym "List")))
-    (_ (names_sym s (sym "List")))))
 ;; forms added to a module that does not see the text module yet: are they asked?
 (fn text_added ((l Load) (f Fx) (forms (List SExpr))) Bool
   (if (mem_name (text_marker) (Fx.vis f)) false (text_asked l (Fx.parts f) forms)))
@@ -5356,9 +5394,7 @@
                   ((Prod.mk (Prod.mk l1 sd) w2)
                    (match
                      (mod_list l1
-                       (mod_new
-                         (list_seen rest
-                           (text_seen l1 rel rest (fx_start mp ip rel view (sided_autos sd))))
+                       (mod_new (text_seen l1 rel rest (fx_start mp ip rel view (sided_autos sd)))
                          true)
                        (if (text_asked l1 rel rest) (cons (text_import rel) dirs) dirs)
                        rest
@@ -5638,11 +5674,46 @@
             (if (bool_or (Load.unchecked l) (Load.both l)) (src_templates (ld_with_e l es) f forms)
             (ld_with_e l es))))
          (ld_with_e l1 (sigs_ahead (Load.etab l1) (fx_scope l1 f) (Load.env l1) forms)))))))
+;; the types a file declares by an `inductive`, a `structure` or a `record`, as heads from
+;; the file's first form (etable.shard es_head). The table registers a `type` before any
+;; body, with its constructors; these three it meets only where their forms are read, so a
+;; type of the file's own declared so below a form was not in that form's scope — a `List`
+;; among them, which the `(list …)` form builds (elab.shard list_of_scope)
+(fn types_ahead ((es ESt) (sc Scope) (forms (List SExpr))) ESt
+  (measure (struct forms))
+  (match forms
+    (nil es)
+    ((cons s r)
+     (types_ahead
+       (match (type_form_name s)
+         ((some n) (es_head es (qualify sc n) (sc_tag sc)))
+         (none es))
+       sc
+       r))))
+(fn type_form_name ((s SExpr)) (Option Name)
+  (match s
+    ((SList (cons (SSym h) (cons nm _)))
+     (if
+       (bool_or (sym_eq h (sym "inductive"))
+         (bool_or (sym_eq h (sym "structure")) (sym_eq h (sym "record"))))
+       (head_sym_name nm)
+       none))
+    (_ none)))
+;; NAME, NAME.{u}, (NAME a …)
+(fn head_sym_name ((s SExpr)) (Option Name)
+  (match s
+    ((SSym y) (name_of_sym y))
+    ((SSymU y _) (name_of_sym y))
+    ((SList (cons (SSym y) _)) (name_of_sym y))
+    ((SList (cons (SSymU y _) _)) (name_of_sym y))
+    (_ none)))
 ;; the file's E heads registered before any body; a duplicate ends the file
 (fn pre_register_file ((l Load) (f Fx) (forms (List SExpr))) (Prod (Option Fx) Load)
   (match (pre_register (Load.etab l) (fx_scope l f) forms)
     ((PreErr e m) (Prod.mk none (ld_rec l (RLoadErr (fx_file f) e m))))
-    ((PreOk es) (Prod.mk (some (open_types f (fx_scope l f) forms)) (ld_with_e l es)))))
+    ((PreOk es)
+     (Prod.mk (some (open_types f (fx_scope l f) forms))
+       (ld_with_e l (types_ahead es (fx_scope l f) forms))))))
 ;; every `type` of the file opens its constructors for the whole file: they are pre-registered
 ;; like the file's heads, so a body cites them before the declaration as it calls a function
 ;; declared later. The constructors only — not every declaration under the type's prefix: a
@@ -6818,9 +6889,8 @@
                       (_
                         (match
                           (pre_register_file lfs
-                            (list_seen (sided_forms sd)
-                              (text_seen lfs ifile (sided_forms sd)
-                                (fx_as_impl f ifile (sided_autos sd))))
+                            (text_seen lfs ifile (sided_forms sd)
+                              (fx_as_impl f ifile (sided_autos sd)))
                             (text_given lfs ifile (sided_forms sd)))
                           ((Prod.mk none lfr)
                            (Prod.mk

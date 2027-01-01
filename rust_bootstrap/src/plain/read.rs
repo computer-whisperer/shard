@@ -1854,7 +1854,7 @@ pub fn body(t: &mut Tables, sc: &Rc<Scope>, f: &Value) {
         return;
     }
     let Some((id, bs, ret, rest)) = fn_parts(t, sc, &items) else { return };
-    if !matches!(t.find_decl(&id), Some(Decl::Fn { body: None, .. })) {
+    if !matches!(t.find_decl(&id), Some(Decl::Fn { body: None, .. })) || t.taken.contains(&id) {
         return;
     }
     let res = (|| {

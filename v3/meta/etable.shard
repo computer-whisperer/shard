@@ -51,26 +51,34 @@
 ;; file is read against is given no implementation (loader.shard ld_linked).
 ;; A hole (elab.shard elab_hole) is an extern among the declarations and an entry here: its
 ;; identity with the names it is handed, its extern's parameters in order.
-;; Last, the signatures read ahead (es_sig_ahead): a file's fns and externs as declarations
+;; Then the signatures read ahead (es_sig_ahead): a file's fns and externs as declarations
 ;; with no program, by identity, for the bodies of the file that stand before them — a
 ;; reading of programs alone reads a call's arguments at the callee's parameter types, and
 ;; a callee declared later in the file has no declaration yet. Found only by es_find_sig,
-;; and only where the table holds no declaration of the name
+;; and only where the table holds no declaration of the name.
+;; Then the heads: every identity registered, with the module that registered it, as the
+;; scope of a file holds them (scope.shard HeadEnt) — what a resolution against K's environment
+;; asks beside it, a head having no constant until its form is read, and never where it is a
+;; program alone.
+;; Last, the identities a SECOND PROGRAM was brought under (es_add_decl), until the loader
+;; has said each (es_dups, es_undup)
 (type ESt
   (ESt (List EDecl) (IntMap (List EEnt)) (IntMap (List (Prod Name EDecl)))
     (List (Prod Name (List Name)))
-    (IntMap (List (Prod Name EDecl)))))
-(fn es0 () ESt (ESt nil IMEmpty IMEmpty nil IMEmpty))
+    (IntMap (List (Prod Name EDecl)))
+    (IntMap (List HeadEnt))
+    (List Name)))
+(fn es0 () ESt (ESt nil IMEmpty IMEmpty nil IMEmpty IMEmpty nil))
 (fn es_decls ((e ESt)) (List EDecl)
   (match e
-    ((ESt ds _ _ _ _) (rev ds))))
+    ((ESt ds _ _ _ _ _ _) (rev ds))))
 ;; the holes, oldest first
 (fn es_holes ((e ESt)) (List (Prod Name (List Name)))
   (match e
-    ((ESt _ _ _ hs _) (rev hs))))
+    ((ESt _ _ _ hs _ _ _) (rev hs))))
 (fn es_hole ((e ESt) (n Name)) (Option (List Name))
   (match e
-    ((ESt _ _ _ hs _) (hole_named hs n))))
+    ((ESt _ _ _ hs _ _ _) (hole_named hs n))))
 (fn hole_named ((hs (List (Prod Name (List Name)))) (n Name)) (Option (List Name))
   (measure (struct hs))
   (match hs
@@ -82,21 +90,32 @@
     (none false)))
 (fn es_add_hole ((e ESt) (n Name) (ps (List Name))) ESt
   (match e
-    ((ESt ds t x hs a) (ESt ds t x (if (es_is_hole e n) hs (cons (Prod.mk n ps) hs)) a))))
+    ((ESt ds t x hs a hd du) (ESt ds t x (if (es_is_hole e n) hs (cons (Prod.mk n ps) hs)) a hd du))))
 ;; how many declarations the table holds, and the k newest, newest first — a file's own, from
 ;; the count at its start (for the threading verdicts at the file's end)
 (fn es_count ((e ESt)) Int
   (match e
-    ((ESt ds _ _ _ _) (List.length ds))))
+    ((ESt ds _ _ _ _ _ _) (List.length ds))))
 (fn es_newest ((e ESt) (k Int)) (List EDecl)
   (match e
-    ((ESt ds _ _ _ _) (if (< k 0) nil (List.take (Int.natAbs k) ds)))))
+    ((ESt ds _ _ _ _ _ _) (if (< k 0) nil (List.take (Int.natAbs k) ds)))))
 (fn es_tbl ((e ESt)) (IntMap (List EEnt))
   (match e
-    ((ESt _ t _ _ _) t)))
+    ((ESt _ t _ _ _ _ _) t)))
 (fn es_idx ((e ESt)) (IntMap (List (Prod Name EDecl)))
   (match e
-    ((ESt _ _ x _ _) x)))
+    ((ESt _ _ x _ _ _ _) x)))
+;; the heads, as a file's scope is given them (loader.shard fx_scope)
+(fn es_heads ((e ESt)) (IntMap (List HeadEnt))
+  (match e
+    ((ESt _ _ _ _ _ hd _) hd)))
+;; the identities a second program was brought under, and the table with them said
+(fn es_dups ((e ESt)) (List Name)
+  (match e
+    ((ESt _ _ _ _ _ _ du) du)))
+(fn es_undup ((e ESt)) ESt
+  (match e
+    ((ESt ds t x hs a hd _) (ESt ds t x hs a hd nil))))
 ;; the program: the declarations in order, a sig fn or sig type dropped where
 ;; the implementation was substituted under its identity
 (fn es_prog ((e ESt)) Prog (Prog (live_decls e (es_decls e))))
@@ -133,10 +152,28 @@
     ((cons _ r) (cons (join_steps ss Anon) (suffixes_of r)))))
 (fn name_suffixes ((n Name)) (List Name) (suffixes_of (name_steps n)))
 
-;; register an identity under every suffix
+;; register an identity under every suffix, and as a head of its module
 (fn es_register ((e ESt) (id Name) (m Name) (info EInfo)) ESt
   (match e
-    ((ESt ds t x hs a) (ESt ds (tbl_put_all t (name_suffixes id) id m info) x hs a))))
+    ((ESt ds t x hs a hd du)
+     (ESt ds (tbl_put_all t (name_suffixes id) id m info) x hs a
+       (heads_add hd id m (info_ind info) (info_type info))
+       du))))
+;; a head alone, a type: one a form declares that the table registers no program of before
+;; the form is read — an `inductive`, a `structure`, a `record` (loader.shard types_ahead)
+(fn es_head ((e ESt) (id Name) (m Name)) ESt
+  (match e
+    ((ESt ds t x hs a hd du) (ESt ds t x hs a (heads_add hd id m Anon true) du))))
+;; a constructor's inductive (Anon of what is none), and whether the identity is a type
+(fn info_ind ((i EInfo)) Name
+  (match i
+    ((EICtor ind _ _) ind)
+    (_ Anon)))
+(fn info_type ((i EInfo)) Bool
+  (match i
+    ((EIInd _ _) true)
+    ((EISigType _) true)
+    (_ false)))
 (fn tbl_put_all ((t (IntMap (List EEnt))) (sufs (List Name)) (id Name) (m Name) (info EInfo))
   (IntMap (List EEnt))
   (measure (struct sufs))
@@ -187,22 +224,56 @@
     ((some _) true)
     (none false)))
 
-;; a declaration reached: recorded, findable by identity
-(fn es_add_decl ((e ESt) (d EDecl)) ESt
-  (match e
-    ((ESt ds t x hs a) (ESt (cons d ds) t (decl_index_add x d) hs a))))
 (fn es_find_decl ((e ESt) (n Name)) (Option EDecl) (decl_index_find (es_idx e) n))
+;; d takes the identity n in main: n is new, or main holds a sig fn and d is a fn, a sig type and d a type
+(fn substitutes ((main ESt) (n Name) (d EDecl)) Bool
+  (match (es_find_decl main n)
+    (none true)
+    ((some (ESig _ _ _ _))
+     (match d
+       ((EFn _ _ _ _ _ _) true)
+       (_ false)))
+    ((some (ESigType _ _))
+     (match d
+       ((EInd _ _ _) true)
+       (_ false)))
+    (_ false)))
+;; a declaration reached: recorded, findable by identity. ONE IDENTITY, ONE PROGRAM, WHERE A
+;; PROGRAM ENTERS THE TABLE. A name is the source's — a function a file declares — or a
+;; tool's, made of a form: a template's instance (`M_tw.of.M_inc_0`), a lifted lambda, a
+;; hole's extern. Each maker asked its own list whether the name was built (loader.shard
+;; Load.instances), and K's refusal of a second constant was the one guard between them: a
+;; program alone has no constant, so an author's function named as an instance stood in the
+;; table WITH the instance, and which of the two a call reached turned on the order of the
+;; source (docs/LAW.md rules 6 and 24). So, of a declaration under a name the table holds:
+;;   the same program, term for term (prog.shard edecl_same)    the table as it was;
+;;   a fn over a sig fn, a type over a sig type (substitutes)    the link, as before;
+;;   anything else    NOT entered, and the name noted (es_dups): the loader refuses it
+;;       (loader.shard ld_with_e, `name_taken`), and a load with a refusal runs nothing.
+(fn es_add_decl ((e ESt) (d EDecl)) ESt
+  (match (es_find_decl e (edecl_name d))
+    (none (es_put_decl e d))
+    ((some d0)
+     (if (edecl_same d0 d) e
+     (if (substitutes e (edecl_name d) d) (es_put_decl e d)
+     (es_dup e (edecl_name d)))))))
+(fn es_put_decl ((e ESt) (d EDecl)) ESt
+  (match e
+    ((ESt ds t x hs a hd du) (ESt (cons d ds) t (decl_index_add x d) hs a hd du))))
+(fn es_dup ((e ESt) (n Name)) ESt
+  (match e
+    ((ESt ds t x hs a hd du) (ESt ds t x hs a hd (if (mem_name n du) du (cons n du))))))
 ;; a signature read ahead of its declaration: kept beside the declarations, never among them
 (fn es_sig_ahead ((e ESt) (d EDecl)) ESt
   (match e
-    ((ESt ds t x hs a) (ESt ds t x hs (decl_index_add a d)))))
+    ((ESt ds t x hs a hd du) (ESt ds t x hs (decl_index_add a d) hd du))))
 ;; the declaration a call is typed by: the table's, else the signature read ahead of it
 (fn es_find_sig ((e ESt) (n Name)) (Option EDecl)
   (match (es_find_decl e n)
     ((some d) (some d))
     (none
       (match e
-        ((ESt _ _ _ _ a) (decl_index_find a n))))))
+        ((ESt _ _ _ _ a _ _) (decl_index_find a n))))))
 ;; the info a declaration registers (a check's declarations in the linked table)
 (fn decl_infos ((d EDecl)) (List (Prod Name EInfo))
   (match d
@@ -272,19 +343,6 @@
   (match x
     ((EISig _) true)
     ((EISigType _) true)
-    (_ false)))
-;; d takes the identity n in main: n is new, or main holds a sig fn and d is a fn, a sig type and d a type
-(fn substitutes ((main ESt) (n Name) (d EDecl)) Bool
-  (match (es_find_decl main n)
-    (none true)
-    ((some (ESig _ _ _ _))
-     (match d
-       ((EFn _ _ _ _ _ _) true)
-       (_ false)))
-    ((some (ESigType _ _))
-     (match d
-       ((EInd _ _ _) true)
-       (_ false)))
     (_ false)))
 (fn entry_module ((t (IntMap (List EEnt))) (id Name)) Name
   (match (im_find t (name_key id))
@@ -464,7 +522,7 @@
 (fn mod_visible ((sc Scope) (m Name)) Bool
   (match (sc_vis sc)
     ((VisAll _) true)
-    ((VisOnly mods _ _ _ _) (if (name_eq m (init_module)) true (mem_name m mods)))))  ; an inductive of Init registers under `Init` (scope.shard init_module): visible from every file
+    ((VisOnly mods _ _ _ _ _) (if (name_eq m (init_module)) true (mem_name m mods)))))  ; an inductive of Init registers under `Init` (scope.shard init_module): visible from every file
 (fn only_ctors ((hs (List EHit))) (List EHit)
   (measure (struct hs))
   (match hs
