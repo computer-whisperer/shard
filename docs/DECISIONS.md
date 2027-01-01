@@ -100,16 +100,86 @@ entries are explained under "Measured" at the end.
   `(String.intercalate ", " (list "a" "b"))` in a file that opened no list was such a file. Not
   the two readings taught the expected type: they do not carry a position's type to the form,
   and the refusal loses only a spelling — the list's module opened, or the type's own
-  constructors written. A file's own `List` is in its scope from its first form, above its
-  declaration too (`scope.shard` `sc_own_list`, `loader.shard` `list_seen`; pin
-  `list_form_below`): the two readings of programs know a file's types before any body, and
-  the load that checks, reading in order, took Lean's above the declaration. Not the scope as
-  it stands at the form: the same split, one declaration lower. Not every type the file
-  declares put in sight ahead: a list type under a dotted name reached by an opened prefix
-  of the file's own is still split, and so is a pattern's constructor, which the load that
-  checks alone looks up under the matched type (`OPEN.md` §1) — the root is the load that
-  checks reading in order where the other two know a file's declarations, and a mend of the
-  root is the owner's to choose.
+  constructors written. A file's own `List` is the scope's above its declaration too, by the
+  next entry's rule (`scope.shard` `ahead_type`; pins `list_form_below`, `list_form_dotted`).
+- WHAT A VISIBLE FILE DECLARED IS IN A FILE'S SCOPE WHETHER OR NOT K HOLDS IT (`scope.shard`
+  `HeadEnt`, `resolve`, `ahead_at`; `etable.shard` `es_register`; pin `ahead_ambiguous`). The
+  table of programs registers a file's heads — its fns, externs, types with their
+  constructors, a view's sig fns and sig types — before any body, and the loader an
+  `inductive`'s, a `structure`'s and a `record`'s type beside them; the two readings of
+  programs resolve against those heads. The load that checks asked K's environment, which
+  holds nothing of a declaration until its form is read and never a constant of a function
+  that is a program alone: `(add n 1)` under an open of Lean's `Nat.add`, above a function
+  `add` of the file's own, was Lean's to it and the file's to the other readings (2 under
+  the check, 1002 in a build's reading and on the bootstrap), and a `(list …)` above a list
+  type the file reached by its own opened prefix was Lean's cells to it and the file's to
+  them — accepted, two programs. So a citation one constant answers is ambiguous where such
+  a head answers it too, wherever in the file it stands (`ambiguous_name`,
+  `ambiguous_type`), and NO POSITION DECIDES BETWEEN A CONSTANT AND SUCH A HEAD: the
+  expected type picks its constructor between two constants only (`elab.shard`
+  `both_held`; pin `ahead_pick`). Not the pick made between the two as between two
+  constants, which was built for a day: the readings of programs hold the head and may not
+  hold the constant — a constructor of Lean's is no head of theirs until a form names its
+  type —, so `(succ n)` at a `Nat` above the file's own `succ` was Lean's constructor to
+  the check and the file's function to them, and a file refused the day before was
+  accepted as two programs. The compile system's build library, whose `(CbNone)` at a
+  `CbSplit` stands above a second type with a `CbNone`, writes that one with its type. In a
+  type position only a head that is a type counts, as the readings of programs ask only the
+  types there: a type of a block still being read stands beside the head of its own
+  constructor of that name. A head alone answers nothing, as before: the form waits for the
+  declaration, binds the callee, or is read as a program. Not a marker for the one name
+  `List`, which was built first and is gone: the same split stood one name over. Not the
+  order of the file as the rule — "a name means what is declared above it" —: the readings
+  of programs would have to read in order too, and a function could not call one below it.
+  Not the heads of what no reading registers ahead — a `def`, a theorem, an `inductive`'s
+  constructors —: no program turns on them (`OPEN.md` §1). (The owner, of this entry and the
+  next two: "mending the two clauses looks reasonable." A checkpoint.)
+- A PATTERN'S CONSTRUCTOR IS THE ONE THE SCOPE NAMES, in every reading (`scope.shard`
+  `scope_ctor`; `elab.shard` `pat_ctor_at`; `classify.shard` `read_epat`; pin
+  `pattern_scope`): the matched type's own constructor of the name only where the scope
+  names none, a refusal where the scope names constructors of that name and none is the
+  matched type's (`pattern_type`), and a constructor with fields that the scope names,
+  written with none, is `pattern_arity` and no variable. Where the scope names several and
+  one is the matched type's, that one: two types of a file that each have a `CbNone` are
+  told apart by the value matched, as a term's head is by the type expected — not refused
+  as ambiguous, which was built first and refused the compile system's own build library;
+  the readings of programs refuse two, so none takes another. Not under the matched type first, as the
+  load that checks read it alone: the readings of programs carry no type to a pattern, so
+  in a file that opens `nil` and `cons` of one list a match on a value of the other was the
+  matched type's constructors to the check and the opened ones to a build and to the
+  bootstrap — a build refused, or a run that took a `_` row where the checked program took
+  the constructor's. Not the readings of programs taught the matched type: the Rust reader
+  does not compute it, and the refusal costs a spelling — the matched type's constructors
+  opened, or written in full.
+- ONE IDENTITY, ONE PROGRAM, WHERE A PROGRAM ENTERS THE TABLE (`etable.shard` `es_add_decl`,
+  `es_dups`; `loader.shard` `ld_with_e`; the Rust reader's `name_taken`; pins
+  `instance_name_taken`, `instance_name_below`): a second declaration under a name the table
+  holds is the first again (`edecl_same`), or a fn over a view's sig fn and a type over its
+  sig type, or it is not entered and the name is refused (`name_taken`), and a load with a
+  refusal runs nothing; the Rust reader, which refuses nothing, leaves the name's program
+  out. Not each maker of names asking its own list, with K's refusal of a second constant
+  between them: a program alone has no constant, so an author's function named as a
+  template's instance stood in the table with the instance where one of the two was a
+  program alone, and which a call reached turned on the order of the source — the checked
+  program ran the author's function and the bootstrap the instance. Not the author's names
+  of a tool-made shape refused where they are declared: a name is taken when something
+  takes it.
+- NO CONSTANT IS ADMITTED UNDER THE NAME OF A PROGRAM THAT HAS NONE, whatever made the
+  declaration (`loader.shard` `admit_core`, `program_among`; `classify.shard` `pre_type`
+  `held_name`; pins `projection_name_taken`, `ctor_name_taken`): every name the
+  declarations of an admission declare is asked, K's answer at hand; a function's own
+  definition is exempt (`admit_own`: its program is entered before it), and a hole's
+  constant, admitted after its extern. Not the
+  form's own name alone, which was held (`def_takes_fn`): what a form GENERATES escaped —
+  an author's program-alone `P.a` above `(structure P () (a Nat) …)` was the program of
+  every `(P.a p)` below and the projection to K, a theorem by `rfl` said 1 and the three
+  readings ran 1000; a function `T.A` above `(type T (A …))` stood in the table with the
+  constructor. The same function BELOW its structure or type was refused already. And a
+  function that WAITS for one below it is asked again when it settles (`runs_under`; pin
+  `parked_name_taken`): the declaration between the two took the name while the function
+  had no program in the table for the first question to find, and the function then
+  settled under it — K's refusal of its definition for the name was recorded as a program
+  alone.
 - A NAME THE LOAD HOLDS ALREADY IS A LIFTED LAMBDA READ AGAIN ONLY WHERE IT IS THAT LAMBDA
   (`loader.shard` `admit_lifted`, `add_e_lifted`, `lifted_is`; pin `lambda_name_taken`): its
   definition's level parameters, type and value, compared as two terms of one line of K

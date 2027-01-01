@@ -400,8 +400,8 @@ A candidate is a hit when the environment holds it and the file sees it. One hit
 is `unknown_constant`; two different hits are `ambiguous_name`, naming both
 (`v3/pins/loader/ambiguous`) — never a silent choice. Three positions decide between two hits:
 where a type is expected and the hits are a type and its own constructor of the same name, the
-type; where the expected type is an inductive type, its constructor of that name (a pattern's
-constructor is looked up under the matched type first); in a function's signature and a `type`'s
+type; where the expected type is an inductive type, its constructor of that name; in a
+function's signature and a `type`'s
 fields, the hit that is an inductive — two inductives there are `ambiguous_type`, and so are an
 inductive and a view's `sig type` (a type that is no inductive): the library's `String` beside
 Lean's, in a file that opens both, is refused so and cited in full
@@ -410,6 +410,34 @@ resolves: `a.Nat`, `main.Bool`, and `Init.Bool` for Init's `Bool` beside a nativ
 (`v3/pins/loader/same_spelled`). Citing a theorem whose proof is `sorry` is `pending_obligation`.
 Programs resolve function and constructor names by the same candidates; their refusals are
 `unknown_head` and `ambiguous_head`.
+
+WHAT A VISIBLE FILE DECLARED IS IN SCOPE WHETHER OR NOT THE CHECKER HOLDS IT. A file's heads
+— its fns, externs and types with their constructors, a view's sig fns and sig types, and
+the type an `inductive`, a `structure` or a `record` declares — are known before any of its
+bodies is read, and a function that is a program alone has no constant at all. A candidate
+that is such a head, declared by a file the citing file sees, counts BESIDE a hit: two
+names answer the citation wherever in the file it stands, above the declaration as below
+it — `(add n 1)` under an open of Lean's `Nat.add`, above a function `add` of the file's
+own, is `ambiguous_name` (`v3/pins/loader/ahead_ambiguous`), and `ambiguous_type` in a
+signature. NO POSITION DECIDES BETWEEN A HIT AND SUCH A HEAD: the expected type picks its
+constructor between two constants only, so `(succ n)` at a `Nat`, under an open of Lean's
+`Nat.succ` and above a function `succ` of the file's own, is refused too
+(`v3/pins/loader/ahead_pick`), and a constructor two types of one file share is written
+with its type, `(CbSplit.CbNone)`, where it stands above the second type. In a
+signature and a `type`'s fields only a head that is itself a type counts, so a type
+is cited there beside its own constructor of the same name while its form is still read.
+Alone such a head answers nothing: the citation is `unknown_constant`, and the form waits
+for the declaration, takes the callee as a local, or is read as a program ("When a
+function is only a program, or refused").
+
+A PATTERN'S CONSTRUCTOR IS THE SCOPE'S: the constructor of the matched type that the
+citation's candidates name — two types of a file that each have a `None` are told apart by
+the value matched —; where the scope names constructors of that name and none is the
+matched type's, the pattern is `pattern_type`; and where the scope names none, it is the
+matched type's own constructor of that name, which no line need open (`Add` at an `Exp` is
+`Exp.Add`). So in a file that opens `nil` and `cons` of Lean's list, a match on a list of
+the library's writes `std.list.List.nil` and `std.list.List.cons`, or the file opens those
+in Lean's place (`v3/pins/loader/pattern_scope`).
 
 ### The naming law
 
@@ -431,7 +459,7 @@ function of those two views that takes or answers a list writes the crossing at 
 |---|---|
 | A file's declarations live under its module path; no form declares a bare name | — |
 | A declaration may not take a name Init declares | the module `Classical` declaring `choice`: `REFUSE Classical.choice name_taken` (`v3/pins/loader/init_name_taken_l`) |
-| A `fn` or `extern` may not take the name of a declared constant, nor a declaration the name of a function that has no definition | `name_taken` (`v3/pins/loader/def_takes_fn`) |
+| A `fn` or `extern` may not take the name of a declared constant, nor a declaration the name of a function that has no definition — the declarations a form generates among them: a structure's projections and its constructor, a type's constructors | `name_taken` (`v3/pins/loader/def_takes_fn`, `projection_name_taken`); a constructor over a function of its name, `duplicate_name` where the file's heads are registered (`ctor_name_taken`) |
 | Two files may not construct one identity (`a.shard` declaring `b.c`, `a/b.shard` declaring `c`) | the second: `duplicate_name` for a program, `already_declared` for the checker (`v3/pins/loader/qualified_collision`, `qualified_collision_l`). Where one of the two is read by a file and the other only by the check of an implementation, no line of the load reads both: the load is refused where their programs would be joined, `LOAD-ERROR FILE duplicate_name: …` (`v3/pins/reach/ident`; "A file the implementation imports", below) |
 | Lean's keywords and operator spellings that have no form here | `lean_form`, `lean_symbol`, each with the spelling to write |
 
@@ -932,7 +960,21 @@ each other as the linked program joins them — the main line's, then each check
 first —: an identity that two of them hold must be one program in both, term for term and
 every name in full (the measure clause and a numeral's kind aside, which nothing runs by).
 That is so of everything a file both read brings: its declarations, the lambdas it lifts,
-the instances it takes of a template. A function under the `sig fn` it implements, and a type
+the instances it takes of a template. AND WITHIN ONE LINE, where a program enters the table:
+a second declaration under a name the table holds is the first again, or a function over
+the `sig fn` it implements and a type over its `sig type`, or it is not entered and the
+name is refused, `REFUSE NAME name_taken: two programs stand under this name …` — an
+author's function named as the instance a function takes of a template
+(`M_tw.of.M_inc_0`), in either order of the source, where no constant of K stood for one of
+the two to refuse the other (`v3/pins/loader/instance_name_taken`, `instance_name_below`);
+a function a view states in full and a program its implementation supplies for it by
+`realize` (`view_fn_realize`). AND NO CONSTANT IS ADMITTED UNDER THE NAME OF A PROGRAM THAT
+HAS NONE: a function that is a program alone keeps its name against every declaration, the
+ones a form generates among them — a structure's projections and constructor, a type's
+constructors (`projection_name_taken`, `ctor_name_taken`; "The naming law") —, and a
+function that waited for one below it and settles as a program alone after a declaration
+took its name is refused as it is where the declaration stands above it
+(`parked_name_taken`). A function under the `sig fn` it implements, and a type
 under its `sig type`, are the link itself, and only the CHECK OF THAT VIEW makes it: a
 function another line brings under a view's identity — from a file whose path spells the
 view's module, as `w.shard` beside the directory `w`, or from a file of the view's directory
@@ -1179,7 +1221,9 @@ LEVEL ::= NUMERAL | NAME | (succ LEVEL) | (max LEVEL LEVEL) | (imax LEVEL LEVEL)
 **Names.** A bound name shadows a constant. An unbound name resolves through the file's scope. Two
 candidates are `ambiguous_name`, unless the expected type is an inductive type and one candidate
 is its constructor, or a type is expected and one candidate is a type whose constructor is the
-other. No candidate is `unknown_constant`. Three places where a name that reaches nothing was
+other — both of them constants the checker holds: a declaration that stands below the
+citation, and a function that is a program alone, make it ambiguous whatever the position
+("How a name resolves"). No candidate is `unknown_constant`. Three places where a name that reaches nothing was
 passed over are refusals, so that a name of Lean's library no line opens ("`Init`") cannot
 silently change what a file means: a PATTERN's `NAME` that is no constructor without fields is
 the pattern's variable only where it is one word — a dotted name there is `pattern_name: X is
@@ -1232,9 +1276,10 @@ expect THAT list: where it expects another — the library's list in a file that
 it, a two-constructor type of the file's own — the form is refused, `type_mismatch: a list
 literal is the List of the file's scope, …, where … is expected` (`list_form_scope`,
 `list_form_own`), and `no_list` where two types answer the name. A type `List` the file
-declares itself is in its scope from the file's first form, above its declaration too, as a
-reading of programs knows a file's types before any body (`list_form_below`); a type under a
-dotted name that the file reaches by an opened prefix of its own is not yet (`OPEN.md` §1). The cells are so fixed by
+declares itself is in its scope from the file's first form, above its declaration too, as
+every head of a file is ("How a name resolves"; `list_form_below`), a type under a dotted
+name that the file reaches by an opened prefix of its own among them (`list_form_dotted`).
+The cells are so fixed by
 the source and its scope, and the three readings build the same ones (`LAW.md` rule 24). A
 string literal's bytes do not follow the scope: they are the library's list in every file
 (below).
@@ -1381,7 +1426,7 @@ that name is in scope. A misspelt constructor is such a name, and its row would 
 | pattern | meaning |
 |---|---|
 | `_` | anything |
-| NAME | the scrutinee type's field-less constructor of that name if there is one, else a variable |
+| NAME | the scrutinee type's field-less constructor that the scope names — where the scope names constructors of that name and none is the scrutinee type's, the row is `pattern_type` —, and where the scope names none the scrutinee type's own field-less constructor of that name; else a variable. A constructor WITH fields that the scope names, written so, is `pattern_arity` |
 | `(CTOR PAT…)` | a constructor on patterns for all its fields, nested to any depth |
 | NUMERAL | at `Nat` or `Int`, as a whole row: the rows are read as a chain of `(if (= x K) …)` and must end in a `_` or NAME row |
 
