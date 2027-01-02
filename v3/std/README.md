@@ -10,12 +10,13 @@ its byte and run of bytes (`uint/`, `bytearray/`), which a text's bytes are, wit
 prove them Lean's (`tie/string.shard`, `tie/char.shard`, `tie/bytes.shard`), which no program's
 file imports. Its list is built too (`list/`, proven Lean's in `tie/list.shard`), and the
 text's and the byte array's views are stated over it, their implementations its consumers.
-The lists of the toolchain, of the host file and of the tree's programs — but those that open
-the library's list, the examples of the list's, the text's and the byte array's modules among
-them — are Init's, run by the programs of `init_list.shard`, and are to move;
+The toolchain and K are on it, and the programs written on the toolchain's view. The lists
+of the host file and of the tree's other programs — but those that open the library's list,
+the examples of the list's, the text's and the byte array's modules among them — are
+Init's, a program's run by the programs of `init_list.shard`, and are to move;
 where such a file calls a function of the text's or the byte array's view that takes or
 answers a list, it writes the crossing at the call (`List.toInit`, `List.ofInit`;
-`list_init.shard`). The rest is still Init's, and the other files here are plain files
+`list_init.shard`), and a file on the library's list writes it where it meets the host's. The rest is still Init's, and the other files here are plain files
 still. Today every load reads Init's export, and a file cites a name of Init's in full
 (`Init.NAME`) or bare under a `use` line: a statement Init has is cited by Init's name, and the
 plain files hold what Init lacks and the programs that Init's functions run as (a `realize`
@@ -29,9 +30,9 @@ proposition `(<= a b)`; `/` and `%` at `Int` are the Euclidean pair.
 
 | file | module | what it holds | tests |
 |---|---|---|---|
-| `init_list.shard` | `std.init_list` | programs for Init's list functions, each a `realize` on Init's own function — the older route, and what the toolchain, the host file and those of the tree's programs that are on Init's lists run their lists by, each until it moves to `list/` —, their equations, list lemmas, a sorted list | `std_test.sh`, `template_test.sh` |
+| `init_list.shard` | `std.init_list` | programs for Init's list functions, each a `realize` on Init's own function — the older route, and what those of the tree's programs that are on Init's lists run their lists by, each until it moves to `list/` —, their equations, list lemmas, a sorted list | `std_test.sh`, `template_test.sh` |
 | `list/` | `std.list` | a MODULE behind a view (`list/mod.req.shard`, `list/list.shard`): the library's own list — the type `List` stated in full; the six functions that take a function stated in full with it, `map`, `filter`, `foldl`, `foldr`, `any`, `all`; and eight that take none behind signatures with their laws, `length`, `append`, `reverse`, `take`, `drop`, `get?`, `head?`, `replicate`, none keeping a frame of the stack for an element. The text's and the byte array's views are stated over it | `std_test.sh`, `plain_test.sh` |
-| `list_init.shard` | `std.list_init` | the crossing between the library's list and Lean's: `List.toInit` and `List.ofInit`, each a definition by structural recursion, which K computes on a list written out, each the other's inverse, and each run as a loop that keeps no frame of the stack for an element, by a `realize` whose equation is proven in the file. The host file crosses by it, and a file on Lean's lists at each call of a function of the text's or the byte array's view that takes or answers a list | `std_test.sh` |
+| `list_init.shard` | `std.list_init` | the crossing between the library's list and Lean's: `List.toInit` and `List.ofInit`, each a definition by structural recursion, which K computes on a list written out, each the other's inverse, and each run as a loop that keeps no frame of the stack for an element, by a `realize` whose equation is proven in the file. The host file crosses by it, a file on Lean's lists at each call of a function of the text's or the byte array's view that takes or answers a list, and a file on the library's list where it meets the host's | `std_test.sh` |
 | `tie/list.shard` | `std.tie.list` | the list module tied to Lean's, through the two maps of `list_init.shard`: each of the fourteen functions is Lean's of its name (`List.get?` Lean's `List.get?Internal`). Proofs alone; a consumer of the module, imported by the ties beside it and by no program's file | `std_test.sh` |
 | `string/` | `std.string` | a MODULE behind a view (`string/mod.req.shard`, `string/string.shard`): the library's own text — what well-formed UTF-8 is, a decision for it, an opaque type whose values hold the evidence, and its functions: from bytes, joined, a list joined, compared and ordered, a number's digits written and read back, the cuts, a text found and replaced; a character stated in full, and a text as its characters. Every list its view states is the library's (`list/`) | `std_test.sh`, `plain_test.sh` |
 | `tie/string.shard` | `std.tie.string` | the text module tied to Lean's: its definition of UTF-8 is Lean's `ByteArray.IsValidUTF8`, the library's `String` is Lean's `String` and back, and the functions that are Lean's by name and meaning are proven so — not the cuts, the digits read, the order —, a list of the library's taken to Lean's where a statement has both. Proofs alone; a consumer of the module, imported by the character's tie and by no program's file | `std_test.sh` |
@@ -74,38 +75,38 @@ on nothing else. And of `list_init.shard`: the two conversions' equations, and t
 the other's inverse, held by name on no parameter; each conversion run as its loop; and the
 two loops' equations linked on no parameter.
 
-The checker's own sources call this library: K (`v3/kernel/k`) imports `init_list.shard`; its
-`append` and `reverse` are Init's `List.append` and `List.reverse`, run as the programs below,
-and two of its helpers are `List.map` at an accessor (`k/inductive.shard` `all_names`,
-`ctor_names`), each an instance read from the template's source by a build and by the Rust
-bootstrap. And a name's text is the library's own: the symbol file (`v3/kernel/sym.shard`) and
-the helper file import the text module's view (`string/`) — K makes a name of a literal's bytes
-by `String.fromUTF8Nats`, reads a name of the export by `String.fromUTF8?`, joins the names it composes
-by `String.append`, `String.ofNat` and `String.ofInt` — and by the same three writes what it prints:
-a name, a level, a term, a verdict's line, the counts —, compares two names by `String.beq`, orders
-two by `String.compare` and reads a name's bytes by `String.toUTF8` and the byte array's
+The checker's own sources call this library. K's lists are the list module's (`list/`): the
+helper file (`v3/kernel/util.shard`) imports its view, a list measured, joined, turned and
+cut is `List.length`, `List.append`, `List.reverse`, `List.take`, `List.drop` and
+`List.get?`, and two of K's helpers are `List.map` at an accessor (`k/inductive.shard`
+`all_names`, `ctor_names`), each an instance of the view's text, read by a build and by the
+Rust bootstrap. And a name's text is the library's own: the symbol file
+(`v3/kernel/sym.shard`) and the helper file import the text module's view (`string/`) — K
+makes a name of a literal's bytes by `String.fromUTF8Nats`, reads a name of the export by
+`String.fromUTF8?`, joins the names it composes by `String.append`, `String.ofNat` and
+`String.ofInt` — and by the same three writes what it prints: a name, a level, a term, a
+verdict's line, the counts —, compares two names by `String.beq`, orders two by
+`String.compare` and reads a name's bytes by `String.toUTF8` and the byte array's
 `ByteArray.toNats` (`docs/LAW.md` §4). A text is a run of the library's bytes, so the text
 module's programs call the byte array's and the byte's (`bytearray/`, `uint/`), and the
-text's and the byte array's run their lists by the list module's (`list/`). K's own lists
-are Init's, so where one of its files hands a list to a function of those two views or takes
-one from it, the file crosses, and runs the two loops of `list_init.shard`: six files
-(`kernel/json.shard`, `kernel/util.shard`, `kernel/expr.shard`, `kernel/k/import.shard`,
-`kernel/k/refgen.shard`, `kernel/k/tc.shard`). And the
-toolchain's programs reach the host by `host.shard`, as every program an engine runs does: K's
-import and the replay's command print a line through it. So
-`init_list.shard`, `list_init.shard` and the four modules are in the closure of every
-toolchain program: a build reads
-them as programs alone, as it reads K (`LANGUAGE.md`, `--unchecked`), the modules linked by
-reach (`v3/build.sh`), the Rust bootstrap reads them by the table of
-Init's facts (`v3/kernel/init.facts`), and `toolchain_check.sh` checks them with K's sources.
+text's and the byte array's run their lists by the list module's, the list K's own files
+hold: a list goes between them as it is. And the toolchain's programs reach the host by
+`host.shard`, as every program an engine runs does: K's import and the replay's command
+print a line through it, and the host's lists being Init's, the host file crosses
+(`list_init.shard`). So `host.shard`, `list_init.shard` and the four modules are in the
+closure of every toolchain program, and `init_list.shard` in none: a build reads them as
+programs alone, as it reads K (`LANGUAGE.md`, `--unchecked`), the modules linked by reach
+(`v3/build.sh`), the Rust bootstrap reads them by the table of Init's facts
+(`v3/kernel/init.facts`), and `toolchain_check.sh` checks them with K's sources.
 
 ## `init_list.shard`
 
 The older route: the list functions here are Init's own, each given its program by a `realize`,
 and the file is a plain one, whose bodies a consumer's proof can step into. It is what runs
-wherever a list is Init's: the toolchain and K, the host file, the compile system and every
-program of the tree that is not on the library's list run their lists by these programs, each
-until it moves to the library's own list, a module behind a view whose functions are the
+wherever a list function of Init's is called: what the compile system proves of and
+compiles, and every program of the tree that is not on the library's list run their lists by
+these programs, each until it moves to the library's own list (the host file's lists are
+Init's too, and it calls no function on them but the crossing's two), a module behind a view whose functions are the
 library's under Lean's words (`list/`, below; `std.list.List.append`). The modules here do
 not: the text's and the byte array's views are stated over the library's list, and neither
 implementation imports this file.
@@ -609,16 +610,21 @@ consumer writes `(import "…/std/list")`, `(use std.list)` and, for the two con
 itself (`docs/LANGUAGE.md`, "Linked by reach"). The module's own files name nothing of LEAN's
 lists: the `List` they declare is the library's. `Nat`, `Bool` and `Option` are Lean's still.
 
-Its consumers: the text's and the byte array's modules above, whose views are stated over it
-and whose implementations cite its laws; the ties; its example
+Its consumers: the toolchain and K, and the programs written on the toolchain's view — the
+two commands, the libraries and build programs of the compile system that a build runs, the
+search's, a tactic library (`docs/SHAPE.md` §2); the text's and the byte array's modules
+above, whose views are stated over it and whose implementations cite its laws; the ties;
+its example
 (`v3/examples/list/list_main.shard`) and the five examples of the text's and the byte array's
 modules (`v3/examples/string/literal_main.shard`, `funcs_main.shard`, `module_main.shard`,
 `chars_main.shard`, `v3/examples/bytes/bytes_main.shard`), which import it, open `std.list`
 and prove of a list function by its laws, `(rw List.length_cons)`; and, through the crossing,
 the host file and every file on Lean's lists that calls a function of those two views over a
-list (`list_init.shard`, below). The toolchain and K, the host file, the tree's other
-programs, examples and pins are on Init's lists, by `init_list.shard`'s programs, and so is
-the compile system, which is not ported (`docs/LAW.md` §6, 68). Each is to move.
+list (`list_init.shard`, below). The host file, the formatter, the tree's other
+programs, examples and pins are on Init's lists, a list function they call one of
+`init_list.shard`'s programs, and so is what the compile system proves of and compiles,
+which is not ported (`docs/LAW.md` §6, 68).
+Each is to move.
 
 **The type is stated in full.** `(type (List a) (nil) (cons a (List a)))`: a consumer builds a
 list — the list form `(list a b c)` builds the `List` of the file's scope, this one under the
@@ -715,10 +721,13 @@ It cannot open `std.list` too, a name two visible things answer being refused (`
 §6, 11), and needs no name of it. Each such call goes when its file moves to the library's
 list; how many stand, and where, is `docs/OPEN.md` §3.
 
-**A proof across the crossing.** `kernel/util.shard` `run_lit` states a literal's bytes as
-`(List.toInit (std.list.List.map UInt8.ofNat NUMBERS))`, which K computes: the map is the
-list view's, stated in full, and the conversion a definition. The proofs of K's JSON reader
-rest on it (`kernel/json.shard`).
+And a file on the library's list crosses where it meets the host's, opening `std.list_init`
+beside `std.list` and naming Lean's list in full where it must (`Init.List`,
+`Init.List.cons`): a command at its arguments — `(List.ofInit args)` of what `args_text`
+answered, or the pattern on Lean's constructors in full —; the evaluator's driver where it
+performs a host call (`v3/meta/ev.shard` `host_nats`, `host_held`); and a tactic library
+at its entry, whose text the evaluator supplies as Lean's list of numbers and takes back
+as one (`v3/examples/tactic/bool_split.shard` `solve`). These go when the host file moves.
 
 The file that ties the list module to Lean's (`tie/list.shard`, below) imports this one and
 states Lean's functions through the two conversions.

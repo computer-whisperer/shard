@@ -239,9 +239,9 @@ types, signatures and requirements it declares, and what it states in full (belo
 knows the module by its view alone: the implementation is hidden from a consumer's proofs and
 may change freely, and a change of the view reaches its consumers. A signature reads
 `(sig fn reads_same ((a ByteArray) (b ByteArray)) Bool)` (`v3/tools/shardfmt/reads/mod.req.shard`).
-The implementation is `D/D.shard`; it may import the toolchain's public files, whose lists and
-options are Init's (`v3/tools/shardfmt/reads/reads.shard` imports the source reader,
-`v3/ast/sexpr.shard`). A
+The implementation is `D/D.shard`; it may import the toolchain's public files, whose lists
+are the library's (`v3/std/list`) and whose options are Init's
+(`v3/tools/shardfmt/reads/reads.shard` imports the source reader, `v3/ast/sexpr.shard`). A
 consumer writes `(import "reads") (use tools.shardfmt.reads)` and sees `reads_same` as an opaque
 function: its own functions are definitions, and its theorems hold for any implementation, one
 that has no meaning in the logic among them. Files

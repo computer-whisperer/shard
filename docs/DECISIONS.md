@@ -812,7 +812,7 @@ entries are explained under "Measured" at the end.
   (ruling 11). Not the text's and the byte array's views kept on Lean's lists until every
   consumer moved: the views are the spec, and the library's own modules are the list module's
   first consumers. Not everything outside the compile system moved at once: K and the toolchain
-  are a landing of their own, with the full replay behind it. Not a second set of the views'
+  moved in a step of their own, with the full replay behind it (the entry below). Not a second set of the views'
   functions under other names for Lean's lists: two names for one function, and each site
   would change as much. Inside it:
   - THE CONVERSIONS ARE DEFINITIONS, WITH LOOPS FOR PROGRAMS. `List.toInit` and `List.ofInit`
@@ -821,21 +821,54 @@ entries are explained under "Measured" at the end.
     inverse on no parameter; each runs as a loop that keeps no frame of the stack for an
     element, attached by a `realize` in the same file whose equation is proven there
     (`toInit_loop`, `ofInit_loop`). Not loops alone: K cannot compute through `List.reverse`, a
-    signature of the list's view, so a literal's bytes would not evaluate across the crossing,
-    and the proofs of K's JSON reader, which rest on `kernel.util.run_lit`, would each rewrite a
-    cell at a time. Not structural recursion alone: a file of megabytes crosses, and an
+    signature of the list's view, so a list written out would not evaluate across the
+    crossing, and a proof over one would rewrite a cell at a time. Not structural recursion alone: a file of megabytes crosses, and an
     engine's stack is small.
   - The conversions stand in a plain file of the library, which a program imports, and the file
     that ties the list to Lean's imports it (`v3/std/tie/list.shard`); not in the tie, which no
     program's file imports.
-  - `run_lit` states a literal's bytes across the crossing, `(List.toInit (std.list.List.map
-    UInt8.ofNat NUMBERS))`: the map is the list view's, stated in full, and the conversion a
-    definition, so K computes it.
+- ★ K AND THE TOOLCHAIN ARE ON THE LIBRARY'S LIST, WITH EVERY PROGRAM WRITTEN ON THE
+  TOOLCHAIN'S VIEW (`LAW.md` §1, "The library owns what runs"; §6, 43, 64, 67 and 68). The
+  toolchain's public data carries lists — a source tree's, K's declarations', the signatures
+  of the two views —, so a program that holds a value of the toolchain's is on the
+  toolchain's list: `v3/kernel`, `v3/ast`, `v3/meta`, the two commands and their test
+  programs moved together with the files outside them that import a toolchain file and name
+  a list — the compile system's libraries and build programs that a build runs, the
+  search's, a tactic library. Per file: `List` leaves the `(use Init …)` line, `(use
+  std.list)` and `(use std.list.List cons nil)` stand for `(use Init.List cons nil)`,
+  `List.get?Internal` is `List.get?`, and a crossing goes where both sides are the
+  library's. No rule of the loader, of a reader or of the evaluator changed, and K's closure
+  holds the list module's programs where it held the list file's. What the compile system
+  proves of and compiles — claims, meanings, the models, `compile/lib` — stays on Lean's
+  lists with its kept proofs, none of it importing a toolchain file (ruling 68); so do the
+  host file, the formatter, `calc`, the other programs and the pins, a step of their own.
+  Inside it:
+  - THE ENGINES' EDGES STAY LEAN'S, AND A FILE ON THE LIBRARY'S LIST CROSSES THERE. The host
+    file is not edited (ruling 70): a command makes its arguments the library's list,
+    `(List.ofInit args)`, or matches Lean's constructors in full where it takes them apart in
+    the pattern; the evaluator's driver crosses where it performs a host call (`meta/ev.shard`
+    `host_nats`, `host_held`). Not the host file's functions offered a second time over the
+    library's list: two names for one function, in a file that is to go.
+  - A TACTIC LIBRARY'S TEXT STAYS LEAN'S LIST OF NUMBERS. The evaluator supplies a text by
+    the identity of its type (`meta/ev.shard` `list_ctors`, over `ast/prog.shard`'s cells,
+    which are Init's constructors), so a tactic library whose own lists are the library's
+    names Lean's list in full at its entry and crosses inside
+    (`v3/examples/tactic/bool_split.shard` `solve`; the model's `derive_block`). Not the
+    evaluator's door taught the library's list in this step: it is a rule of the evaluator,
+    and the door's type goes with the host's lists. Turned down for this step, not for good.
+  - A file that holds the toolchain's values AND a list of a file that stays on Lean's names
+    Lean's list in full for the second (`(Init.List T)`): the model's tactic library, over
+    the model's listing tables.
+  - `run_lit` (`kernel/util.shard`) states a literal's bytes as `(List.map UInt8.ofNat
+    NUMBERS)`: the map is the list view's, stated in full, so K computes it, and no crossing
+    stands in K's files.
+  - The generated table of reference rows (`kernel/k/accel_pins.shard`) was not made again:
+    its rows are list forms, read by the file's scope, and the lines that open the list are
+    in the header an author writes.
 - ★ THE TOOLCHAIN'S RAW INPUT IS A RUN OF THE LIBRARY'S BYTES (`LAW.md` §6, 69): the source reader,
   the JSON reader, the Init index, the records of kept and proved checks, SHA-256 and a run's
   arguments take a `ByteArray`, and what is text is a `String`. The choices inside it:
-  - A READER RECURSES ON THE LIST OF BYTES, `(List UInt8)` asked once of the run — and made
-    Init's at that call, the readers being on Init's lists (the crossing, above) —, and tests a byte
+  - A READER RECURSES ON THE LIST OF BYTES, `(List UInt8)` asked once of the run, and tests a byte
     through its number (`byte_is`); not on the run's NUMBERS (`ByteArray.toNats`): a pass over the
     file, and a token made again of numbers the type no longer knows to be bytes. Scanned as bytes
     a token's bytes are the very cells read.
@@ -3888,7 +3921,11 @@ still where the machine's other work moves the seconds. ×10⁹ is a thousand mi
   bytes, and from the host's list to the list the loader scans it goes through six passes for
   two — the host's list made the library's, that made a run, the run's list made Lean's again
   for code on Lean's lists. Two of the four go when the toolchain is on the library's list.
-  (2026-12-31)
+  (2026-12-31) With every load that checks making the reading of programs alone first, the
+  same file is 3.5 s checked and 1.6 read as a build reads it; with the toolchain on the
+  library's list, and four passes for the six, 2.6 and 1.2 (an idle machine). The Init index
+  made again on the bootstrap by the moved sources, 16 minutes, is the same bytes.
+  (2027-01-02)
 - **What the tree takes of Init**, by a loader that printed each record it fetched. The kit every
   load fetches is 831 records, 1.77 MB; the union over the tree's loads 1,193 records, 1,402
   constants — 699 definitions, 90 inductive blocks, 140 theorems whole, 253 theorems by statement,

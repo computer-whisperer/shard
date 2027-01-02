@@ -4,8 +4,9 @@ The logic of shard is Lean 4's type theory. Lean's library `Init`, read from an 
 v4.33.1 and checked by shard's own checker, K, is the reference: the standard library (`v3/std`)
 owns the definitions the toolchain and a program run, proven equal to Lean's in files no program
 loads (`v3/std/tie/`), and is to own all of them in time. Text and bytes are the library's today;
-its list is built (`v3/std/list`), and the text's and the byte array's views are stated over
-it, a file still on Lean's `List` converting at the call (`v3/std/list_init.shard`); the rest is
+its list is built (`v3/std/list`), the text's and the byte array's views are stated over
+it and the toolchain stands on it, a file still on Lean's `List` converting at the call
+(`v3/std/list_init.shard`); the rest is
 still Init's, and today every load reads the export. Names, binder
 conventions and the grammar of theorem names are Lean's. The surface is not: a file is
 s-expressions, and there is no

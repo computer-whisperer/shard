@@ -21,7 +21,8 @@ to is `COMPILE.md`.
 **The library owns what runs.** The standard library (`v3/std`) is to own the definitions the
 toolchain and a program run, in modules behind views. Lean's `Init` is the reference those
 definitions are proven against, and a library a project may import. Text and bytes are the
-library's today; the rest is still Init's and moves in time (rulings 58, 61 and 64).
+library's today, and so are the lists of the toolchain; the rest is still Init's and moves in
+time (rulings 58, 61 and 64).
 
 ## 2. The layers
 
@@ -139,11 +140,10 @@ The detail, file by file, is in `KERNEL.md`.
 
 - Lean 4's type theory, and the consistency of the axioms the result lists.
 - K: its source (`v3/kernel/k/`, about 6,900 lines), the data types it is written over, and
-  the programs of the library's functions it calls — the list file's for K's own lists,
-  which are Init's; and for text, which is the library's own, the text module's with the byte
-  array's, the byte's and the list module's under it, and the two functions that make a list
-  of the one type of a list of the other (`KERNEL.md`, "The trust base, file by file", names
-  each). K's run rests on those programs,
+  the programs of the library's functions it calls — the list module's, for K's own lists,
+  which are the library's; and for text, which is the library's own, the text module's with
+  the byte array's and the byte's under it (`KERNEL.md`, "The trust base, file by file",
+  names each). K's run rests on those programs,
   not on the proofs that they are Lean's (`v3/std/tie/`), which no program reads and CI
   checks. K is reviewed source, not proven. The evidence is the replay of all of `Init`
   against Lean's own verdicts and a battery of hostile declarations that must be refused.
@@ -609,8 +609,8 @@ Short assents to a step of the compile system, of the language or of the library
 simply how the system is built, kept with the owner's words in `DECISIONS.md` ("The owner's
 assents to steps"): 23 to 28, 33, 38, 39, 45, 48, 50, 52 to 54, 57, 59, 63 and 69.
 
-Wording in this file that the owner has not read: rule 10's sentences on a compiled binary's
-World; and in §4 what K calls of the library, the bullet on records of earlier checks, the bullet
+Wording in this file that the owner has not read: in §1 the clause on the toolchain's lists;
+rule 10's sentences on a compiled binary's World; and in §4 what K calls of the library, the bullet on records of earlier checks, the bullet
 on the check of the toolchain's own sources, and the list for an executable a build of the compile
 system wrote. Rules 25 and 26 were ratified as written ("LAW 25 and 26 look good to ratify."), and
 rule 21 as adjusted by ruling 15 ("That matches my intent, and we can consider it ratified.").

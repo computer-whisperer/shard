@@ -447,14 +447,16 @@ function carries Lean's word for the same idea under the library's module
 (`std.string.String.append`), and a file opens the one or the other: a name two visible things
 answer is refused. A `realize` that attaches a program to one of Init's functions is the older
 route: the files beside the ties use it (`v3/std/tie/`), and the list file
-(`v3/std/init_list.shard`), by whose programs Init's lists run — the toolchain's, the host
-file's and those of the tree's programs that are on them. The library's own list is a module
+(`v3/std/init_list.shard`), by whose programs Init's lists run — those of the tree's
+programs that are on them. The library's own list is a module
 behind a view (`v3/std/list`): its functions are declarations of that module under Lean's
-words (`std.list.List.append`), and the text's and the byte array's views are stated over
-it. A file opens the library's `List` or Lean's, and not both; one on Lean's that calls a
+words (`std.list.List.append`), the text's and the byte array's views are stated over
+it, and the toolchain's own lists are it. A file opens the library's `List` or Lean's, and
+not both; one on Lean's that calls a
 function of those two views that takes or answers a list writes the crossing at the call,
 `(List.toInit (ByteArray.toList b))`, `(ByteArray.ofList (List.ofInit l))`, and opens
-`std.list_init` for the two names (`v3/std/list_init.shard`).
+`std.list_init` for the two names (`v3/std/list_init.shard`); one on the library's writes
+it where it meets a list of the host's, and names Lean's list there in full (`Init.List`).
 
 | Rule | What is refused |
 |---|---|
@@ -474,8 +476,8 @@ file; two things about how they are written set them apart.
 
 - **All but 118 of their functions are definitions.** The checker reads every one: of the
   loader's closure — its command, K, the directory behind the view and the library's text
-  module —, 10,621
-  functions — 4,792 of them the rows of a generated table —, it holds 10,503 as definitions. The
+  module —, 10,717
+  functions — 4,792 of them the rows of a generated table —, it holds 10,599 as definitions. The
   other 118, the search's library and five calls of the view over it, are programs with the
   reason: a function that calls
   itself with no measure (`realize_recursion`: six), a member of a group whose functions call
@@ -618,17 +620,14 @@ file; two things about how they are written set them apart.
   reader that scans them — the source reader, the JSON reader, the Init index, the records
   of kept and proved checks —, a `UInt8` a step, a byte tested by its number
   (`kernel/util.shard` `byte_is`); what a reader cuts out is a `ByteArray` or, by the text
-  module's decision (`String.fromUTF8?`), a `String`. The files' lists are Init's and a
-  run's list is the library's, so a reader asks for the list once and makes it Init's at
-  the call, `(List.toInit (ByteArray.toList b))`, and what it cut out goes back by
-  `(ByteArray.ofList (List.ofInit l))` (`v3/std/list_init.shard`); each such call goes when
-  its file moves to the library's list. A literal used as bytes is
+  module's decision (`String.fromUTF8?`), a `String`. The files' lists are the library's,
+  as a run's list is, so a reader asks for the list once, `(ByteArray.toList b)`, and what
+  it cut out goes back by `(ByteArray.ofList l)`. A literal used as bytes is
   `(String.toUTF8 "…")`, its run, with no copy. A symbol is `(sym "…")` (`kernel/sym.shard`),
   which holds its text as a `String`, and the printers that build a text join `String`s
   (`String.append`, `String.ofNat`, `String.ofInt`). A proof that needs a literal's bytes
-  cites `kernel.util.run_lit`, which is the views' requirements under `ByteArray.toList`,
-  the list made Init's — K computes the crossing of a list written out —: no
-  step computes through a module (`kernel/json.shard`). The host's calls themselves take and
+  cites `kernel.util.run_lit`, which is the views' requirements under `ByteArray.toList`:
+  no step computes through a module (`kernel/json.shard`). The host's calls themselves take and
   hand a list of naturals, and only the host file's functions and the evaluator's driver,
   which performs a subject program's calls, meet that list (`std/host.shard`,
   `meta/ev.shard`).
@@ -638,7 +637,8 @@ file; two things about how they are written set them apart.
   qualified there (`(IxRow.IxRow …)`).
 
 An ordinary file may import a toolchain file and call it (`v3/tools/shardfmt/reads/reads.shard`
-imports `ast/sexpr.shard`); the two share Init's types, and what it calls stays a program
+imports `ast/sexpr.shard`); the toolchain's lists are the library's (`v3/std/list`), which
+such a file opens where it names one, and what it calls stays a program
 without a definition where the callee is one.
 
 ## Views
@@ -2810,10 +2810,13 @@ split, or a `reduce` before the step.
 ### A tactic library
 
 `(auto (tactic M.FN) HINT…)` names another producer, a function of a loaded module, for example
-`(fn solve ((goal (List Nat)) (hints (List Nat))) (List Nat) …)` in
+`(fn solve ((goal (Init.List Nat)) (hints (Init.List Nat))) (Init.List Nat) …)` in
 v3/examples/tactic/bool_split.shard. It receives the goal as text, `(goal ((NAME TYPE)…) TARGET
 (applicable STEP…))`, and the hints after `(tactic M.FN)` as text, and answers one block `(STEP…)`
-as text, or nothing. The three types are lists of numbers, `(List Nat)` or `(List Int)`.
+as text, or nothing. The three types are lists of numbers, `(List Nat)` or `(List Int)`,
+the list Lean's: the evaluator supplies a text by the type's identity, and a library whose
+own lists are the library's names it in full, `(Init.List Nat)`, and crosses at its entry
+(`v3/std/list_init.shard`), as the example does.
 The function sees no elaborator state and performs no effect. Only `prove` runs it, in the
 evaluator, under `--fuel` (10^12 by default); a load replays the sidecar and never runs the
 library. A failure is `PENDING NAME auto_unsolved fp=S tactic=M.FN: REASON`: an unknown name, a
