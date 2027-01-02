@@ -984,6 +984,32 @@ type app.P 2 (app.P.MkP ?0 ?1)
         let _ = std::fs::remove_dir_all(root);
     }
 
+    /// AN `if` THAT STANDS AS A TEST IS A BOOL VALUE (classify.shard `test_expected`): a
+    /// comparison in a branch of it is the decision's value, `(if TEST true false)`, as the
+    /// load that checks reads it — the reader had left it the bare comparison, one function
+    /// in two texts (the loader's pin `readings_test_if`).
+    #[test]
+    fn plain_reader_reads_an_if_that_is_a_test_as_a_bool() {
+        let app = r#"
+(use Init Bool Int Nat)
+(use Init.Bool false true)
+(fn pick ((q Bool) (c Int)) Nat (if (if q (if (= c 0) false true) (< c 0)) 1 0))
+(fn last ((h Nat)) Nat (if (if (= h 8) true (= h 17)) 1 0))
+"#;
+        let (root, l) = closure(&[("app.shard", app)], FACTS);
+        assert!(l.t.unread.is_empty(), "{:?}", l.t.unread);
+        let dump = plain::out::dump(&l.t);
+        assert!(
+            dump.contains("fn app.pick 0 (Bool Int) Nat (if (if #1 (if (= #0 0) (Bool.false) (Bool.true)) (if (< #0 0) (Bool.true) (Bool.false))) 1 0)"),
+            "{dump}"
+        );
+        assert!(
+            dump.contains("fn app.last 0 (Nat) Nat (if (if (= #0 8) (Bool.true) (if (= #0 17) (Bool.true) (Bool.false))) 1 0)"),
+            "{dump}"
+        );
+        let _ = std::fs::remove_dir_all(root);
+    }
+
     /// What has no reading is named and left out: a derivation that writes functions.
     #[test]
     fn plain_reader_names_what_it_leaves() {

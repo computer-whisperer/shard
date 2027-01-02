@@ -392,11 +392,11 @@
   (derived (List Derived))  ; the derivation table: an entry is visible where its procedure is
   (templates (List (Prod Name Template)))  ; the templates defined, for the instances a body demands
   (instances (List Demand))  ; the instances built, by name — a second taking at other arguments under one name is refused
-  (stemplates (List (Prod Name STm)))  ; the templates as their sources: under the driver's --unchecked every template — no typed route reads its form, and its instances are read from it (build_src_demands) —, under --both each beside the typed route's, for the comparison of an instance's two readings
+  (stemplates (List (Prod Name STm)))  ; the templates as their sources: under the driver's --unchecked every template — no typed route reads its form, and its instances are read from it (build_src_demands) —, in a load that checks each beside the typed route's, for the comparison of an instance's two readings (instance_recs)
   (einstances (List EDemand))  ; the instances read from a template's source, by name; the typed route's are `instances`
   (budget Int)  ; the instances of one template this load may build: instance_budget, or the driver's --instance-budget
   (kit (List Name))  ; names of Lean's library every file's demand asks for besides its own tokens' and the toolchain's kit: a prover's lemmas, which its blocks cite and no file names (prove: engine.shard eng_kit); none in a build
-  (both Bool)  ; the driver's --both: each fn the typed route gives a program is read by the classifier too, and the two programs compared (BOTH records)
+  (both Bool)  ; the driver's --both: the comparison of a function's two readings, which every load that checks makes and refuses a difference by (admit_lifted_read), is printed for each function admitted (BOTH records)
   (unchecked Bool)  ; the driver's --unchecked: a fn is read as a program alone and never enters the typed route — nothing checks its types or defines it (load_e_form)
   (cited (List Name))  ; every candidate the loaded files' tokens asked the export for (init_demand), found or not: what the driver's --facts prints the facts of (facts.shard)
   (linked (List Load))  ; the fork of each implementation checked, as it ended: the link reads its constants, and --facts prints the facts its programs are read by, which rest on what the fork fetched of Init
@@ -414,7 +414,8 @@
   (ptaken (IntMap (List (Prod Name Int))))  ; the theorems of FILES the load took by their statements under such a record, each with the mask of the three axioms the record gives it (stated_out); a re-rooted load starts with none
   (nproved Int)  ; how many `ptaken` holds
   (pfiles Int)  ; how many files the load read so
-  (start (Option Load)))  ; the fresh start the load's kept checks begin from, made at the first of them (kc_start)
+  (start (Option Load))  ; the fresh start the load's kept checks begin from, made at the first of them (kc_start)
+  (plain (Option ESt)))  ; in a load that checks: the program a build reads of the root under way — that root read as programs alone from the fresh start, before it is checked (plain_root) —, which each function the typed route admits is held to (read_recs); None in a reading of programs alone, and for what no root's reading holds (a module made in memory), whose functions are compared where they stand
 (fn load0 ((root (List String))) Load
   (make Load (root root) (env (env_empty)) (memo (memos_empty)) (mods nil) (init InitNone)
     (tbl IMEmpty)
@@ -466,7 +467,8 @@
     (ptaken IMEmpty)
     (nproved 0)
     (pfiles 0)
-    (start none)))
+    (start none)
+    (plain none)))
 ;; a fresh root load from a load's Init state: the Init load carried — the
 ;; base's environment of Init alone, its records and ordinals, the export and index handle;
 ;; everything of the old root reset to load0's, the old root's own declarations gone, and with
@@ -2175,7 +2177,8 @@
 ;; a file's templates as their sources, before any of its bodies is read — a body calls a
 ;; template declared below it. Under the driver's --unchecked each is registered in the E
 ;; table with the signature its source states (classify.shard template_sig), which a call is
-;; read by; under --both the source alone is kept, beside what the typed route registers
+;; read by; in a load that checks the source alone is kept, beside what the typed route
+;; registers, for the comparison of an instance's two readings
 (fn src_templates ((l Load) (f Fx) (forms (List SExpr))) Load
   (measure (struct forms))
   (match forms
@@ -2272,10 +2275,16 @@
     (match (realize_dispatch (Load.etab l) sc (Load.env l) s)
       ((RzErr e m) (ld_rec l (RClassify (realize_subject sc (Load.env l) s) e m)))
       ((RzOk es1 d aux thms pending lifted demands)
-       (match (admit_matchers l f s aux)
-         ((Prod.mk l9 none) l9)
-         ((Prod.mk l9 (some f9))
-          (both_realized (load_realized l9 f9 s es1 d thms pending lifted demands) l sc s d lifted))))
+       (match
+         (if (other_program l d) none
+         (readings_refused (edecl_name d) (realize_recs l sc s d lifted demands)))
+         ((some r) (ld_rec l r))
+         (none
+           (match (admit_matchers l f s aux)
+             ((Prod.mk l9 none) l9)
+             ((Prod.mk l9 (some f9))
+              (both_realized (load_realized l9 f9 s es1 d thms pending lifted demands) l sc s d
+                lifted))))))
       ((RzTemplate k e body prec binds rt rl ls aux thms pending)
        (match (admit_matchers l f s aux)
          ((Prod.mk l9 none) l9)
@@ -2660,18 +2669,60 @@
     ((CErr e m) (Prod.mk (ld_rec l1 (RClassify k e m)) f))
     ((COk d)
      (if (runs_under l1 h (edecl_name d)) (Prod.mk (ld_rec l1 (under_constant (edecl_name d))) f)
-     (Prod.mk
-       (ld_rec (ld_with_e l1 (es_add_decl (Load.etab l1) d)) (RRun h (edecl_name d) why route ""))
-       f)))
+     (match (plain_refused l1 d nil)
+       ((some r) (Prod.mk (ld_rec l1 r) f))
+       (none
+         (Prod.mk
+           (ld_rec (ld_with_e l1 (es_add_decl (Load.etab l1) d))
+             (RRun h (edecl_name d) why route ""))
+           f)))))
     ;; the lambdas the body lifted added, then the instances it takes built — programs, no L half
     ((COkT d lifted eds)
      (if (runs_under l1 h (edecl_name d)) (Prod.mk (ld_rec l1 (under_constant (edecl_name d))) f)
-     (match (build_e_demands (add_e_lifted l1 f lifted why route) f (edecl_name d) eds)
-       ((Prod.mk l2 none) (Prod.mk l2 f))
-       ((Prod.mk l2 (some f2))
-        (Prod.mk
-          (ld_rec (ld_with_e l2 (es_add_decl (Load.etab l2) d)) (RRun h (edecl_name d) why route ""))
-          f2)))))))
+     (match (plain_refused l1 d lifted)
+       ((some r) (Prod.mk (ld_rec l1 r) f))
+       (none
+         (match (build_e_demands (add_e_lifted l1 f lifted why route) f (edecl_name d) eds)
+           ((Prod.mk l2 none) (Prod.mk l2 f))
+           ((Prod.mk l2 (some f2))
+            (Prod.mk
+              (ld_rec (ld_with_e l2 (es_add_decl (Load.etab l2) d))
+                (RRun h (edecl_name d) why route ""))
+              f2)))))))))
+;; a function a load that checks reads as a program alone is the classifier's reading where
+;; the load came to it — after the functions it waited on, it may be — and a build's is the
+;; classifier's where the function stands: held to the build's program as a typed function
+;; is (read_recs), by the function of its name there and each lambda's. None in a reading of
+;; programs alone, and where the load holds no such program
+(fn plain_refused ((l Load) (d EDecl) (lifted (List EDecl))) (Option Rec)
+  (if (bool_or (Load.unchecked l) (bool_or (other_program l d) (elifted_clash l lifted))) none
+  (match (Load.plain l)
+    (none none)
+    ((some pe)
+     (match (plain_fn pe (edecl_name d))
+       (none none)
+       ((some d2)
+        (readings_refused (edecl_name d)
+          (cons (both_cmp (edecl_name d) (dm_decl d) (dm_decl d2)) (plain_elifted pe lifted)))))))))
+(fn elifted_clash ((l Load) (ls (List EDecl))) Bool
+  (measure (struct ls))
+  (match ls
+    (nil false)
+    ((cons d r)
+     (if (es_has (Load.etab l) (edecl_name d)) (if (e_lifted_is l d) (elifted_clash l r) true)
+     (elifted_clash l r)))))
+(fn plain_elifted ((pe ESt) (ls (List EDecl))) (List Rec)
+  (measure (struct ls))
+  (match ls
+    (nil nil)
+    ((cons d r)
+     (cons
+       (match (plain_fn pe (edecl_name d))
+         ((some d2) (both_cmp (edecl_name d) (dm_decl d) (dm_decl d2)))
+         (none
+           (RBoth (edecl_name d) (sym "differs")
+             (String.append "typed: " (String.append (dm_decl d) " | plain: no such lambda")))))
+       (plain_elifted pe r)))))
 ;; A NAME THE LOAD HOLDS ALREADY IS A LIFTED LAMBDA READ AGAIN ONLY WHERE WHAT IT HOLDS IS THE
 ;; LAMBDA. A lambda of CALLER's body is lifted to `CALLER.lam_N`, and a body read a second
 ;; time regenerates the same. Any other declaration under the name — an author's function so
@@ -2868,7 +2919,7 @@
          ((PdEraseOk es1 d lifted demands)
           ;; the lambdas the body lifted and the instances it demands first:
           ;; their definitions in K, their programs in the table — the body's program calls them
-          (match (admit_lifted (ld_with_e l1 es1) f lifted)
+          (match (admit_lifted_read l1 es1 f sc s d lifted demands)
             ((Prod.mk l1a none) (Prod.mk l1a f))
             ((Prod.mk l1a (some f1a))
              (match (build_demands l1a f1a k demands 64)
@@ -2907,35 +2958,183 @@
                      ((Prod.mk l2 (some f2))
                       (both_noted (load_defined l2 f2 d obls dd eqs wf) l1 sc s d lifted))
                      ((Prod.mk l2 none) (Prod.mk l2 f1b)))))))))))))))
-;; under --both: the classifier's reading of a fn the typed route gave a program, over the
-;; same form in the state the typed route began in, compared with the erasure by the dump's
-;; text (dump.shard: a projection — a literal's kind and the recursion clause are outside it);
-;; then the lambdas the two readings lifted out of the body, name by name
+;; ONE FUNCTION, ONE PROGRAM, IN EVERY LOAD THAT CHECKS (docs/LAW.md rule 24). The typed
+;; route's program of a function is the erasure of what the elaborator made of its body; a
+;; build and the bootstrap read the same form with no elaborator, the classifier's reading
+;; (classify.shard). The two were held to one text only where a test compared them — the
+;; toolchain's own sources, the fixtures —, and elsewhere an accepted file could be two
+;; programs: a pattern's name a constructor to the one and a variable to the other, an
+;; operator the integers' to the one and `Nat`'s to the other, wherever the classifier's
+;; weaker reading of a type decides otherwise than the checker's (the probes of the move of
+;; the text's views to the library's list: a theorem accepted by `rfl` of the one program,
+;; the other run). So each function the typed route would admit is held, BEFORE anything of
+;; it is admitted, to the program a build reads of it, by the dump's text (dump.shard: a
+;; projection — a literal's kind and the recursion clause are outside it), and each lambda
+;; the typed route lifted out of its body to the build's function of the lambda's name. A
+;; DIFFERENCE REFUSES THE FUNCTION (readings_differ): no definition, no program, and what
+;; cites it waits or is refused in turn. A function the build's reading does not hold
+;; (`unread`) is no difference: it is a program of the load that checks alone, and a build
+;; refuses it where it meets it. An instance is compared the same way (instance_recs), a
+;; supplied realize (realize_recs), and each member of a group (erase_group).
+;;   THE PROGRAM A BUILD READS is the root read first as a build reads it (plain_root): its
+;; table is the load's `plain` while the root is checked, and the comparison is with the
+;; function of the same name there (plain_recs). Where the load holds none — a module a
+;; program makes in memory, a file a program opens — the classifier reads the same form in
+;; the state the typed route began in, and the two are compared there with the lambdas the
+;; two lifted, name by name, and the instances the two take, type argument by type argument
+;; (both_of). That second way was the first built, and it is inexact for a function that
+;; waits on one below it: the typed route reads it late, the classifier beside it agrees,
+;; and a build reads it where it stands (docs/OPEN.md §1). The driver's --both prints the
+;; comparison of every function that is admitted (`BOTH` records).
 (fn both_noted ((r (Prod Load Fx)) (l1 Load) (sc Scope) (s SExpr) (d EDecl) (lifted (List Lifted)))
   (Prod Load Fx)
   (if (bool_not (Load.both l1)) r
   (match r
-    ((Prod.mk l2 f2) (Prod.mk (ld_rec_all l2 (both_recs l1 sc s d lifted)) f2)))))
+    ((Prod.mk l2 f2) (Prod.mk (ld_rec_all l2 (both_recs l1 sc s d lifted nil)) f2)))))
 (fn ld_rec_all ((l Load) (rs (List Rec))) Load
   (measure (struct rs))
   (match rs
     (nil l)
     ((cons x r) (ld_rec_all (ld_rec l x) r))))
-(fn both_recs ((l1 Load) (sc Scope) (s SExpr) (d EDecl) (lifted (List Lifted))) (List Rec)
-  (both_of (Load.etab l1) (form_name sc s) d lifted
-    (classify_checked (Load.etab l1) sc (Load.env l1) s)))
-(fn both_of ((es ESt) (k Name) (d EDecl) (lifted (List Lifted)) (res CRes)) (List Rec)
+(fn both_recs
+  ((l1 Load) (sc Scope) (s SExpr) (d EDecl) (lifted (List Lifted)) (demands (List Demand)))
+  (List Rec)
+  (match (Load.plain l1)
+    ((some pe)
+     (plain_recs pe (edecl_name d) d lifted
+       (if (Load.both l1) (unread_why (classify_checked (Load.etab l1) sc (Load.env l1) s)) "")))
+    (none
+      (both_of (Load.etab l1) (form_name sc s) d lifted demands
+        (classify_checked (Load.etab l1) sc (Load.env l1) s)))))
+;; A FUNCTION AGAINST THE PROGRAM A BUILD READS OF IT (Load.plain, plain_root): the function
+;; of its name there, and each lambda the typed route lifted against the function of the
+;; lambda's name. A name the build's reading holds no function under is `unread`: the build
+;; refused the form, or read no such declaration. `why` is what a `BOTH` record says of
+;; one, the classifier's refusal where it stands
+(fn plain_recs ((pe ESt) (k Name) (d EDecl) (lifted (List Lifted)) (why String)) (List Rec)
+  (match (plain_fn pe k)
+    (none (list (RBoth k (sym "unread") why)))
+    ((some d2) (cons (both_cmp k (dm_decl d) (dm_decl d2)) (plain_lifted pe lifted)))))
+(fn plain_fn ((pe ESt) (k Name)) (Option EDecl)
+  (match (es_find_decl pe k)
+    ((some (EFn n a ps rt rc b)) (some (EFn n a ps rt rc b)))
+    (_ none)))
+(fn plain_lifted ((pe ESt) (typed (List Lifted))) (List Rec)
+  (measure (struct typed))
+  (match typed
+    (nil nil)
+    ((cons (Lifted n prog _) r)
+     (cons
+       (match (plain_fn pe n)
+         ((some d2) (both_cmp n (dm_decl prog) (dm_decl d2)))
+         (none
+           (RBoth n (sym "differs")
+             (String.append "typed: " (String.append (dm_decl prog) " | plain: no such lambda")))))
+       (plain_lifted pe r)))))
+(fn unread_why ((res CRes)) String
+  (match res
+    ((CErr e m) (String.append (sym_str e) (String.append ": " m)))
+    (_ "a build's reading of the root holds no such function")))
+(fn both_of ((es ESt) (k Name) (d EDecl) (lifted (List Lifted)) (demands (List Demand)) (res CRes))
+  (List Rec)
   (match res
     ((CErr e m) (list (RBoth k (sym "unread") (String.append (sym_str e) (String.append ": " m)))))
     ((COk d2) (cons (both_cmp k (dm_decl d) (dm_decl d2)) (both_lifted es lifted nil)))
-    ((COkT d2 ls _) (cons (both_cmp k (dm_decl d) (dm_decl d2)) (both_lifted es lifted ls)))))
+    ((COkT d2 ls eds)
+     (cons (both_cmp k (dm_decl d) (dm_decl d2))
+       (append (both_lifted es lifted ls) (both_taken demands eds))))))
+;; the instances the two readings take. An instance's name says its template and its shapes
+;; and not the types it is taken at, so two readings that take one name at other type
+;; arguments print one call: each instance both take is held to one list of type arguments.
+;; A record only where they differ
+(fn both_taken ((ds (List Demand)) (eds (List EDemand))) (List Rec)
+  (measure (struct ds))
+  (match ds
+    (nil nil)
+    ((cons (Demand n _ _ tye _) r)
+     (match (assoc_edemand n eds)
+       (none (both_taken r eds))
+       ((some ed)
+        (let ((t (dm_types_sp tye nil true)) (p (dm_types_sp (edemand_types ed) nil true)))
+          (if (= t p) (both_taken r eds)
+          (cons
+            (RBoth n (sym "differs")
+              (String.append "typed: taken at ("
+                (String.append t (String.append ") | plain: taken at (" (String.append p ")")))))
+            (both_taken r eds)))))))))
+;; the refusal of a function whose two readings differ: the first difference among the
+;; comparison's records, under the function's name — the lambda's or the instance's own
+;; named in the sentence where it is not the function
+(fn readings_refused ((k Name) (rs (List Rec))) (Option Rec)
+  (measure (struct rs))
+  (match rs
+    (nil none)
+    ((cons (RBoth n kind m) r)
+     (if (sym_eq kind (sym "differs"))
+       (some
+         (RClassify k (sym "readings_differ")
+           (String.append
+             (if (name_eq n k) "" (String.append "in " (String.append (show_name n) ", ")))
+             (String.append m
+               " — read with its types checked and read as a build reads it, the function is two programs; write what decides in full — a constructor with its type (T.C), an operation by its name (Nat.sub, Int.sub), a comparison that is a value as (if TEST true false), a let with its type — or move above the function the declaration or the use line that a function it calls below is read by"))))
+       (readings_refused k r)))
+    ((cons _ r) (readings_refused k r))))
+;; a function's lambdas admitted, its two readings being one program: the refusal, and
+;; nothing admitted, where they are not
+(fn admit_lifted_read
+  ((l1 Load)
+   (es1 ESt)
+   (f Fx)
+   (sc Scope)
+   (s SExpr)
+   (d EDecl)
+   (lifted (List Lifted))
+   (demands (List Demand)))
+  (Prod Load (Option Fx))
+  (if (bool_or (other_program l1 d) (lifted_clash (ld_with_e l1 es1) lifted))
+    (admit_lifted (ld_with_e l1 es1) f lifted)
+    (match (readings_refused (edecl_name d) (both_recs l1 sc s d lifted demands))
+      ((some r) (Prod.mk (ld_rec l1 r) none))
+      (none (admit_lifted (ld_with_e l1 es1) f lifted)))))
+;; A NAME THE LOAD HOLDS ANOTHER DECLARATION UNDER is refused where the second would enter
+;; — a second, other program under a function's name (etable.shard es_add_decl), a lambda's
+;; or an instance's name that another declaration bears (admit_lifted, admit_core):
+;; `name_taken`. A build's reading holds the OTHER declaration under that name, so the two
+;; readings of this one differ for that reason alone, and the comparison is not made of
+;; it: the refusal that names the cause stands. A view's sig fn under a function's name is
+;; no other program — the function stands under it
+(fn other_program ((l Load) (d EDecl)) Bool
+  (match (es_find_decl (Load.etab l) (edecl_name d))
+    ((some (EFn n a ps rt rc b)) (bool_not (edecl_same (EFn n a ps rt rc b) d)))
+    (_ false)))
+(fn lifted_clash ((l Load) (ls (List Lifted))) Bool
+  (measure (struct ls))
+  (match ls
+    (nil false)
+    ((cons (Lifted n prog dd) r)
+     (if (bool_or (env_has (Load.env l) n) (es_has (Load.etab l) n))
+       (if (lifted_is l n prog dd) (lifted_clash l r) true)
+       (lifted_clash l r)))))
+(fn name_held ((l Load) (n Name)) Bool (bool_or (env_has (Load.env l) n) (es_has (Load.etab l) n)))
 ;; a supplied realize is compared as a fn is: the classifier's reading of its body under the
 ;; realized constant's identity, in the state the typed route began in
+(fn realize_recs
+  ((l1 Load) (sc Scope) (s SExpr) (d EDecl) (lifted (List Lifted)) (demands (List Demand)))
+  (List Rec)
+  (match (Load.plain l1)
+    ((some pe)
+     (plain_recs pe (edecl_name d) d lifted
+       (if (Load.both l1)
+         (match (classify_realize (Load.etab l1) sc (Load.env l1) (edecl_name d) s)
+           ((some res) (unread_why res))
+           (none "no body to read"))
+         "")))
+    (none
+      (match (classify_realize (Load.etab l1) sc (Load.env l1) (edecl_name d) s)
+        (none nil)
+        ((some res) (both_of (Load.etab l1) (edecl_name d) d lifted demands res))))))
 (fn both_realized ((l2 Load) (l1 Load) (sc Scope) (s SExpr) (d EDecl) (lifted (List Lifted))) Load
-  (if (bool_not (Load.both l1)) l2
-  (match (classify_realize (Load.etab l1) sc (Load.env l1) (edecl_name d) s)
-    (none l2)
-    ((some res) (ld_rec_all l2 (both_of (Load.etab l1) (edecl_name d) d lifted res))))))
+  (if (bool_not (Load.both l1)) l2 (ld_rec_all l2 (realize_recs l1 sc s d lifted nil))))
 (fn both_cmp ((k Name) (t String) (p String)) Rec
   (if (= t p) (RBoth k (sym "same") "")
   (RBoth k (sym "differs")
@@ -3117,7 +3316,7 @@
                     (match (build_instance (Load.etab l) (fx_scope l f) (Load.env l) tm d)
                       ((InstErr e m) (Prod.mk (ld_rec l (RClassify name e m)) none))
                       ((InstOk es1 prog dd eqs lifted demands)
-                       (match (admit_lifted (ld_with_e l es1) f lifted)
+                       (match (admit_lifted_inst l es1 f d prog lifted demands)
                          ((Prod.mk l1 none) (Prod.mk l1 none))
                          ((Prod.mk l1 (some f1))
                           (match (admit_core l1 f1 (list dd))
@@ -3140,7 +3339,7 @@
                                          (shape_records (demand_shapes d))
                                          (decls_declare (Load.env l3) eqs)))))
                                   (match
-                                    (build_demands (both_instance l4 f1 d prog lifted)
+                                    (build_demands (both_instance l l4 f1 d prog lifted)
                                       (mix_recs (mix_recs f1 recs) recs2)
                                       name
                                       demands
@@ -3201,7 +3400,7 @@
                     (match (build_instance_e (Load.etab l) (fx_scope l f) (Load.env l) tm ed)
                       ((IEErr e m) (Prod.mk (ld_rec l (RClassify name e m)) none))
                       ((IEOk es1 prog d lifted demands)
-                       (match (admit_lifted (ld_with_e l es1) f lifted)
+                       (match (admit_lifted_inst l es1 f d prog lifted demands)
                          ((Prod.mk l1 none) (Prod.mk l1 none))
                          ((Prod.mk l1 (some f1))
                           (let
@@ -3216,7 +3415,8 @@
                                    d)
                                  (RInstance name c (shape_records (demand_shapes d)) nil))))
                             (match
-                              (build_demands (both_instance l2 f1 d prog lifted) f1 name demands 64)
+                              (build_demands (both_instance l l2 f1 d prog lifted) f1 name demands
+                                64)
                               ((Prod.mk l3 none) (Prod.mk l3 none))
                               ((Prod.mk l3 (some f3)) (build_e_demands l3 f3 taker r)))))))))))))))))))
 ;; a template the load holds as its source alone: no typed route read its form
@@ -3297,24 +3497,48 @@
               (String.append (String.ofInt (Load.budget l))
                 " instances in this load already — the budget is a refusal, never a proof of anything; take fewer shapes, or raise it with --instance-budget"))))))
     none))
-;; under --both: an instance the typed route built, read again from its template's source
-;; (classify.shard classify_instance) in the taker's scope, and the two programs compared by
-;; the dump's text, then the lambdas the two readings lifted out of the template's body. The
-;; shapes are the typed route's, their captured types the program's leading parameter types
-(fn both_instance ((l Load) (f Fx) (d Demand) (prog EDecl) (lifted (List Lifted))) Load
-  (if (bool_not (Load.both l)) l
-  (match (assoc_stm (demand_template d) (Load.stemplates l))
-    (none l)
-    ((some (MkSTm _ sc bs ret rest))
-     (match d
-       ((Demand name c _ tye shapes)
-        (ld_rec_all l
-          (both_of (Load.etab l) name prog lifted
-            (classify_instance (Load.etab l) sc (fx_scope l f) (Load.env l) c name tye
-              (typed_eshapes shapes (efn_ptypes prog))
-              bs
-              ret
-              rest)))))))))
+;; an instance the typed route built, read again from its template's source (classify.shard
+;; classify_instance) in the taker's scope and in the table as it stood before the instance
+;; — as a build's load reads one (build_src_demands) —, and the two programs compared by the
+;; dump's text, then the lambdas the two readings lifted out of the template's body and the
+;; instances they take. The shapes are the typed route's, their captured types the program's
+;; leading parameter types. None where the load holds no source of the template
+(fn instance_recs
+  ((l Load) (f Fx) (d Demand) (prog EDecl) (lifted (List Lifted)) (demands (List Demand)))
+  (List Rec)
+  (match (Load.plain l)
+    ((some pe)
+     ;; against the instance of its name a build's reading of the root built, at the type
+     ;; arguments that reading took it at; none there where the build's taker does not read
+     (match (plain_fn pe (demand_name d))
+       (none nil)
+       ((some d2)
+        (cons (both_cmp (demand_name d) (dm_decl prog) (dm_decl d2)) (plain_lifted pe lifted)))))
+    (none
+      (match (assoc_stm (demand_template d) (Load.stemplates l))
+        (none nil)
+        ((some (MkSTm _ sc bs ret rest))
+         (match d
+           ((Demand name c _ tye shapes)
+            (both_of (Load.etab l) name prog lifted demands
+              (classify_instance (Load.etab l) sc (fx_scope l f) (Load.env l) c name tye
+                (typed_eshapes shapes (efn_ptypes prog))
+                bs
+                ret
+                rest)))))))))
+;; an instance's lambdas admitted, its two readings being one program: the refusal, and
+;; nothing admitted, where they are not
+(fn admit_lifted_inst
+  ((l Load) (es1 ESt) (f Fx) (d Demand) (prog EDecl) (lifted (List Lifted)) (demands (List Demand)))
+  (Prod Load (Option Fx))
+  (if (bool_or (name_held l (demand_name d)) (lifted_clash (ld_with_e l es1) lifted))
+    (admit_lifted (ld_with_e l es1) f lifted)
+    (match (readings_refused (demand_name d) (instance_recs l f d prog lifted demands))
+      ((some r) (Prod.mk (ld_rec l r) none))
+      (none (admit_lifted (ld_with_e l es1) f lifted)))))
+;; under --both: the comparison's records of an instance that was admitted
+(fn both_instance ((l0 Load) (l Load) (f Fx) (d Demand) (prog EDecl) (lifted (List Lifted))) Load
+  (if (bool_not (Load.both l)) l (ld_rec_all l (instance_recs l0 f d prog lifted nil))))
 (fn efn_ptypes ((d EDecl)) (List EType)
   (match d
     ((EFn _ _ ps _ _ _) ps)
@@ -3733,8 +3957,10 @@
        ((PdEraseOk _ _ _ _) (group_erases es sc r))
        (_ false)))))
 ;; the members' programs: each erasure, the lambdas it lifted and the instances it demands
-;; admitted first (load_fn_with's order); None when one of those is refused
-(fn erase_group ((l Load) (f Fx) (sc Scope) (pds (List PreDef)) (acc (List EDecl)))
+;; admitted first (load_fn_with's order); None when one of those is refused — and where a
+;; member's two readings are not one program (admit_lifted_read), each member's form the
+;; probe's beside it (read_group reads one PreDef a probe, in the probes' order)
+(fn erase_group ((l Load) (f Fx) (sc Scope) (g (List Probe)) (pds (List PreDef)) (acc (List EDecl)))
   (Prod (Prod Load Fx) (Option (List EDecl)))
   (measure (struct pds))
   (match pds
@@ -3742,13 +3968,17 @@
     ((cons pd r)
      (match (erase_predef (Load.etab l) sc pd)
        ((PdEraseOk es1 d lifted demands)
-        (match (admit_lifted (ld_with_e l es1) f lifted)
+        (match (admit_lifted_read l es1 f sc (group_form g) d lifted demands)
           ((Prod.mk l1 none) (Prod.mk (Prod.mk l1 f) none))
           ((Prod.mk l1 (some f1))
            (match (build_demands l1 f1 (pd_name pd) demands 64)
              ((Prod.mk l2 none) (Prod.mk (Prod.mk l2 f1) none))
-             ((Prod.mk l2 (some f2)) (erase_group l2 f2 sc r (cons d acc)))))))
+             ((Prod.mk l2 (some f2)) (erase_group l2 f2 sc (probes_rest g) r (cons d acc)))))))
        (_ (Prod.mk (Prod.mk l f) none))))))
+(fn probes_rest ((g (List Probe))) (List Probe)
+  (match g
+    ((cons _ r) r)
+    (nil nil)))
 ;; a closed cycle settled: read in one state, erased, projected
 (fn load_group ((l0 Load) (f0 Fx) (g (List Probe))) (Prod Load Fx)
   (let
@@ -3759,7 +3989,7 @@
       (none (group_as_programs l f0 sc mine))
       ((some pds)
        (if (bool_not (group_erases (Load.etab l) sc pds)) (group_as_programs l f0 sc mine)
-       (match (erase_group l f0 sc pds nil)
+       (match (erase_group l f0 sc g pds nil)
          ((Prod.mk (Prod.mk l1 f1) none) (Prod.mk l1 f1))
          ((Prod.mk (Prod.mk l1 f1) (some ds))
           (match (define_group (Load.etab l1) sc pds)
@@ -4815,10 +5045,48 @@
 
 ;; a file named on the command line: under the root, spelled from the same base as the root
 ;; — or, where the library's root is given, under that at `std/…`, the path the library's
-;; files have on the host (named_rel) —; then what the root read twice compared (forks_agree)
-(fn load_root_file ((l Load) (file String) (w World)) (Prod Load World)
-  (match (load_root l file w)
-    ((Prod.mk l1 w1) (Prod.mk (forks_agree l l1) w1))))
+;; files have on the host (named_rel) —; then what the root read twice compared (forks_agree).
+;; In a load that checks the root is first read as a build reads it (plain_root)
+(fn load_root_file ((l0 Load) (file String) (w0 World)) (Prod Load World)
+  (match (plain_root l0 file w0)
+    ((Prod.mk l w)
+     (match (load_root l file w)
+       ((Prod.mk l1 w1) (Prod.mk (with Load (forks_agree l l1) (plain none)) w1))))))
+;; THE PROGRAM A BUILD READS, MADE BEFORE THE CHECK. A load that checks holds each function
+;; to the program a build's load reads of it (read_recs), and that program is not the
+;; classifier's reading of the function's form wherever the typed route happens to read it:
+;; a function that waits on one below it is read by the typed route after that one, in the
+;; table, the environment and the scope of that later moment, and a build reads it where it
+;; stands — `(- (getx p) 5)` above `getx` is `Nat.sub` to the first and, where `getx`'s
+;; signature was not yet read, the integers' `-` to the second; a `use` line between the two
+;; opens a pattern's constructor to the first alone. So the root is read AS A BUILD READS
+;; IT, whole and first: from the fresh start of the load's checks of a directory (kc_start),
+;; with every function a program alone, by the code a load under the driver's --unchecked
+;; runs. Its linked table is what the root's functions are held to while it is checked, and
+;; no longer: what a load reads outside a root's reading — a module a program makes in
+;; memory, a file a program opens — is compared where it stands. What it costs is one
+;; reading of programs of each root
+(fn plain_root ((l Load) (file String) (w World)) (Prod Load World)
+  (if (Load.unchecked l) (Prod.mk l w)
+  (match (Load.mods l)
+    ;; a load that has read no module is itself a fresh start
+    (nil (plain_read l l file w))
+    (_
+      (match (kc_start l w)
+        ((Prod.mk (Prod.mk l1 lb) w1) (plain_read l1 lb file w1)))))))
+(fn plain_read ((l Load) (lb Load) (file String) (w World)) (Prod Load World)
+  (match (load_root (plain_reader lb) file w)
+    ((Prod.mk lu w1) (Prod.mk (with Load l (plain (some (ld_linked lu)))) w1))))
+;; the load that reads as a build does, from a fresh start
+(fn plain_reader ((lb Load)) Load (with Load lb (unchecked true) (plain none)))
+;; a fresh start that checks, holding the program the plain reading `lu` made
+(fn plain_held ((lb Load) (lu Load)) Load
+  (with Load lb
+    (plain
+      (some
+        (match (Load.linked lu)
+          ((cons lf nil) (Load.etab lf))
+          (_ (ld_linked lu)))))))
 (fn load_root ((l Load) (file String) (w World)) (Prod Load World)
   (match (parts_of file)
     (none (Prod.mk (ld_rec l (RLoadErr file (sym "bad_path") "")) w))
@@ -5669,10 +5937,7 @@
     ((PreErr e m) (Prod.mk none (ld_rec l (RLoadErr (fx_file f) e m))))
     ((PreOk es)
      (Prod.mk (some f)
-       (let
-         ((l1
-            (if (bool_or (Load.unchecked l) (Load.both l)) (src_templates (ld_with_e l es) f forms)
-            (ld_with_e l es))))
+       (let ((l1 (src_templates (ld_with_e l es) f forms)))
          (ld_with_e l1 (sigs_ahead (Load.etab l1) (fx_scope l1 f) (Load.env l1) forms)))))))
 ;; the types a file declares by an `inductive`, a `structure` or a `record`, as heads from
 ;; the file's first form (etable.shard es_head). The table registers a `type` before any
@@ -6879,7 +7144,11 @@
                  (Prod.mk (Prod.mk (ld_rec l1 (RReadErr (join_path ifile) e m)) none) w2))
                 ((RxOk iforms)
                  (match
-                   (read_sidecar (ld_with_recs_raw (ld_src_of lf0 l1) nil) (Fx.ident f) ifile iforms
+                   (read_sidecar
+                     (ld_with_recs_raw (with Load (ld_src_of lf0 l1) (plain (Load.plain l1))) nil)
+                     (Fx.ident f)
+                     ifile
+                     iforms
                      w2)
                    ((Prod.mk (Prod.mk lfs sd) w2s)
                     (match (ld_recs_head lfs)
@@ -7207,7 +7476,7 @@
         ((Prod.mk (Prod.mk lb _) w1) (Prod.mk (Prod.mk (with Load l (start (some lb))) lb) w1))))))
 ;; the load that reads a record's files as programs alone, from the fresh start
 (fn kc_reader ((lb Load) (fs (List KcFile))) Load
-  (with Load lb (unchecked true) (src (KcHeld fs nil))))
+  (with Load lb (unchecked true) (plain none) (src (KcHeld fs nil))))
 (fn ld_failures ((l Load)) Int (load_failures (rec_counts (ld_recs l) (zero_counts))))
 ;; the record's file: DIR's module name under the load's directory of records
 (fn kc_file ((l Load) (dir (List String))) String
@@ -7295,8 +7564,13 @@
        (none (kc_fresh l lb dir "the record's files do not read as programs" w1))))))
 ;; the directory checked on its own, from the fresh start `lb`. `why` is why no record stood
 ;; for it
-(fn kc_fresh ((l Load) (lb Load) (dir (List String)) (why String) (w World)) (Prod Load World)
-  (match (kc_run (with Load lb (src (KcLog nil))) dir w)
+(fn kc_fresh ((l Load) (lb0 Load) (dir (List String)) (why String) (w0 World)) (Prod Load World)
+  (match (plain_dir lb0 dir w0)
+    ((Prod.mk lb w) (kc_freshed l lb dir why (kc_run (with Load lb (src (KcLog nil))) dir w)))))
+(fn kc_freshed
+  ((l Load) (lb Load) (dir (List String)) (why String) (r (Prod (Prod Load Int) World)))
+  (Prod Load World)
+  (match r
     ((Prod.mk (Prod.mk lc nv) w1)
      (let ((lines (kc_lines_of lc nv)))
        (match (Load.linked lc)
@@ -7616,8 +7890,17 @@
 ;; programs, the modules it read, the lines it printed — a kept check's fresh run (kc_fresh)
 ;; with no record made. A check that did not pass leaves its errors among the lines, which
 ;; are errors of this load; one that could not begin and recorded none is `reach_unchecked`
-(fn own_check ((l Load) (lb Load) (dir (List String)) (w World)) (Prod Load World)
-  (match (kc_run lb dir w)
+(fn own_check ((l Load) (lb0 Load) (dir (List String)) (w0 World)) (Prod Load World)
+  (match (plain_dir lb0 dir w0)
+    ((Prod.mk lb w) (own_checked l (kc_run lb dir w) dir))))
+;; a directory's check from the fresh start `lb`, which first reads the directory as a build
+;; reads it (plain_root): the fresh start holding that program
+(fn plain_dir ((lb Load) (dir (List String)) (w World)) (Prod Load World)
+  (if (Load.unchecked lb) (Prod.mk lb w)
+  (match (kc_run (plain_reader lb) dir w)
+    ((Prod.mk (Prod.mk lu _) w1) (Prod.mk (plain_held lb lu) w1)))))
+(fn own_checked ((l Load) (r (Prod (Prod Load Int) World)) (dir (List String))) (Prod Load World)
+  (match r
     ((Prod.mk (Prod.mk lc nv) w1)
      (let ((lines (kc_lines_of lc nv)))
        (match (Load.linked lc)
@@ -7963,7 +8246,39 @@
               ;; the declaration is a question: the reading stops here, the forms below it kept
               ;; (Load.later) for when it is answered
               ((some _) (Prod.mk (Prod.mk (ld_with_later l1 r) (some f1)) w1))
-              (none (if (ended_reading l l1) (Prod.mk (Prod.mk l1 none) w1) (load_forms l1 f1 r w1)))))))))))
+              (none
+                (if (ended_reading l l1) (Prod.mk (Prod.mk l1 none) w1)
+                (load_forms (sigs_again l1 f1 s r) f1 r w1)))))))))))
+;; THE SIGNATURES BELOW, READ AGAIN AFTER A FORM THAT DECLARES A TYPE. A file's signatures
+;; are read ahead of its bodies once, before its first declaration (pre_register_late,
+;; classify.shard sigs_ahead), where K holds none of the file's own `structure`s,
+;; `inductive`s and `def`s: a function below whose signature names one had none read ahead,
+;; and a call of it from above had no type — `(- (getx p) 5)` above `getx`, `p` at a
+;; structure of the file, was the integers' `-` to a build's reading and `Nat.sub` to the
+;; load that checks, which reads the caller after the callee. So after each form that
+;; declares a type the signatures still unread of the forms below are tried again. A
+;; signature over a type declared BETWEEN a caller and its callee is still unread where the
+;; caller stands; the two readings then differ and the function is refused (read_recs)
+(fn sigs_again ((l Load) (f Fx) (s SExpr) (below (List SExpr))) Load
+  (if (declares_type (form_head s))
+    (ld_with_e l (sigs_unread (Load.etab l) (fx_scope l f) (Load.env l) below))
+    l))
+(fn declares_type ((h Symbol)) Bool
+  (bool_or (sym_eq h (sym "structure"))
+    (bool_or (sym_eq h (sym "inductive"))
+      (bool_or (sym_eq h (sym "type")) (bool_or (sym_eq h (sym "def")) (sym_eq h (sym "record")))))))
+(fn sigs_unread ((es ESt) (sc Scope) (env CheckedEnv) (forms (List SExpr))) ESt
+  (measure (struct forms))
+  (match forms
+    (nil es)
+    ((cons s r) (sigs_unread (if (sig_wanted es sc s) (sigs_ahead es sc env (list s)) es) sc env r))))
+;; a fn or an extern below of which the table holds neither a declaration nor a signature
+(fn sig_wanted ((es ESt) (sc Scope) (s SExpr)) Bool
+  (if (bool_or (sym_eq (form_head s) (sym "fn")) (sym_eq (form_head s) (sym "extern")))
+    (match (es_find_sig es (form_name sc s))
+      ((some _) false)
+      (none true))
+    false))
 ;; the readings of one declaration: the first, and one more for each round of names it asked
 ;; of Init that were fetched for it (settle_missed) — a round fetches every name the reading's
 ;; refusals name, so a declaration settles in two or three

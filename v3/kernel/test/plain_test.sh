@@ -264,9 +264,11 @@ complete v3 v3/pins/reach/clean.shard
 UNCHECKED=--unchecked complete v3 v3/pins/reach/clean.shard
 # a view that registers a decision at two instances of one type (`(Box Nat)`, `(Box Int)`): the
 # reader calls a registered decision only where neither operand is seen at another type, and
-# leaves the two functions where one is — a numeral inside a constructor, read as a `Nat`
-# beside a `(Box Int)` — unread and said; every line it reads is the loader's
-partial 9 11 2 0 v3/pins/readings/box_eq v3/pins/readings/box_eq/main.shard v3/pins/readings/box_eq/lib
+# leaves the function where one is — a numeral inside a constructor, read as a `Nat`
+# beside a `(Box Int)` — unread and said; every line it reads is the loader's. (With the
+# operands the other way round the loader's two readings call two decisions and the load
+# that checks refuses the function: the loader's pin `readings_decision`.)
+partial 9 10 1 0 v3/pins/readings/box_eq v3/pins/readings/box_eq/main.shard v3/pins/readings/box_eq/lib
 # an integer of twenty digits, read exactly by both, in a file that holds no string literal
 # and is not given the text module
 complete v3 v3/pins/readings/big_literal.shard
@@ -324,10 +326,10 @@ printf '; \377\n(fn f () Init.Nat 5) ; \376\n' > "$T/comment.shard"
 checks=$((checks+1))
 if both "$T" "$T/comment.shard" && [ "$rc" = 0 ] && cmp -s "$d/L" "$d/R"; then echo "plain_test: comment.shard: a byte that is no UTF-8 in a comment, read over by both"
 else echo "plain_test: comment.shard: the two readings differ (the reader exits $rc)"; head -2 "$d/E"; failed=$((failed+1)); fi
-# the fixture's control `proof_captures` — a lambda whose proof names a local its program does
-# not — is three lines the two readings give differently (readings_test.sh (2); OPEN.md §1):
-# the loader's dump is the typed route's, the reader's the reading without elaboration
-partial 200 213 8 3 v3 v3/pins/readings/main.shard
+# the readings' fixture: what the reader leaves unread it says, and every line it reads is the
+# loader's — a function the loader's two readings read to two programs is refused by the load
+# that checks and is in no dump (the loader's pins `readings_*`)
+partial 200 210 8 0 v3 v3/pins/readings/main.shard
 
 # the run: one line of the differential's inputs per argument
 checks=$((checks+1))

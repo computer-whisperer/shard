@@ -890,12 +890,20 @@
   (match (resolve (el_cx e) n)
     (RNone (EErr (sym "unknown_constant") (String.append (show_name n) (lean_unopened (el_cx e) n))))
     ((RAmbiguous a b)
-     ;; the position decides between two constants K holds. Where one of the two is a head
-     ;; with no constant (scope.shard ahead_at) nothing decides: the readings of programs
-     ;; hold that head and may not hold the other — a constructor of Lean's is no head of
-     ;; theirs until a form names its type —, so a pick here by the expected type was the
-     ;; constructor to this reading and the file's function to them (pin `ahead_pick`)
-     (match (if (both_held e a b) (expected_ctor e n expected) none)
+     ;; TWO NAMES ANSWER, AND NO TYPE EXPECTED PICKS ONE. The expected inductive's
+     ;; constructor of the name was taken here once, between two constants K holds — and
+     ;; under that type's own prefix where no line opened it —, while the readings of
+     ;; programs, which carry no expected type, refused two heads or, where they held only
+     ;; one of the two as a head, READ THE OTHER: `(succ n)` at a `Nat`, under an open of
+     ;; Lean's `Nat.succ` and below a function `succ` of the file's own, was Lean's
+     ;; constructor here and the file's function there, a theorem of the one program and a
+     ;; run of the other (docs/LAW.md rules 13 and 24, and §6, 11: a collision is refused).
+     ;; One pair the POSITION tells apart, as it does for the readings of programs, which
+     ;; take a term's head among functions and constructors and a type's among types: a
+     ;; type and a constructor of one name — the type's own, `(type World (World Nat))`, or
+     ;; another type's, `ELit` the type of literals beside `ETerm.ELit` — are the type where
+     ;; a sort is expected and the constructor anywhere else (type_ctor_pair)
+     (match (type_ctor_pair e a b expected)
        ((some k)
         (elab_const_at e n k
           (match (const_arity (el_cx e) k)
@@ -904,45 +912,31 @@
           ls
           has_univ))
        (none
-         (match (if (expects_sort e expected) (type_of_pair e a b) none)
-           ((some k)
-            (elab_const_at e n k
-              (match (const_arity (el_cx e) k)
-                ((some ar) ar)
-                (none 0))
-              ls
-              has_univ))
-           (none
-             (EErr (sym "ambiguous_name")
-               (String.append (show_name n)
-                 (String.append ": "
-                   (String.append (show_name a) (String.append " and " (show_name b)))))))))))
+         (EErr (sym "ambiguous_name")
+           (String.append (show_name n)
+             (String.append ": " (String.append (show_name a) (String.append " and " (show_name b)))))))))
     ((RPend k)
      (EErr (sym "pending_obligation")
        (String.append (show_name k)
          " is pending: it admits nothing, and citing it is the obligation")))
     ((RName k arity) (elab_const_at e n k arity ls has_univ))))
-;; the two names are constants: K holds each, or the form declares it
-(fn both_held ((e El) (a Name) (b Name)) Bool
-  (match (const_arity (el_cx e) a)
-    (none false)
-    ((some _)
-     (match (const_arity (el_cx e) b)
-       (none false)
-       ((some _) true)))))
-;; an ambiguous bare name at an expected inductive type: its constructor of that name
-(fn expected_ctor ((e El) (n Name) (expected (Option Expr))) (Option Name)
-  (match expected
-    (none none)
-    ((some x)
-     (match (el_whnf e x)
-       ((Prod.mk e1 xw)
-        (match (get_app_fn xw)
-          ((Const _ ind _)
-           (match (env_find (el_env e1) ind)
-             ((some (InductInfo _ _ _ _ _ _ _ _ _)) (resolve_ctor (el_cx e1) n ind))
-             (_ none)))
-          (_ none)))))))
+;; of two names that answer one citation, a type and a constructor: the type where a sort is
+;; expected, else the constructor. A type is a constant whose type ends in a sort — an
+;; inductive, a definition that stands for a type, a view's `sig type`. None of any other
+;; pair: two constructors, two types, a constructor and a function are two things a
+;; position cannot tell apart
+(fn type_ctor_pair ((e El) (a Name) (b Name) (expected (Option Expr))) (Option Name)
+  (if (bool_and (is_ctor_const e a) (is_type_const e b)) (some (if (expects_sort e expected) b a))
+  (if (bool_and (is_ctor_const e b) (is_type_const e a)) (some (if (expects_sort e expected) a b))
+  none)))
+(fn is_ctor_const ((e El) (c Name)) Bool
+  (match (env_find (el_env e) c)
+    ((some (CtorInfo _ _ _ _ _ _)) true)
+    (_ false)))
+(fn is_type_const ((e El) (t Name)) Bool
+  (match (env_find (el_env e) t)
+    ((some info) (sort_ended (ci_type info)))
+    (none false)))
 ;; a type and its own constructor under one name (`(type CalcState (CalcState …))`): where a
 ;; type is expected the name is the type's — a binder's type, an argument at a sort
 (fn type_of_pair ((e El) (a Name) (b Name)) (Option Name)

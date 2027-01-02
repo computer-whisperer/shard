@@ -633,11 +633,21 @@ pub fn settle_ops(t: &Tables, dv: &Dv, tys: &[Option<ETy>], exp: &Option<ETy>, t
             Tm::Let(out, Box::new(settle_ops(t, dv, &tys1, exp, *b)?))
         }
         Tm::If(c, a, b) => Tm::If(
-            Box::new(settle_ops(t, dv, tys, &None, *c)?),
+            Box::new(settle_ops(t, dv, tys, &test_expected(&c), *c)?),
             Box::new(settle_ops(t, dv, tys, exp, *a)?),
             Box::new(settle_ops(t, dv, tys, exp, *b)?),
         ),
     })
+}
+
+/// What is expected of an `if`'s test (classify.shard `test_expected`): nothing of a
+/// comparison, which is the test itself; of an `if` that stands as the test, Init's Bool,
+/// so that a comparison in a branch of it is the decision's value there.
+fn test_expected(c: &Tm) -> Option<ETy> {
+    match c {
+        Tm::If(..) => Some(ETy::Con("Bool".into(), Vec::new())),
+        _ => None,
+    }
 }
 
 fn settle_prim(t: &Tables, dv: &Dv, tys: &[Option<ETy>], exp: &Option<ETy>, p: String, mut args: Vec<Tm>) -> R<Tm> {
