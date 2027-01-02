@@ -51,13 +51,13 @@ checks=$((checks+1)); grep -q '^DEFINE examples.tactic.bool_split.solve ' "$OUT/
 echo "tactic_lib_test: the build replays 6 theorems from the sidecar with the library loaded and never run"
 
 # ---- (2) the regeneration through the library
-lib() { sed 's#"\.\./\.\./ast/sexpr\.shard"#"../ast/sexpr.shard"#' v3/examples/tactic/bool_split.shard > "$1/bool_split.shard"; }   # the copy is one level under v3, the example two
+lib() { sed 's#"\.\./\.\./\(ast\|std\)/#"../\1/#' v3/examples/tactic/bool_split.shard > "$1/bool_split.shard"; }   # the copy is one level under v3, the example two: its three imports (the reader, the library's list, the crossing)
 lib "$A"
 sed "s/examples\.tactic\.bool_split\.solve/$MA.bool_split.solve/" v3/examples/tactic/use_split.shard > "$A/use_split.shard"
 prove "$A/use_split.shard" > "$OUT/proveA.txt" 2>&1
 checks=$((checks+1)); grep -q 'proved 6  unsolved 0  sidecars written 1$' "$OUT/proveA.txt" || { bad "prove did not solve 6 of 6 through the library"; grep -E 'PROVE:|PENDING|ERROR' "$OUT/proveA.txt" | head -5 | cut -c1-300; }
 checks=$((checks+1)); cmp -s "$A/use_split.auto.shard" v3/examples/tactic/use_split.auto.shard || { bad "the regenerated sidecar differs from the committed one"; diff "$A/use_split.auto.shard" v3/examples/tactic/use_split.auto.shard | head -6 | cut -c1-300; }
-checks=$((checks+1)); cmp -s <(sed 's#"\.\./ast/sexpr\.shard"#"../../ast/sexpr.shard"#' "$A/bool_split.shard") v3/examples/tactic/bool_split.shard || bad "prove wrote into the library's source"
+checks=$((checks+1)); cmp -s <(sed 's#"\.\./\(ast\|std\)/#"../../\1/#' "$A/bool_split.shard") v3/examples/tactic/bool_split.shard || bad "prove wrote into the library's source"
 echo "tactic_lib_test: prove regenerates the sidecar through the library, byte-identical"
 
 # ---- (3) the engine's solution for the same statements, checked identically
@@ -95,26 +95,32 @@ checks=$((checks+1)); [ "$(grep -c '^TACTIC examples.tactic.use_split.[a-z_]* ex
 
 # ---- (7) a block citing a lemma no file names. The library builds the name from a string, so
 # no form of the load holds it as a token and the file's demand of Lean's library leaves it out
-# (a lemma on numbers: the library's list file, which every toolchain file's closure holds,
-# names the list lemmas)
+# (a lemma on numbers, which no file of the library's closure names). The library's own lists
+# are the library's, as the reader's trees are; its text is Init's list of numbers, which the
+# evaluator supplies, so it crosses at its answer (std/list_init.shard)
 MC=$(basename "$C")
 cat > "$C/cite_lib.shard" <<'EOF'
 (import "../ast/sexpr.shard")
-(use Init Int List)
-(use Init.List cons nil)
+(import "../std/list")
+(import "../std/list_init.shard")
+(use Init Int)
+(use std.list)
+(use std.list.List cons nil)
+(use std.list_init)
 (use ast.sexpr)
 (use kernel.sym)
 (use kernel.util)
 (use ast.sexpr.SExpr)
-(fn solve ((goal (List Int)) (hints (List Int))) (List Int)
-  (ints_of_run
-    (std.string.String.toUTF8
-      (show_sexpr
-        (SList
-          (list
-            (SList
-              (list (SSym (sym "exact"))
-                (SList (list (SSym (sym "Nat.mul_one")) (SSym (sym "n"))))))))))))
+(fn solve ((goal (Init.List Int)) (hints (Init.List Int))) (Init.List Int)
+  (List.toInit
+    (ints_of_run
+      (std.string.String.toUTF8
+        (show_sexpr
+          (SList
+            (list
+              (SList
+                (list (SSym (sym "exact"))
+                  (SList (list (SSym (sym "Nat.mul_one")) (SSym (sym "n")))))))))))))
 EOF
 printf '%s\n' '(import "cite_lib.shard")' '(use Init Nat)' "(theorem back ((n Nat)) (= (* n 1) n) (auto (tactic $MC.cite_lib.solve)))" > "$C/cite_use.shard"
 load --facts "$OUT/facts_before.txt" "$C/cite_use.shard" > "$OUT/citeC0.txt" 2>&1

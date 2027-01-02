@@ -6,10 +6,13 @@
 (import "../reader.shard")
 (import "../../std/bytearray")
 (import "../../std/uint")
+(import "../../std/list")
 (import "../../std/list_init.shard")
-(use Init Bool List Option Prod)
+(use Init Bool Option Prod)
 (use Init.Bool false true)
-(use Init.List cons nil)
+(use std.list)
+(use std.list.List cons nil)
+(use std.list_init)
 (use Init.Option none some)
 (use kernel.k)
 (use kernel.decl)
@@ -33,7 +36,6 @@
 (use std.string)
 (use std.bytearray)
 (use std.uint)
-(use std.list_init)
 
 (type Step
   (SAcc CheckedEnv)  ; every declaration the form made was admitted
@@ -79,7 +81,7 @@
 
 ;; one form from S text
 (fn step ((sc Scope) (env CheckedEnv) (src String)) Step
-  (match (read_expr (List.toInit (ByteArray.toList (String.toUTF8 src))) (read_budget))
+  (match (read_expr (ByteArray.toList (String.toUTF8 src)) (read_budget))
     ((SOk s _) (step_form sc env s))
     ((SErr e _) (SRead e ""))
     (SEnd (SRead (sym "empty") ""))))
@@ -128,9 +130,8 @@
 (fn header_texts ((marker String) (src ByteArray)) (List String)
   (match
     (texts_of_runs?
-      (header_words (List.toInit (ByteArray.toList (String.toUTF8 marker)))
-        (List.toInit (ByteArray.toList src))))
-    ((some ts) ts)
+      (List.toInit (header_words (ByteArray.toList (String.toUTF8 marker)) (ByteArray.toList src))))
+    ((some ts) (List.ofInit ts))
     (none nil)))
 ;; the words after the first line starting with `marker`; Nil when none
 (fn header_words ((marker (List UInt8)) (src (List UInt8))) (List ByteArray)
@@ -158,13 +159,13 @@
       (rev
         (match cur
           (nil acc)
-          (_ (cons (ByteArray.ofList (List.ofInit (rev cur))) acc)))))
+          (_ (cons (ByteArray.ofList (rev cur)) acc)))))
     ((cons c r)
      (if (byte_ws c)
        (words r nil
          (match cur
            (nil acc)
-           (_ (cons (ByteArray.ofList (List.ofInit (rev cur))) acc))))
+           (_ (cons (ByteArray.ofList (rev cur)) acc))))
        (words r (cons c cur) acc)))))
 ;; the words, a space after each
 (fn show_words ((ws (List String))) String
@@ -173,7 +174,7 @@
     (nil "")
     ((cons w r) (String.append w (String.append " " (show_words r))))))
 ;; the words separated by single spaces, no trailing space
-(fn join_words ((ws (List String))) String (String.intercalate " " (List.ofInit ws)))
+(fn join_words ((ws (List String))) String (String.intercalate " " ws))
 
 ;; two declarations the same? kind, name, level parameters, type, value (expr_eq: binder names ignored)
 (fn decl_eq ((a Declaration) (b Declaration)) Bool
@@ -206,7 +207,7 @@
         (bool_and (name_eq na nb) (bool_and (expr_eq t1 t2) (ctors_eq r1 r2))))
        (_ false)))))
 (fn read_one ((sc Scope) (env CheckedEnv) (src String)) (Option Declaration)
-  (match (read_expr (List.toInit (ByteArray.toList (String.toUTF8 src))) (read_budget))
+  (match (read_expr (ByteArray.toList (String.toUTF8 src)) (read_budget))
     ((SOk s _)
      (match (read_decl sc env s)
        ((RDOk (cons d _)) (some d))

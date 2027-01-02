@@ -40,10 +40,11 @@
 (import "../ast/base.shard")
 (import "../ast/records.shard")
 (import "../std/bytearray")
-(import "../std/list_init.shard")
-(use Init Bool Eq Int List Nat Not Option Prod absurd congrArg if_pos ne_true_of_eq_false)
+(import "../std/list")
+(use Init Bool Eq Int Nat Not Option Prod absurd congrArg if_pos ne_true_of_eq_false)
 (use Init.Bool false true)
-(use Init.List cons nil)
+(use std.list)
+(use std.list.List cons nil)
 (use Init.Option none some)
 (use kernel.k)
 (use ast.base)
@@ -121,7 +122,6 @@
 (use std.host)
 (use std.string)
 (use std.bytearray)
-(use std.list_init)
 
 ;; ---- paths ---------------------------------------------------------------------------
 ;; normalized: empty and `.` components dropped, `..` pops; None if `..` would climb above the start
@@ -138,10 +138,9 @@
          ((cons _ a2) (norm_parts r a2)))
        (norm_parts r (cons p acc))))))))
 ;; a path's components on `/`, normalized
-(fn parts_of ((p String)) (Option (List String))
-  (norm_parts (List.toInit (String.splitOn p "/")) nil))
+(fn parts_of ((p String)) (Option (List String)) (norm_parts (String.splitOn p "/") nil))
 ;; the path of its components
-(fn join_path ((parts (List String))) String (String.intercalate "/" (List.ofInit parts)))
+(fn join_path ((parts (List String))) String (String.intercalate "/" parts))
 (fn dir_of ((parts (List String))) (List String)
   (measure (struct parts))
   (match parts
@@ -4448,20 +4447,20 @@
   none)))))))))))))))))))
 ;; the message's words: maximal runs without a space, a parenthesis, a colon, a comma, a
 ;; semicolon or a quote
-(fn msg_words ((m String)) (List String) (msg_tokens (List.toInit (String.toList m)) nil nil))
+(fn msg_words ((m String)) (List String) (msg_tokens (String.toList m) nil nil))
 (fn msg_tokens ((m (List Char)) (cur (List Char)) (acc (List String))) (List String)
   (measure (struct m))
   (match m
     (nil
       (match cur
         (nil (rev acc))
-        (_ (rev (cons (String.ofList (List.ofInit (rev cur))) acc)))))
+        (_ (rev (cons (String.ofList (rev cur)) acc)))))
     ((cons c r)
      (if (msg_separator (Char.val c))
        (msg_tokens r nil
          (match cur
            (nil acc)
-           (_ (cons (String.ofList (List.ofInit (rev cur))) acc))))
+           (_ (cons (String.ofList (rev cur)) acc))))
        (msg_tokens r (cons c cur) acc)))))
 (fn msg_separator ((c Nat)) Bool
   (bool_or (= c 32)
@@ -4697,8 +4696,7 @@
     (nil false)
     ((cons p r)
      (match
-       (starts_with_run (List.toInit (ByteArray.toList (String.toUTF8 p)))
-         (List.toInit (ByteArray.toList (String.toUTF8 s))))
+       (starts_with_run (ByteArray.toList (String.toUTF8 p)) (ByteArray.toList (String.toUTF8 s)))
        ((some _) true)
        (none (init_under_any s r))))))
 ;; the prefixes resolution puts above a token here: the file's identity, the opened ones
@@ -8384,7 +8382,7 @@
   (Prod (Prod Load (Option (List String))) World)
   (if (String.startsWith p "/")
     (Prod.mk (Prod.mk (ld_rec l0 (RLoadErr (fx_file f) (sym "absolute_import") p)) none) w)
-    (match (norm_parts (append (dir_of (Fx.parts f)) (List.toInit (String.splitOn p "/"))) nil)
+    (match (norm_parts (append (dir_of (Fx.parts f)) (String.splitOn p "/")) nil)
       (none
         (Prod.mk (Prod.mk (ld_rec l0 (RLoadErr (fx_file f) (sym "import_outside_root") p)) none) w))
       ((some rel)

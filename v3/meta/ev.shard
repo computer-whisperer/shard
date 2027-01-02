@@ -45,10 +45,13 @@
 (import "../kernel/intmap.shard")
 (import "../std/bytearray")
 (import "../std/uint")
+(import "../std/list")
 (import "../std/list_init.shard")
-(use Init Bool Int List Nat Not Option PProd Prod)
+(use Init Bool Int Nat Not Option PProd Prod)
 (use Init.Bool false true)
-(use Init.List cons nil)
+(use std.list)
+(use std.list.List cons nil)
+(use std.list_init)
 (use Init.Option none some)
 (use kernel.descent)
 (use kernel.intmap)
@@ -75,7 +78,6 @@
 (use std.string)
 (use std.bytearray)
 (use std.uint)
-(use std.list_init)
 
 ;; ---- the linked representation ---------------------------------------------------------
 (type IVal (IVCtor Int (List IVal)) (IVInt Int))
@@ -387,7 +389,7 @@
   (match l
     ((LNat k) (IVInt k))
     ((LInt k) (IVInt k))
-    ((LStr bs) (bytes_in lk (List.toInit (ByteArray.toNats bs))))))  ; a String's cells: Init's List's
+    ((LStr bs) (bytes_in lk (ByteArray.toNats bs)))))  ; a String's cells: Init's List's
 
 ;; ---- the primitives' cells: Init's; the externs' are read by declared type, below ----
 (fn bytes_in ((lk Linked) (bs (List Nat))) IVal
@@ -469,7 +471,7 @@
   (measure (Int.natAbs fuel) (+ (* 2 (LTerm.size t)) (kont_weight k)))
   (match t
     ((LBVar i)
-     (match (List.get?Internal env i)
+     (match (List.get? env i)
        ((some v) (ev_ret lk v k cur fuel))
        (none (HStuck (sym "unbound") cur))))
     ((LLit v) (ev_ret lk v k cur fuel))
@@ -1507,7 +1509,7 @@
 (fn val_of_text ((t EType) (b ByteArray)) (Option Val)
   (match (list_ctors t)
     (none none)
-    ((some (Prod.mk nl cs)) (some (text_cells nl cs (List.toInit (ByteArray.toList b)))))))
+    ((some (Prod.mk nl cs)) (some (text_cells nl cs (ByteArray.toList b))))))
 (fn text_cells ((nl Name) (cs Name) (bs (List UInt8))) Val
   (measure (struct bs))
   (match bs
@@ -1516,7 +1518,7 @@
 ;; a value's text back, a run of bytes: none where a cell holds a number that is no byte
 (fn text_of_val ((v Val)) (Option ByteArray)
   (match (val_text_bytes v)
-    ((some bs) (some (ByteArray.ofList (List.ofInit bs))))
+    ((some bs) (some (ByteArray.ofList bs)))
     (none none)))
 (fn val_text_bytes ((v Val)) (Option (List UInt8))
   (measure (Val.size v))
@@ -1636,10 +1638,10 @@
 ;; integers. The quote's bytes are made, every one of them ASCII, and shown as the text they
 ;; spell (util.shard `shown_run`)
 (fn tr_quote ((bs (List Int))) String
-  (shown_run (ByteArray.ofList (List.ofInit (rev (tr_quote_go bs (tr_lit "\"" nil)))))))
+  (shown_run (ByteArray.ofList (rev (tr_quote_go bs (tr_lit "\"" nil))))))
 ;; a literal's bytes onto `acc`, newest byte first
 (fn tr_lit ((s String) (acc (List UInt8))) (List UInt8)
-  (rev_onto (List.toInit (ByteArray.toList (String.toUTF8 s))) acc))
+  (rev_onto (ByteArray.toList (String.toUTF8 s)) acc))
 (fn tr_quote_go ((bs (List Int)) (acc (List UInt8))) (List UInt8)
   (measure (struct bs))
   (match bs
@@ -1803,7 +1805,7 @@
        ((some v) (some (IVCtor pt (list v tok))))))))
 ;; a program's byte value read back, by the type of the parameter it was passed at
 (fn r_bytes_at ((lk Linked) (ps (List EType)) (i Nat) (v IVal)) (Option (List Int))
-  (match (List.get?Internal ps i)
+  (match (List.get? ps i)
     (none none)
     ((some t)
      (match (wb_tags lk t)
@@ -1822,8 +1824,9 @@
 ;; remainder modulo 256 — 255 of -1, 34 of 290 (rust_bootstrap/src/bin/eval.rs `list_bytes`,
 ;; kernel/rt.h `rt_byte_of`) —, and the trace quotes the subject's own numbers (`tr_quote`).
 ;; Each walks with an accumulator and reverses once: a file's bytes are more than a stack holds
-;; frames
-(fn host_nats ((bs (List Int))) (List Nat) (rev (host_nats_go bs nil)))
+;; frames. The host's list is Init's and this file's the library's: what is handed over and
+;; what is handed back crosses here (std/list_init.shard)
+(fn host_nats ((bs (List Int))) (Init.List Nat) (List.toInit (rev (host_nats_go bs nil))))
 (fn host_nats_go ((bs (List Int)) (acc (List Nat))) (List Nat)
   (measure (struct bs))
   (match bs
@@ -1836,10 +1839,10 @@
     (nil acc)
     ((cons n r) (host_ints_go r (cons (Int.ofNat n) acc)))))
 ;; what a read handed back, as the wire holds it
-(fn host_held ((r (Option (List Nat)))) (Option (List Int))
+(fn host_held ((r (Option (Init.List Nat)))) (Option (List Int))
   (match r
     (none none)
-    ((some ns) (some (host_ints ns)))))
+    ((some ns) (some (host_ints (List.ofInit ns))))))
 ;; a read's answer at the declared type, with the trace line of the call: `line`, then the
 ;; content the host handed back
 (fn read_answer

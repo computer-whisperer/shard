@@ -32,10 +32,13 @@
 (import "../finder.shard")
 (import "../../std/uint")
 (import "../../std/bytearray")
+(import "../../std/list")
 (import "../../std/list_init.shard")
-(use Init Bool Int List Prod)
+(use Init Bool Int Prod)
 (use Init.Bool false true)
-(use Init.List cons nil)
+(use std.list)
+(use std.list.List cons nil)
+(use std.list_init)
 (use Init.Option none some)
 (use meta)
 (use std.host.World)
@@ -53,7 +56,6 @@
 (use std.string)
 (use std.uint)
 (use std.bytearray)
-(use std.list_init)
 
 ;; the command line: where the load starts, the problem, and what to do beside searching
 (record FArgs (root String) (export String) (index String) (files (List String)) (ask Ask)
@@ -98,7 +100,7 @@
 ;; a record whose first word is or ends in REFUSE or ERROR (REFUSE, READ-ERROR, IMPL-ERROR, …),
 ;; or is IMPL before such a word: a record's line begins with its word, a space after each
 (fn failure_line ((line String)) Bool
-  (match (List.toInit (String.splitOn line " "))
+  (match (String.splitOn line " ")
     ((cons a rest)
      (if (failure_word a) true
      (match rest
@@ -117,7 +119,7 @@
     ((Prod.mk (some args) w1)
      (let
        ((a
-          (parse_fargs args
+          (parse_fargs (List.ofInit args)
             (make FArgs (root "") (export "") (index "") (files nil) (ask (ask_for "" false))
               (closed false)
               (batch "")
@@ -147,8 +149,7 @@
          ((Prod.mk none w1)
           (exit 2 (print_line (String.append "FIND-ERROR --batch: cannot read " (FArgs.batch a)) w1)))
          ((Prod.mk (some bs) w1)
-          (match
-            (solve_lines a l g (lines_of (List.toInit (ByteArray.toList bs)) nil nil) (Prod.mk 0 w1))
+          (match (solve_lines a l g (lines_of (ByteArray.toList bs) nil nil) (Prod.mk 0 w1))
             ((Prod.mk st w2) (exit st w2)))))))))
 ;; a batch: each line a problem — the command line's options, over the command line's own. The
 ;; status is 2 where a line does not read, else 0: what each problem came to is in its records.
@@ -165,13 +166,16 @@
           (if (comment_line words)
             (solve_lines a l g r acc)
             ;; a line's words are arguments: texts, or the line does not read
-            (match (texts_of_runs? words)
+            (match (texts_of_runs? (List.toInit words))
               (none
                 (solve_lines a l g r
                   (Prod.mk 2 (print_line "FIND-ERROR --batch: a line is no UTF-8" w))))
               ((some ws)
                (match
-                 (solve (parse_fargs ws (with FArgs a (files nil) (ask (ask_bare (FArgs.ask a))))) l
+                 (solve
+                   (parse_fargs (List.ofInit ws)
+                     (with FArgs a (files nil) (ask (ask_bare (FArgs.ask a)))))
+                   l
                    g
                    w)
                  ((Prod.mk st1 w1) (solve_lines a l g r (Prod.mk (if (= st1 2) 2 st) w1)))))))))))))
@@ -180,7 +184,7 @@
   (match words
     (nil true)
     ((cons x _)
-     (match (List.toInit (ByteArray.toList x))
+     (match (ByteArray.toList x)
        ((cons c _) (byte_is c 35))
        (nil false)))))
 (fn lines_of ((bs (List UInt8)) (cur (List UInt8)) (acc (List (List UInt8)))) (List (List UInt8))
@@ -197,7 +201,7 @@
 (fn push_word ((cur (List UInt8)) (acc (List ByteArray))) (List ByteArray)
   (match cur
     (nil acc)
-    (_ (cons (ByteArray.ofList (List.ofInit (rev cur))) acc))))
+    (_ (cons (ByteArray.ofList (rev cur)) acc))))
 
 ;; one problem: its records; with --write, the first answer's code into the sidecars
 (fn solve ((a FArgs) (l Load) (g Ground) (w World)) (Prod Int World)

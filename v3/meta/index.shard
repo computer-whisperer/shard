@@ -48,10 +48,11 @@
 (import "../kernel/util.shard")
 (import "../std/uint")
 (import "../std/bytearray")
-(import "../std/list_init.shard")
-(use Init Bool Int List Nat Option Ordering PProd Prod decide_eq_true)
+(import "../std/list")
+(use Init Bool Int Nat Option Ordering PProd Prod decide_eq_true)
 (use Init.Bool false true)
-(use Init.List cons nil)
+(use std.list)
+(use std.list.List cons nil)
 (use Init.Option none some)
 (use kernel.descent)
 (use kernel.json)
@@ -67,7 +68,6 @@
 (use std.string)
 (use std.uint)
 (use std.bytearray)
-(use std.list_init)
 
 ;; ---- the formats ----------------------------------------------------------------------
 
@@ -128,19 +128,18 @@
 ;; given by its number
 (fn ix_render_row ((o Int) (k Int) (off Int) (n Int) (a Int) (b Int) (c Int) (ax Int)) ByteArray
   (ByteArray.ofNats
-    (List.ofInit
-      (append (text_nats (ix_num o 8))
-        (cons 32
-          (cons (Int.natAbs k)
-            (cons 32
-              (append (text_nats (ix_num off 12))
-                (cons 32
-                  (append (text_nats (ix_num n 10))
-                    (cons 32
-                      (append (text_nats (ix_num a 8))
-                        (cons 32
-                          (append (text_nats (ix_num b 8))
-                            (cons 32 (append (text_nats (ix_num c 8)) (list 32 (Int.natAbs ax) 10)))))))))))))))))
+    (append (text_nats (ix_num o 8))
+      (cons 32
+        (cons (Int.natAbs k)
+          (cons 32
+            (append (text_nats (ix_num off 12))
+              (cons 32
+                (append (text_nats (ix_num n 10))
+                  (cons 32
+                    (append (text_nats (ix_num a 8))
+                      (cons 32
+                        (append (text_nats (ix_num b 8))
+                          (cons 32 (append (text_nats (ix_num c 8)) (list 32 (Int.natAbs ax) 10))))))))))))))))
 (fn ix_header ((records Int) (bytes Int) (meta Int) (names Int) (decls Int) (axioms Int)) String
   (ix_pad_nl
     (String.append "#INDEX records="
@@ -161,7 +160,7 @@
 
 ;; the digits of a row at start, width wide, as a number
 (fn ix_field ((row ByteArray) (start Nat) (width Nat)) (Option Int)
-  (parse_nat (List.toInit (ByteArray.toList (ByteArray.extract row start (+ start width)))) 0))
+  (parse_nat (ByteArray.toList (ByteArray.extract row start (+ start width))) 0))
 ;; the number of a row's byte at an index, 0 past the row's end
 (fn ix_byte ((row ByteArray) (at Nat)) Int
   (match (ByteArray.get? row at)
@@ -237,7 +236,7 @@
     (Ordering.lt true)
     (_ false)))
 (fn ix_begins ((row ByteArray) (prefix ByteArray)) Bool
-  (ix_starts (List.toInit (ByteArray.toList row)) (List.toInit (ByteArray.toList prefix))))
+  (ix_starts (ByteArray.toList row) (ByteArray.toList prefix)))
 ;; a name's ordinal: the binary search of the name table
 (fn ix_lookup ((index String) (h IxHdr) (nm Name) (w World)) (Prod (Option Int) World)
   (ix_search index h (ix_key_of nm) 0 (- (ix_hdr_names h) 1) 64 w))
@@ -289,9 +288,7 @@
     (apply natAbs_pred ((intro hc) (apply h ((rw decide_eq_true (arith)) rfl))))))
 ;; a key's name before the names gathered: the key without its padding, where that is a text
 (fn ix_name_onto ((key ByteArray) (acc (List String))) (List String)
-  (match
-    (String.fromUTF8?
-      (ByteArray.ofList (List.ofInit (ix_trim (List.toInit (ByteArray.toList key))))))
+  (match (String.fromUTF8? (ByteArray.ofList (ix_trim (ByteArray.toList key))))
     ((some s) (cons s acc))
     (none acc)))
 (fn ix_prefix_rows
@@ -486,8 +483,7 @@
 ;; `AX NAME: AXIOM…` a line (v3/axioms.lean; no name holds a space — the replay's comparison
 ;; splits the same way, v3/t0_axioms_cmp.sh). The table: a name's bytes to its closure byte, a
 ;; digit for a closure within the three standard axioms, `-` for one that names another
-(fn ix_oracle_key ((name ByteArray)) Int
-  (band (hash_text (List.toInit (ByteArray.toNats name)) 5) 1048575))
+(fn ix_oracle_key ((name ByteArray)) Int (band (hash_text (ByteArray.toNats name) 5) 1048575))
 (fn ix_oracle_find ((m (IntMap (List (Prod ByteArray Int)))) (name ByteArray)) Int
   (match (im_find m (ix_oracle_key name))
     (none 45)
@@ -519,11 +515,11 @@
 (fn ix_oracle_field ((field (List UInt8)) (fields (List ByteArray))) (List ByteArray)
   (match field
     (nil fields)
-    ((cons _ _) (cons (ByteArray.ofList (List.ofInit (rev field))) fields))))
+    ((cons _ _) (cons (ByteArray.ofList (rev field)) fields))))
 ;; a name field without its colon; None where it does not end in one
 (fn ix_oracle_name ((f ByteArray)) (Option ByteArray)
-  (match (rev (List.toInit (ByteArray.toList f)))
-    ((cons c r) (if (byte_is c 58) (some (ByteArray.ofList (List.ofInit (rev r)))) none))
+  (match (rev (ByteArray.toList f))
+    ((cons c r) (if (byte_is c 58) (some (ByteArray.ofList (rev r))) none))
     (nil none)))
 ;; a line's fields (newest first) entered: `AX`, the name with its colon, the axioms
 (fn ix_oracle_line ((fields (List ByteArray)) (m (IntMap (List (Prod ByteArray Int)))))
@@ -559,9 +555,7 @@
     ((Prod.mk none w1) (Prod.mk none w1))
     ((Prod.mk (some b) w1)
      (Prod.mk
-       (some
-         (Prod.mk (ByteArray.size b)
-           (ix_oracle_go (List.toInit (ByteArray.toList b)) nil nil IMEmpty)))
+       (some (Prod.mk (ByteArray.size b) (ix_oracle_go (ByteArray.toList b) nil nil IMEmpty)))
        w1)))))
 ;; a name line entered: the names, the block's first name id, the last
 (fn ixs_name_in ((st IxSt) (i Int) (nm Name)) IxSt
@@ -599,7 +593,7 @@
     (match (read_range_at path off (ix_window) w)
       ((Prod.mk none w1) (Prod.mk (ix_fail st (String.append "cannot read " path)) w1))
       ((Prod.mk (some win) w1)
-       (let ((bs (List.toInit (ByteArray.toList win))))
+       (let ((bs (ByteArray.toList win)))
          (match bs
            (nil
              (match carry
@@ -656,7 +650,7 @@
 ;; the id under KEY — `"in":N` at the line's start or after a comma — read without parsing
 (fn ix_id_in ((line (List UInt8)) (key String)) (Option Int)
   (ix_find_key line
-    (List.toInit (ByteArray.toList (String.toUTF8 (String.append (String.append "\"" key) "\":"))))
+    (ByteArray.toList (String.toUTF8 (String.append (String.append "\"" key) "\":")))
     (List.length line)))
 (fn ix_find_key ((bs (List UInt8)) (pat (List UInt8)) (fuel Int)) (Option Int)
   (measure (Int.natAbs fuel))
@@ -1015,13 +1009,12 @@
   (measure (struct rows))
   (match rows
     (nil acc)
-    ((cons r rest) (ix_cat rest (append (List.toInit (ByteArray.toList r)) acc)))))
+    ((cons r rest) (ix_cat rest (append (ByteArray.toList r) acc)))))
 (fn ix_cat_texts ((rows (List String)) (acc (List UInt8))) (List UInt8)
   (measure (struct rows))
   (match rows
     (nil acc)
-    ((cons r rest)
-     (ix_cat_texts rest (append (List.toInit (ByteArray.toList (String.toUTF8 r))) acc)))))
+    ((cons r rest) (ix_cat_texts rest (append (ByteArray.toList (String.toUTF8 r)) acc)))))
 (fn ix_cat_names ((rows (List (Prod String Int))) (acc (List String))) (List String)
   (measure (struct rows))
   (match rows
@@ -1049,27 +1042,23 @@
                   (Prod.mk
                     (IxTables
                       (ByteArray.ofList
-                        (List.ofInit
-                          (append
-                            (List.toInit
-                              (ByteArray.toList
-                                (String.toUTF8
-                                  (ix_header (ixs_ord st) (ixs_size st) (ixs_meta st)
-                                    (List.length sorted)
-                                    decls
-                                    axioms))))
-                            (ix_cat (ixs_rows st)
-                              (ix_cat_texts (ix_cat_names sorted nil)
-                                (ix_cat_texts (ix_decl_rows (ix_dsort (ixs_drows st)) 0 decls nil)
-                                  nil))))))
+                        (append
+                          (ByteArray.toList
+                            (String.toUTF8
+                              (ix_header (ixs_ord st) (ixs_size st) (ixs_meta st)
+                                (List.length sorted)
+                                decls
+                                axioms)))
+                          (ix_cat (ixs_rows st)
+                            (ix_cat_texts (ix_cat_names sorted nil)
+                              (ix_cat_texts (ix_decl_rows (ix_dsort (ixs_drows st)) 0 decls nil) nil)))))
                       (ixs_ord st)
                       (List.length sorted)
                       decls)
                     w1)))))
           (Prod.mk (IxBad (ixs_bad st)) w1)))))))
 ;; a padded name without its padding: the text before its last spaces
-(fn ix_unpadded ((s String)) String
-  (String.ofList (List.ofInit (rev (ix_trim_chars (rev (List.toInit (String.toList s))))))))
+(fn ix_unpadded ((s String)) String (String.ofList (rev (ix_trim_chars (rev (String.toList s))))))
 (fn ix_trim_chars ((cs (List Char))) (List Char)
   (measure (struct cs))
   (match cs

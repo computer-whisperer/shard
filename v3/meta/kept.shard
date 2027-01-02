@@ -31,10 +31,11 @@
 (import "scope.shard")
 (import "../std/uint")
 (import "../std/bytearray")
-(import "../std/list_init.shard")
-(use Init Bool Int List Option Prod)
+(import "../std/list")
+(use Init Bool Int Option Prod)
 (use Init.Bool false true)
-(use Init.List cons nil)
+(use std.list)
+(use std.list.List cons nil)
 (use Init.Option none some)
 (use kernel.name)
 (use kernel.sym)
@@ -42,7 +43,6 @@
 (use std.string)
 (use std.uint)
 (use std.bytearray)
-(use std.list_init)
 
 (fn kc_version () Int 1)
 ;; a file a reading asked the host for: its path from the root, and its bytes — none: there
@@ -105,19 +105,18 @@
 
 ;; ---- the text written ---------------------------------------------------------------------
 ;; a line of text as the list of its bytes
-(fn kc_bytes ((s String)) (List UInt8) (List.toInit (ByteArray.toList (String.toUTF8 s))))
+(fn kc_bytes ((s String)) (List UInt8) (ByteArray.toList (String.toUTF8 s)))
 (fn kc_text ((k KcRec)) ByteArray
   (let ((body (kc_lines k)))
     (ByteArray.ofList
-      (List.ofInit
-        (rev
-          (kc_bytes_onto
-            (list
-              (kc_bytes
-                (String.append "end "
-                  (String.append (String.ofNat (List.length body))
-                    (String.append " " (String.ofInt (kc_sum body 0)))))))
-            (kc_bytes_onto body nil)))))))
+      (rev
+        (kc_bytes_onto
+          (list
+            (kc_bytes
+              (String.append "end "
+                (String.append (String.ofNat (List.length body))
+                  (String.append " " (String.ofInt (kc_sum body 0)))))))
+          (kc_bytes_onto body nil))))))
 ;; each line and a line break after it, onto `acc`, newest byte first
 (fn kc_bytes_onto ((ls (List (List UInt8))) (acc (List UInt8))) (List UInt8)
   (measure (struct ls))
@@ -178,8 +177,7 @@
     ((cons (KcFile p none) r) (kc_files_onto r (cons (kc_bytes (String.append "absent " p)) acc)))
     ((cons (KcFile p (some b)) r)
      (kc_files_onto r
-       (kc_file_onto (List.toInit (ByteArray.toList b)) nil
-         (cons (kc_bytes (String.append "file " p)) acc))))))
+       (kc_file_onto (ByteArray.toList b) nil (cons (kc_bytes (String.append "file " p)) acc))))))
 ;; a file's bytes as lines onto `acc`: `|` before each line that ends in a line break, `\`
 ;; before what follows the last one
 (fn kc_file_onto ((bs (List UInt8)) (cur (List UInt8)) (acc (List (List UInt8))))
@@ -224,7 +222,7 @@
 (fn kc_parse ((b ByteArray)) (Option KcRec)
   (let
     ((st
-       (kc_all (kc_split (List.toInit (ByteArray.toList b)) nil nil)
+       (kc_all (kc_split (ByteArray.toList b) nil nil)
          (make KcSt
            (k
              (make KcRec (dir "") (records 0) (bytes 0) (budget 0) (mods nil) (order nil)
@@ -284,9 +282,7 @@
        (with KcSt st
          (k
            (with KcRec k
-             (files
-               (cons (KcFile p (some (ByteArray.ofList (List.ofInit (rev (KcSt.text st))))))
-                 (KcRec.files k)))))
+             (files (cons (KcFile p (some (ByteArray.ofList (rev (KcSt.text st))))) (KcRec.files k)))))
          (path none)
          (text nil))))))
 (fn kc_line ((st KcSt) (line (List UInt8))) KcSt
@@ -316,7 +312,7 @@
         ((some rest)
          (match (kc_word rest nil)
            ((some (Prod.mk c text))
-            (match (String.fromUTF8? (ByteArray.ofList (List.ofInit text)))
+            (match (String.fromUTF8? (ByteArray.ofList text))
               ((some shown)
                (if (kc_number c)
                  (with KcSt st
@@ -328,13 +324,13 @@
         (none
           (match (starts_with_run (kc_bytes "file ") line)
             ((some bs)
-             (match (String.fromUTF8? (ByteArray.ofList (List.ofInit bs)))
+             (match (String.fromUTF8? (ByteArray.ofList bs))
                ((some p) (with KcSt st (path (some p)) (text nil)))
                (none (kc_bad st))))
             (none
               (match (starts_with_run (kc_bytes "absent ") line)
                 ((some bs)
-                 (match (String.fromUTF8? (ByteArray.ofList (List.ofInit bs)))
+                 (match (String.fromUTF8? (ByteArray.ofList bs))
                    ((some p)
                     (with KcSt st (k (with KcRec k (files (cons (KcFile p none) (KcRec.files k)))))))
                    (none (kc_bad st))))
@@ -350,7 +346,7 @@
                         (none
                           (match (starts_with_run (kc_bytes "dir ") line)
                             ((some bs)
-                             (match (String.fromUTF8? (ByteArray.ofList (List.ofInit bs)))
+                             (match (String.fromUTF8? (ByteArray.ofList bs))
                                ((some d) (with KcSt st (k (with KcRec k (dir d)))))
                                (none (kc_bad st))))
                             (none
@@ -389,9 +385,9 @@
     ((some (Prod.mk h r1))
      (match (kc_word r1 nil)
        ((some (Prod.mk nm fbs))
-        (match (name_of_bytes (ByteArray.ofList (List.ofInit nm)))
+        (match (name_of_bytes (ByteArray.ofList nm))
           ((some n)
-           (match (String.fromUTF8? (ByteArray.ofList (List.ofInit fbs)))
+           (match (String.fromUTF8? (ByteArray.ofList fbs))
              ((some file)
               (if (kc_number h)
                 (let ((k (KcSt.k st)))
