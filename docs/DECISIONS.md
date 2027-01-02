@@ -102,6 +102,58 @@ entries are explained under "Measured" at the end.
   and the refusal loses only a spelling — the list's module opened, or the type's own
   constructors written. A file's own `List` is the scope's above its declaration too, by the
   next entry's rule (`scope.shard` `ahead_type`; pins `list_form_below`, `list_form_dotted`).
+- ONE FUNCTION, ONE PROGRAM, HELD BY EVERY LOAD THAT CHECKS (`loader.shard` `plain_root`,
+  `both_recs`, `readings_refused`; `LANGUAGE.md`, "One function, one program"; pins
+  `readings_*`). A function's program is read twice — the erasure of what the checker
+  elaborated, and the reading with no elaborator that a build and the bootstrap make — and
+  the second finds a value's type less far than the first. Wherever the two decided
+  otherwise an accepted file was two programs, a theorem by `rfl` of the one and a run of
+  the other: a pattern's constructor under a type the build's reading left open, an
+  operator at one, the decision `=` calls, a group's members, and five rounds of probes
+  each found more. So before a root is checked it is read as a build reads it, whole and
+  from a fresh start, by the code `--unchecked` runs, and each function the typed route
+  would admit is held to the function of its name there, by the dump's text; a difference
+  refuses the function (`readings_differ`). Not the instances mended one by one, which
+  five rounds did not exhaust. Not "no reading decides by a type it must infer" — a
+  pattern's constructor always in scope, an operator refused at an operand whose type is
+  not stated —: a change of the language that refuses what every reading reads alike. NOT
+  THE FORM READ AGAIN WHERE THE TYPED ROUTE COMES TO IT, which was built first: a function
+  that waits on one below it is read by the typed route after that one, in the table,
+  the environment and the scope of that later moment, and the second reading made there
+  agreed with it where a build, reading the function in place, did not (`(- (getx p) 5)`
+  above `getx`: 1 under the check with a theorem, 2 from a build) — an independent probe
+  found it, and a snapshot of the state where the function stands does not mend it, for
+  the functions above that were themselves waiting are not in it. Not a fork of each
+  file: a file's reading stops at its imports for whoever holds it to load them, which a
+  fork cannot. What a load reads outside a root — a module made in memory, a file a
+  program opens — keeps the comparison made where the function stands (`OPEN.md` §1). A
+  function the build's reading does not hold is compared with nothing: the build refuses
+  it, loudly. Nor is one whose name the load already holds another declaration under — a
+  second program, a lambda's or an instance's name an author's function bears —: the
+  build's reading holds the other declaration there, and `name_taken` names the cause
+  where `readings_differ` would not. With it two mends of the reading of programs, each of honest code the
+  comparison would have refused: an `if` that stands as a test is read as a Bool value,
+  so a comparison in a branch of it is the decision's value as the checker has it
+  (`classify.shard` and the Rust reader's `test_expected`; two functions of the search's
+  proof checker were written so), and the signatures read ahead of a file's bodies are
+  read again after each form that declares a type (`sigs_again`: a helper below its
+  caller whose signature is over a structure of the file, the ordinary shape). (The
+  owner, to the three ways put to them — this one, no decision by type, the instances:
+  "Let's go ahead with the recommended fix". A checkpoint.)
+- NO EXPECTED TYPE PICKS ONE OF TWO NAMES (`elab.shard` `elab_const`, `type_ctor_pair`; pin
+  `two_names_expected`). Where two constants answered a term's head the load that checks
+  took the expected inductive's constructor of that name — under that type's own prefix
+  too, where no line opened it. The readings of programs carry no expected type: they
+  refuse two heads, and where they hold only one of the two as a head they read it —
+  `(succ n)` at a `Nat` under an open of Lean's `Nat.succ`, below the file's own `succ`,
+  was Lean's constructor to the check and the file's function to them. The comparison
+  refuses such a function now; the pick went all the same, being a choice where the law
+  says a collision is refused (`LAW.md` rule 13 and §6, 11). What stays is what a POSITION
+  tells apart, as the readings of programs do: a type and a constructor of one name — its
+  own, or another type's, `ELit` the type beside `ETerm.ELit` — are the type where a sort
+  is expected and the constructor elsewhere. The compile system's build library writes one
+  more constructor with its type (`CbRead.CbNone`). A pattern's head is still told apart
+  by the value matched ("A PATTERN'S CONSTRUCTOR", below).
 - WHAT A VISIBLE FILE DECLARED IS IN A FILE'S SCOPE WHETHER OR NOT K HOLDS IT (`scope.shard`
   `HeadEnt`, `resolve`, `ahead_at`; `etable.shard` `es_register`; pin `ahead_ambiguous`). The
   table of programs registers a file's heads — its fns, externs, types with their
@@ -115,15 +167,10 @@ entries are explained under "Measured" at the end.
   type the file reached by its own opened prefix was Lean's cells to it and the file's to
   them — accepted, two programs. So a citation one constant answers is ambiguous where such
   a head answers it too, wherever in the file it stands (`ambiguous_name`,
-  `ambiguous_type`), and NO POSITION DECIDES BETWEEN A CONSTANT AND SUCH A HEAD: the
-  expected type picks its constructor between two constants only (`elab.shard`
-  `both_held`; pin `ahead_pick`). Not the pick made between the two as between two
-  constants, which was built for a day: the readings of programs hold the head and may not
-  hold the constant — a constructor of Lean's is no head of theirs until a form names its
-  type —, so `(succ n)` at a `Nat` above the file's own `succ` was Lean's constructor to
-  the check and the file's function to them, and a file refused the day before was
-  accepted as two programs. The compile system's build library, whose `(CbNone)` at a
-  `CbSplit` stands above a second type with a `CbNone`, writes that one with its type. In a
+  `ambiguous_type`), and NO POSITION DECIDES BETWEEN A CONSTANT AND SUCH A HEAD (pin
+  `ahead_pick`; no expected type picks between two constants either, the entry above).
+  The compile system's build library, whose `(CbNone)` at a `CbSplit` stands above a
+  second type with a `CbNone`, writes that one with its type. In a
   type position only a head that is a type counts, as the readings of programs ask only the
   types there: a type of a block still being read stands beside the head of its own
   constructor of that name. A head alone answers nothing, as before: the form waits for the
@@ -141,7 +188,7 @@ entries are explained under "Measured" at the end.
   matched type's (`pattern_type`), and a constructor with fields that the scope names,
   written with none, is `pattern_arity` and no variable. Where the scope names several and
   one is the matched type's, that one: two types of a file that each have a `CbNone` are
-  told apart by the value matched, as a term's head is by the type expected — not refused
+  told apart by the value matched, which a term's head is not by the type expected — not refused
   as ambiguous, which was built first and refused the compile system's own build library;
   the readings of programs refuse two, so none takes another. Not under the matched type first, as the
   load that checks read it alone: the readings of programs carry no type to a pattern, so

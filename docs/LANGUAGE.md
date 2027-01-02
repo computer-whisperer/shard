@@ -398,14 +398,17 @@ as each of these candidates:
 
 A candidate is a hit when the environment holds it and the file sees it. One hit is the answer; none
 is `unknown_constant`; two different hits are `ambiguous_name`, naming both
-(`v3/pins/loader/ambiguous`) — never a silent choice. Three positions decide between two hits:
-where a type is expected and the hits are a type and its own constructor of the same name, the
-type; where the expected type is an inductive type, its constructor of that name; in a
-function's signature and a `type`'s
+(`v3/pins/loader/ambiguous`) — never a silent choice. Two positions decide between two hits,
+and each only where the two are a type and a thing of its own: a type and its own
+constructor of the same name (`(type World (World Nat))`) are the type where a type is
+expected and the constructor anywhere else; and in a function's signature and a `type`'s
 fields, the hit that is an inductive — two inductives there are `ambiguous_type`, and so are an
 inductive and a view's `sig type` (a type that is no inductive): the library's `String` beside
 Lean's, in a file that opens both, is refused so and cited in full
-(`v3/pins/loader/string_both`). A full identity always
+(`v3/pins/loader/string_both`). NO EXPECTED TYPE PICKS ONE OF TWO NAMES: `(succ n)` at a
+`Nat`, under an open of Lean's `Nat.succ` and beside a function `succ` of the file's own, is
+`ambiguous_name` (`v3/pins/loader/two_names_expected`), and a constructor two types in
+scope share is written with its type in a term, `(CbRead.CbNone)`. A full identity always
 resolves: `a.Nat`, `main.Bool`, and `Init.Bool` for Init's `Bool` beside a native one
 (`v3/pins/loader/same_spelled`). Citing a theorem whose proof is `sorry` is `pending_obligation`.
 Programs resolve function and constructor names by the same candidates; their refusals are
@@ -419,11 +422,8 @@ that is such a head, declared by a file the citing file sees, counts BESIDE a hi
 names answer the citation wherever in the file it stands, above the declaration as below
 it — `(add n 1)` under an open of Lean's `Nat.add`, above a function `add` of the file's
 own, is `ambiguous_name` (`v3/pins/loader/ahead_ambiguous`), and `ambiguous_type` in a
-signature. NO POSITION DECIDES BETWEEN A HIT AND SUCH A HEAD: the expected type picks its
-constructor between two constants only, so `(succ n)` at a `Nat`, under an open of Lean's
-`Nat.succ` and above a function `succ` of the file's own, is refused too
-(`v3/pins/loader/ahead_pick`), and a constructor two types of one file share is written
-with its type, `(CbSplit.CbNone)`, where it stands above the second type. In a
+signature. `(succ n)` at a `Nat`, under an open of Lean's `Nat.succ` and above a function
+`succ` of the file's own, is refused the same (`v3/pins/loader/ahead_pick`). In a
 signature and a `type`'s fields only a head that is itself a type counts, so a type
 is cited there beside its own constructor of the same name while its form is still read.
 Alone such a head answers nothing: the citation is `unknown_constant`, and the form waits
@@ -432,7 +432,8 @@ function is only a program, or refused").
 
 A PATTERN'S CONSTRUCTOR IS THE SCOPE'S: the constructor of the matched type that the
 citation's candidates name — two types of a file that each have a `None` are told apart by
-the value matched —; where the scope names constructors of that name and none is the
+the value matched, which a term's head is not by the type expected —; where the scope names
+constructors of that name and none is the
 matched type's, the pattern is `pattern_type`; and where the scope names none, it is the
 matched type's own constructor of that name, which no line need open (`Add` at an `Exp` is
 `Exp.Add`). So in a file that opens `nil` and `cons` of Lean's list, a match on a list of
@@ -788,15 +789,18 @@ the implementation's constant, and accepts it exactly where the two types are on
 compares no term itself. So an implementation that asks for other evidence than its signature
 (one program signature, two types) is `impl_signature` (`v3/pins/loader/view_evidence_differs`),
 and a requirement whose text reads differently under the names the implementation opens — the
-fork reads it again, in the implementation's scope — is `impl_statement`
-(`v3/pins/loader/view_statement`); no `DISCHARGE` is recorded for either.
+fork reads it again, in the implementation's scope — is `impl_statement`; no `DISCHARGE` is
+recorded for either. (A bare name of the requirement that a name the implementation opens
+also answers is two names there, and the `fulfills` does not read:
+`v3/pins/loader/view_statement`.)
 
 **What a view states in full is one declaration.** The fork reads the view's text a second
 time, where a parameter is its implementation and the names the implementation opens stand
 beside the view's, and a bare name of that text can be another thing there: a constructor of
-the type behind a `sig type` — a bare name at an expected inductive type is read as that
-type's constructor ("How a name resolves") —, or a name one of the implementation's `use`
-lines opens. A consumer's proofs are of the main line's reading; the implementation's proofs
+the type behind a `sig type`, or a name one of the implementation's `use` lines opens, each
+of which makes the name TWO names in the fork — `ambiguous_name` there, the check's reading
+of the view's text ended, since no expected type picks one ("How a name resolves") —, or
+the decision `=` calls at a `sig type`. A consumer's proofs are of the main line's reading; the implementation's proofs
 and the programs it hands over are of the fork's; and K joins the two by their names. So
 when a check ends, every constant the main line accepted of the view's module must be, in
 the fork's environment, the same declaration BY STRUCTURE: its level parameters, its type,
@@ -804,9 +808,9 @@ and a definition's value; a theorem by its statement — a theorem the fork does
 the view's own, which the fork passes over, and so is a definition its proof made (a
 matcher, named under the theorem: `v3/pins/loader/view_theorem_match`) —; an axiom the view
 trusts and the obligation of a function it states by a measure, parameters no implementation
-stands under, the same (`v3/pins/loader/view_axiom_reading`); and for a type, which leaves no record of its
+stands under, the same; and for a type, which leaves no record of its
 constructors, the same counts of parameters and indices, the same constructors by name, and
-each constructor the same declaration (`v3/pins/loader/view_type_reading`: an index that is
+each constructor the same declaration (an index that is
 a term). The two terms are walked node for node, no
 node's id or hash read — each is minted by one line of K and is no authority across two —,
 within a bound; where it runs out the two are not shown the same. Where one is not, the
@@ -817,17 +821,20 @@ IMPL-ERROR lib.start impl_view_reading: the view states it in full, and the impl
 ```
 
 The link is given nothing of that check — no `LINK` record, and a consumer stays on the
-view's parameters — and `--run` does not run. With a view `(def start () T (leaf))` over
-`(sig type T)` and `(sig fn leaf () T)`, and an implementation `(type T (leaf) (other))`,
-`(fn leaf () T T.other)`, `(realize start () T T.leaf)`, the fork reads the view's `(leaf)`
-as the constructor and the implementation proves the view's law of that reading, where a
-consumer's `start` is the function (`v3/pins/loader/view_def_reading`); the same through a
-function the view states in full that takes a function, which has no program of its own for
-"One identity, one program" to compare (`v3/pins/loader/view_fn_reading`). An honest module
-is refused the same way where a constructor of the type behind a `sig type`, or a name the
-implementation opens, answers a bare name of the view's text — `(type Stack (empty) (push
-Nat Stack))` implementing `(sig fn empty …)` and `(sig fn push …)` under a view's function
-`(push n (empty))` (`OPEN.md` §1); the message names the two ways to write it.
+view's parameters — and `--run` does not run. The comparison stands behind the refusal of
+two names: with a view `(def start () T (leaf))` over `(sig type T)` and `(sig fn leaf () T)`,
+and an implementation `(type T (leaf) (other))`, `(fn leaf () T T.other)`,
+`(realize start () T T.leaf)`, the fork's reading of the view's `(leaf)` is answered by the
+function and by the constructor and ends there, `ambiguous_name: leaf: lib.leaf and
+lib.T.leaf` (`v3/pins/loader/view_def_reading`; the same through a function the view states
+in full, a constructor's index and an axiom: `view_fn_reading`, `view_type_reading`,
+`view_axiom_reading`) — where the expected type once took the constructor, the
+implementation proved the view's law of that reading, and the comparison was what refused
+it. An honest module is refused the same way where a constructor of the type behind a
+`sig type`, or a name the implementation opens, answers a bare name of the view's text —
+`(type Stack (empty) (push Nat Stack))` implementing `(sig fn empty …)` and
+`(sig fn push …)` under a view's function `(push n (empty))` (`OPEN.md` §1): the name is
+cited in full in the view, or the implementation's is renamed.
 
 A failure is `IMPL-ERROR NAME REASON: …`, an error of the load: `impl_missing_type`,
 `impl_missing_fn`, `impl_missing_fulfills`, `impl_type_arity`, `impl_type`, `impl_signature`,
@@ -1219,11 +1226,9 @@ LEVEL ::= NUMERAL | NAME | (succ LEVEL) | (max LEVEL LEVEL) | (imax LEVEL LEVEL)
 ```
 
 **Names.** A bound name shadows a constant. An unbound name resolves through the file's scope. Two
-candidates are `ambiguous_name`, unless the expected type is an inductive type and one candidate
-is its constructor, or a type is expected and one candidate is a type whose constructor is the
-other — both of them constants the checker holds: a declaration that stands below the
-citation, and a function that is a program alone, make it ambiguous whatever the position
-("How a name resolves"). No candidate is `unknown_constant`. Three places where a name that reaches nothing was
+candidates are `ambiguous_name`, whatever type is expected, unless they are a type and its
+own constructor of the same name: the type where a type is expected, the constructor
+elsewhere ("How a name resolves"). No candidate is `unknown_constant`. Three places where a name that reaches nothing was
 passed over are refusals, so that a name of Lean's library no line opens ("`Init`") cannot
 silently change what a file means: a PATTERN's `NAME` that is no constructor without fields is
 the pattern's variable only where it is one word — a dotted name there is `pattern_name: X is
@@ -1812,13 +1817,13 @@ shape's function G at the instance's captured parameters and then the arguments;
 to a template reads as G applied to those parameters, a shape of the inner call. The captured
 values are the instance's leading parameters, shape by shape, and the template's data binders
 follow; the body's names are read in the scope the template was declared in, and the instances
-it takes in turn are named in the taker's module. The two programs are one text: `--both` has
-the load that checks read each instance from the source too (`BOTH INSTANCE-NAME same`).
+it takes in turn are named in the taker's module. The two programs are one text, or the
+instance is refused and its taker with it ("One function, one program"); `--both` prints the
+comparison (`BOTH INSTANCE-NAME same`).
 
 | not read from source | what to do |
 |---|---|
 | a package — a structure of functions passed to a template (`fold_m IntAdd xs`): its fields are read off the constant's value by K's reduction, which the source does not write. Under `--unchecked` the template's body is refused at the field (`no_realization: … Monoid.mk`) and its callers after it | load without the flag; a toolchain source passes functions |
-| a function declared BELOW its use in the same file, passed to a template, under `--unchecked`: `function_value: G: a static argument with no program of the E table` (the reading knows a later function's name and arity, not yet its types: `OPEN.md` §1). The Rust reader reads it | declare the function above the call |
 
 | not read | the typed route | what to do |
 |---|---|---|
@@ -1925,6 +1930,71 @@ position are `noncomputable`; a recursor, `T.brecOn` or `T.below` of an inductiv
 `WellFounded.fix`, written in a body is `recursion_structure` — the generated constants, never a
 function that only bears such a name (pin `fn_named_below`); a type or a proof in a runtime
 position is `erased_in_runtime`.
+
+### One function, one program
+
+A program is read twice (`LAW.md` rule 24): by the load that checks, as the erasure of the
+elaborated body, and with no elaborator — by a build's load (`--unchecked`) and by the Rust
+bootstrap's reader —, from the source and the types its binders state. The second reading
+finds a value's type "as far as the declarations determine it", which is less than the
+checker finds: a type parameter is fixed by the first argument that reaches it, a
+constructor's parameter that nothing fixes stays open, an `if` is typed by its first branch.
+Where the two then decide otherwise — which constructor a pattern's name is, where the
+scope names none; which type an operator is at; which registered decision `=` calls; whether
+a word is an operator or a function of the file — one accepted file would be two programs,
+and a theorem of the one would say nothing of what a build runs.
+
+EVERY LOAD THAT CHECKS MAKES BOTH READINGS AND REFUSES A FUNCTION THEY DIFFER ON. Before a
+root is checked it is read as a build reads it: the whole root, from a fresh start, every
+function a program alone, by the code a load under `--unchecked` runs. Then the root is
+checked, and each function the typed route is about to admit — a `fn`, an instance of a
+template, a supplied `realize`, each member of a group of functions that call each other,
+and each lambda lifted out of one of them — is compared, as the text `--dump` prints, with
+the function of its name in that first reading. Two texts are
+
+```
+REFUSE F readings_differ: typed: fn F … | plain: fn F … — …
+```
+
+and the function has no definition and no program; what calls it waits on it as on any
+refused function. The record shows both programs. What to write is what decides, in full: a
+constructor with its type (`Opt.Yes`, `Tok.TPlus`), an operation by its name (`Nat.sub`), a
+comparison that is a value as `(if TEST true false)`, a `let` that states its type, the
+operand that states its type first (pins `v3/pins/loader/readings_pattern`,
+`readings_operator`, `readings_decision`, `readings_word`, `readings_lambda`,
+`readings_group`).
+
+The program compared with is the one a build READS, where the function stands, and not the
+form read again wherever the checker comes to it. The checker reads a function that calls
+one below it after that one, with everything the file declared in between; a build reads
+it in place, with the signatures of the functions below read ahead — before the file's
+first declaration, and again after each form that declares a type. So a function above the
+helper it calls is one program where the helper's signature is over types declared above
+the function (`readings_below`), and is refused where a type of that signature, or a `use`
+line its patterns turn on, stands BETWEEN the two (`readings_between`,
+`readings_use_between`): move the declaration or the line above the function. So too
+where the `use` line that opens a type of the helper's signature stands below the file's
+first declaration, even above both functions: the signatures are not read again after a
+`use` line, and the lines a file's signatures turn on stand at its head. A function
+the load that checks itself reads as a program alone is held to the build's reading the
+same way. A directory checked on its own — an implementation linked by reach, a kept check
+— is read so first too; only what a load reads outside any root — a module a program makes
+in memory, a file a program opens through the toolchain's view — is compared where it
+stands.
+
+The comparison is of texts: two programs that compute the same are refused too — a
+comparison handed to `Bool.not` is the decision's value to the one reading and the test
+itself to the other (`readings_not`; `OPEN.md` §1). It holds the loader's two readings to
+each other and not the Rust reader's to either: that reader is held to the loader on the
+toolchain's own sources and on the fixtures (`KERNEL.md`, "The two engines"; what it still
+reads otherwise, `OPEN.md` §1). And a function the build's reading does not hold at all — a
+call that hands evidence to a function of the load, a runtime argument the elaborator fills
+in, a pattern's head that two visible constructors answer — is no difference: it is a
+program of the load that checks alone, and a build refuses it where it meets it. Nor is a
+function compared whose name the load already holds another declaration under: that is
+`name_taken` ("The naming law"), which names the cause. `--both`
+prints the comparison of every function admitted (`BOTH` records, "The records"). The cost
+is one reading of programs of each root beside its check.
 
 ### Functions as arguments: templates
 
@@ -2894,7 +2964,7 @@ evaluator, `v3/bin/load ARG…` as a native binary.
 | `--std-root DIR2` | the library's root: every path that begins `std/` is read under DIR2 and not under the root (`session_std_root`; `import`, "The library's root") |
 | `--instance-budget N` | how many instances of one template the load may build (default 1,024) |
 | `--state` | also judge each function that takes or returns the checker's state (`STATE` records) |
-| `--both` | also read each `fn` and each supplied `realize` the typed route gave a program as a program alone, and compare the two, and the lambdas each reading lifted (`BOTH` records) |
+| `--both` | print the comparison every load that checks makes of each function's two readings ("One function, one program"): for each `fn`, supplied `realize` and instance that was admitted, and the lambdas each reading lifted (`BOTH` records). A difference refuses the function with the flag and without it |
 | `--link` | after the roots, the link (above, "The link"): every declaration that rests on a view's parameter whose implementation was among the roots is checked by K once more, in an environment where the parameter's name is its implementation (`LINK` records) |
 | `--kept DIR` | keep the check of each directory among the roots, and of each linked by reach, under DIR, and use the record there where every file it names is unchanged (above, "A kept check": `KEPT` records). DIR must exist. Refused beside `--link`, `--state`, `--both`, `--unchecked` and `--facts` |
 | `--proved DIR` | take the proofs of plain files as checked (above, "A file's proofs taken as checked"): write a record of each file's check under DIR, and where the record there names the bytes this load read, take the theorems it names by their statements (`FILES:` line). DIR must exist. Refused beside `--kept`, `--state`, `--both`, `--unchecked` and `--facts`; the link of a load that took a theorem so is refused (`link_proved`) |
@@ -2971,7 +3041,7 @@ trusted because two fingerprints agree.
 | `UNUSED` | `M use=P,…` | `use` lines of M that no name in it needs | — |
 | `THREAD` | `N VERDICT[: DETAIL]` | whether the function N uses each World token once: `ok`, `world_twice`, `world_unsupported`, `world_forged` | — |
 | `STATE` | `N VERDICT[: DETAIL]` | under `--state`, N's use of the checker's state: `ok`, `primitive`, `reused`, `unsupported` | — |
-| `BOTH` | `N VERDICT[: DETAIL]` | under `--both`, N's program read without elaboration beside the erasure of its elaborated body — N a `fn`, a supplied `realize`, or a lambda lifted out of one (`F.lam_1`): `same`; `differs: typed: TEXT \| plain: TEXT`; `unread: REASON: MESSAGE`, the refusal of the reading without elaboration | — |
+| `BOTH` | `N VERDICT[: DETAIL]` | under `--both`, N's program read without elaboration beside the erasure of its elaborated body — N a `fn`, a supplied `realize`, an instance, or a lambda lifted out of one (`F.lam_1`), that was admitted: `same`; `unread: REASON: MESSAGE`, the refusal of the reading without elaboration. Two programs are no record: the function is refused, `REFUSE N readings_differ: typed: TEXT \| plain: TEXT` | — |
 | `BIN` | `N entry F externs K trusts K requires MET/TOTAL` | a `bin` form checked | — |
 | `UNMET`, `UNTHREADED`, `BAD-BIN` | `REQUIREMENT`; `FN VERDICT: DETAIL`; `N REASON: MESSAGE` | a bin's failure: a requirement still pending; a function it reaches is not threaded; any other (`bad_entry`, `extern_undeclared`, `closure_unwalked`, `extern_no_world`, `extern_outside`, `unknown_requirement`, `unknown_trust`, `untrusted`) | errors |
 | `FILLED` | `N holes=A,B (measure …)` | the function N was read with the code its sidecar holds for those holes, and with the entry's measure where it brings one | — |
